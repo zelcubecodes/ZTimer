@@ -1,4 +1,4 @@
--- ZTimer sync (v2): run this in Supabase  (Dashboard -> SQL Editor -> New query -> paste -> Run).
+-- ZTimer sync (v3): run this in Supabase  (Dashboard -> SQL Editor -> New query -> paste -> Run).
 -- It is safe to run again on top of the old version: it keeps all your data and only replaces the function.
 --
 -- How it works
@@ -13,6 +13,11 @@
 --    bad rows no longer crash the function. Anything unexpected comes back as a readable error.
 --  * Downloading in pages never skips solves any more (every row gets its own unique timestamp).
 --  * An upload is limited to 2000 solves per call and text fields are trimmed to a sane length.
+--  * The server now refuses duplicates: the same solve (same puzzle, category, second, time and scramble) saved
+--    under two different ids is kept once. The extra copy is turned into a deletion that every device picks up,
+--    so duplicates also disappear from the app and the website by themselves.
+--  * New zt_poll(): a tiny question ("did anything change?") the app and website ask every few seconds,
+--    so a solve shows up on the other device almost live without downloading everything each time.
 
 create extension if not exists pgcrypto with schema extensions;
 
@@ -40,6 +45,8 @@ create table if not exists public.zt_solves (
   primary key (user_id, uid)
 );
 create index if not exists zt_solves_pull on public.zt_solves (user_id, updated_at);
+-- makes the duplicate check fast: same user, same second, same time
+create index if not exists zt_solves_same on public.zt_solves (user_id, (solved_at / 1000), time_ms) where not deleted;
 
 alter table public.zt_users  enable row level security;
 alter table public.zt_solves enable row level security;
@@ -117,30 +124,50 @@ begin
       return jsonb_build_object('error', 'too_many');
     end if;
 
-    -- 1. one row per uid (if a device sends the same solve twice, the last copy wins),
-    --    2. every row gets its own timestamp, one microsecond apart, so paging can never split a tie.
+    -- 1. one row per uid (if a device sends the same solve twice, the last copy wins)
+    -- 2. a solve that is the same as a live one saved under another id is stored as a deletion instead
+    -- 3. every row gets its own timestamp, one microsecond apart, so paging can never split a tie
     with src as (
       select distinct on (s->>'uid')
              s->>'uid' as uid, s, n
       from jsonb_array_elements(p_solves) with ordinality t(s, n)
       where jsonb_typeof(s) = 'object' and nullif(btrim(s->>'uid'), '') is not null and length(s->>'uid') <= 200
       order by s->>'uid', n desc
-    ), numbered as (
-      select uid, s, row_number() over (order by n) as k from src
+    ), prep as (
+      select uid, row_number() over (order by n) as k,
+             left(coalesce(nullif(s->>'puzzle', ''), 'other'), 40)       as puzzle,
+             left(coalesce(nullif(s->>'category', ''), 'Normal'), 100)   as category,
+             greatest(zt_num(s->>'time'), 0)                             as time_ms,
+             least(greatest(zt_num(s->>'penalty'), 0), 2)::int           as penalty,
+             greatest(zt_num(s->>'date'), 0)                             as solved_at,
+             left(s->>'scramble', 2000)                                  as scramble,
+             left(s->>'comment', 2000)                                   as comment,
+             coalesce(s->>'history' in ('true', 't', '1'), false)        as history,
+             coalesce(s->>'deleted' in ('true', 't', '1'), false)        as del
+      from src
+    ), flagged as (
+      select p.*,
+        ( not p.del and p.solved_at > 0 and length(coalesce(p.scramble, '')) >= 5
+          and not exists (select 1 from zt_solves z where z.user_id = v_user and z.uid = p.uid)
+          and ( exists (select 1 from zt_solves z
+                         where z.user_id = v_user and not z.deleted and z.uid <> p.uid
+                           and z.puzzle = p.puzzle and z.category = p.category
+                           and z.solved_at / 1000 = p.solved_at / 1000
+                           and z.time_ms = p.time_ms and z.scramble = p.scramble)
+             or exists (select 1 from prep q
+                         where q.k < p.k and not q.del and q.uid <> p.uid
+                           and q.puzzle = p.puzzle and q.category = p.category
+                           and q.solved_at / 1000 = p.solved_at / 1000
+                           and q.time_ms = p.time_ms and q.scramble = p.scramble) )
+        ) as dup
+      from prep p
     ), ins as (
       insert into zt_solves (user_id, uid, puzzle, category, time_ms, penalty, solved_at, scramble, comment, history, deleted, updated_at)
-      select v_user, uid,
-             left(coalesce(nullif(s->>'puzzle', ''), 'other'), 40),
-             left(coalesce(nullif(s->>'category', ''), 'Normal'), 100),
-             greatest(zt_num(s->>'time'), 0),
-             least(greatest(zt_num(s->>'penalty'), 0), 2)::int,
-             greatest(zt_num(s->>'date'), 0),
-             left(s->>'scramble', 2000),
-             left(s->>'comment', 2000),
-             case when s->>'history' in ('true', 't', '1') then true else false end,
-             case when s->>'deleted' in ('true', 't', '1') then true else false end,
-             v_now + k * interval '1 microsecond'
-      from numbered
+      select v_user, uid, puzzle, category, time_ms, penalty, solved_at, scramble, comment, history,
+             (del or dup),
+             -- a duplicate is stamped just BEFORE this call, so the device that sent it gets the deletion back right away
+             case when dup then v_now - k * interval '1 microsecond' else v_now + k * interval '1 microsecond' end
+      from flagged
       on conflict (user_id, uid) do update set
         -- a deletion only flips the flag, the rest of the row stays so every device can find the solve it refers to
         puzzle     = case when excluded.deleted then zt_solves.puzzle     else excluded.puzzle     end,
@@ -186,6 +213,62 @@ $$;
 
 revoke all on function public.zt_sync(text, text, timestamptz, jsonb) from public;
 grant execute on function public.zt_sync(text, text, timestamptz, jsonb) to anon, authenticated;
+
+-- One-time cleanup of duplicates that already exist: the same solve (puzzle, category, second, time, scramble)
+-- saved twice or more. One copy stays, the others become deletions, and the copy that stays is touched so every
+-- device downloads it again (a device that happened to hold the deleted copy gets the good one back).
+do $$
+declare v_t timestamptz := clock_timestamp();
+begin
+  create temp table zt_dupes on commit drop as
+    select user_id, uid, keep,
+           row_number() over (order by user_id, uid) as n
+    from (
+      select user_id, uid,
+             row_number()  over w as rn,
+             first_value(uid) over w as keep
+      from public.zt_solves
+      where not deleted and solved_at > 0 and length(coalesce(scramble, '')) >= 5
+      window w as (partition by user_id, puzzle, category, solved_at / 1000, time_ms, scramble order by updated_at, uid)
+    ) x
+    where rn > 1;
+
+  update public.zt_solves s
+     set deleted = true, updated_at = v_t + d.n * interval '1 microsecond'
+    from zt_dupes d
+   where s.user_id = d.user_id and s.uid = d.uid;
+
+  update public.zt_solves s
+     set updated_at = v_t + interval '1 second' + k.n * interval '1 microsecond'
+    from (select user_id, keep, row_number() over (order by user_id, keep) as n
+            from (select distinct user_id, keep from zt_dupes) y) k
+   where s.user_id = k.user_id and s.uid = k.keep;
+end $$;
+
+-- The "did anything change?" question. It writes nothing and does not create users.
+create or replace function public.zt_poll(p_code text, p_since timestamptz)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare v_user uuid;
+begin
+  if p_code is null or length(p_code) < 16 or length(p_code) > 128 then
+    return jsonb_build_object('ok', true, 'changed', false);
+  end if;
+  select id into v_user from zt_users where code_hash = encode(digest(p_code, 'sha256'), 'hex');
+  if v_user is null then
+    return jsonb_build_object('ok', true, 'changed', false);
+  end if;
+  return jsonb_build_object('ok', true, 'changed',
+    p_since is null or exists (select 1 from zt_solves where user_id = v_user and updated_at > p_since));
+exception when others then
+  return jsonb_build_object('error', 'server', 'detail', left(sqlerrm, 200));
+end;
+$$;
+revoke all on function public.zt_poll(text, timestamptz) from public;
+grant execute on function public.zt_poll(text, timestamptz) to anon, authenticated;
 
 -- Optional: lets you (and later the racing feature) check that a nickname is free without signing in.
 create or replace function public.zt_nick_free(p_nick text) returns boolean
