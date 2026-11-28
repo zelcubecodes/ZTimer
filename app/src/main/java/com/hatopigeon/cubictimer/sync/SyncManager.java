@@ -187,13 +187,13 @@ public final class SyncManager {
         }
     }
 
-    private static JSONObject rpcOnce(Context c, JSONObject body) throws Exception {
+    private static JSONObject rpcOnce(Context c, JSONObject body, String fn) throws Exception {
         String base = c.getString(R.string.sync_supabase_url).trim();
         if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
         String key = c.getString(R.string.sync_supabase_key).trim();
         HttpURLConnection con = null;
         try {
-            con = (HttpURLConnection) new URL(base + "/rest/v1/rpc/zt_sync").openConnection();
+            con = (HttpURLConnection) new URL(base + "/rest/v1/rpc/" + fn).openConnection();
             con.setConnectTimeout(15000);
             con.setReadTimeout(40000);
             con.setRequestMethod("POST");
@@ -239,7 +239,7 @@ public final class SyncManager {
     private static JSONObject rpc(Context c, JSONObject body) throws Exception {
         for (int tries = 1; ; tries++) {
             try {
-                return rpcOnce(c, body);
+                return rpcOnce(c, body, "zt_sync");
             } catch (Transient e) {
                 if (tries > 2) throw new Exception(e.getMessage());
                 Thread.sleep(1200L * tries);
@@ -443,7 +443,7 @@ public final class SyncManager {
     // ------------------------------------------------------------------ automatic sync
 
     private static final long MIN_GAP_OPEN = 30 * 1000L;      // when the app comes to the front
-    private static final long AFTER_SOLVE = 6 * 1000L;        // a few seconds after a solve changes
+    private static final long AFTER_SOLVE = 1500L;        // a few seconds after a solve changes
     private static final long EVERY = 2 * 60 * 1000L;         // while the app stays open
     private static volatile long suppressUntil = 0;
     private static volatile boolean foreground = false;
@@ -465,6 +465,39 @@ public final class SyncManager {
             MAIN.postDelayed(this, EVERY);
         }
     };
+
+    private static final long POLL_EVERY = 7 * 1000L;     // while the app is open: "did anything change?"
+    private static volatile boolean polling = false;
+
+    /** The live part: a tiny question every few seconds. Only when the answer is yes is a real sync started. */
+    private static final Runnable POLL = new Runnable() {
+        @Override
+        public void run() {
+            if (!foreground) return;
+            Context c = CubicTimer.getAppContext();
+            if (c != null && ready(c) && online(c) && !busy && failures == 0) pollOnce(c);
+            MAIN.postDelayed(this, POLL_EVERY);
+        }
+    };
+
+    private static void pollOnce(final Context c) {
+        if (polling) return;
+        polling = true;
+        new Thread(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("p_code", getCode(c));
+                String since = prefs(c).getString(K_SINCE, null);
+                body.put("p_since", since == null ? JSONObject.NULL : since);
+                JSONObject r = rpcOnce(c, body, "zt_poll");
+                if (r.optBoolean("changed", false)) MAIN.post(() -> trySync(c));
+            } catch (Exception ignored) {
+                // a missed question does not matter, the next one is a few seconds away
+            } finally {
+                polling = false;
+            }
+        }).start();
+    }
 
     private static boolean ready(Context c) {
         return configured(c) && !getCode(c).isEmpty();
@@ -564,12 +597,15 @@ public final class SyncManager {
         if (System.currentTimeMillis() - getLast(app) >= MIN_GAP_OPEN) trySync(app);
         MAIN.removeCallbacks(PERIODIC);
         MAIN.postDelayed(PERIODIC, EVERY);
+        MAIN.removeCallbacks(POLL);
+        MAIN.postDelayed(POLL, 2000L);
     }
 
     /** Called when the app goes to the background: stops the timer, and sends anything waiting. */
     public static void background(Context c) {
         foreground = false;
         MAIN.removeCallbacks(PERIODIC);
+        MAIN.removeCallbacks(POLL);
         Context app = c.getApplicationContext();
         if (ready(app)) {
             MAIN.removeCallbacks(SOON);
