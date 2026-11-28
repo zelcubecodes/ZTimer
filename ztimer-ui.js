@@ -568,7 +568,14 @@
     if (mm) time.append(document.createTextNode(mm[1]), $('<small></small>').text(mm[2] + (x.pen > 0 ? '+' : ''))); else time.text(t);
     card.append($('<div class="zsd-top"></div>').append(time, d ? $('<div class="zsd-date"></div>').append(icon('date'),
       $('<div></div>').append($('<div></div>').text(d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })), $('<div></div>').text(d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })))) : ''));
-    if (x.cmt) card.append($('<div class="zsd-row"></div>').append(icon('comment'), $('<span></span>').text(x.cmt)));
+    if (x.cmt) {
+      /* a very long comment is shown short first (thousands of emoji make the page crawl), and the row scrolls instead of pushing the buttons off screen */
+      var full = String(x.cmt), SHORT = 400, ct = $('<span class="zsd-ct"></span>');
+      if (full.length > SHORT) {
+        ct.text(full.slice(0, SHORT) + '\u2026 ').append($('<button class="zsd-all">Show all</button>').on('click', function () { ct.text(full); }));
+      } else ct.text(full);
+      card.append($('<div class="zsd-row zsd-cmt"></div>').append(icon('comment'), ct));
+    }
     var img = $('<div class="zsd-img"></div>').hide();
     card.append($('<div class="zsd-row zsd-scr"></div>').append(icon('casino'), $('<span class="zsd-st"></span>').text(x.scr || '-'), icon('dropdown')).on('click', function () {
       $(this).toggleClass('open');
@@ -1680,7 +1687,7 @@
     });
   }
   function autoSoon(ms) { if (!autoOn()) return; clearTimeout(autoT); autoT = setTimeout(runAuto, ms); }
-  function autoSync() { autoDirty = true; autoSoon(6000); }
+  function autoSync() { autoDirty = true; autoSoon(1500); }
   function autoWatch() {
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) { if (autoDirty) autoSoon(200); }   /* leaving the tab: send what is waiting */
@@ -1688,6 +1695,14 @@
     });
     window.addEventListener('online', function () { autoSoon(1500); });
     window.addEventListener('pagehide', function () { if (autoDirty && autoOn()) runAuto(); });
+    /* live: every few seconds ask the server if the app (or another browser) changed anything, and fetch it right away */
+    var pollBusy = false;
+    setInterval(function () {
+      if (document.hidden || navigator.onLine === false || pollBusy || !autoOn()) return;
+      if (autoRetry > 0) return;                                   /* the retry timer is already handling a problem */
+      pollBusy = true;
+      window.ZTSync.poll().then(function (changed) { pollBusy = false; if (changed) autoSoon(100); }, function () { pollBusy = false; });
+    }, 7000);
     setInterval(function () { if (!document.hidden && navigator.onLine !== false && Date.now() - lastAuto > 110000) autoSoon(100); }, 30000);
   }
 

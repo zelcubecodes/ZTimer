@@ -914,3 +914,18 @@ html.zt-dark .zsh-btn.pri{background:#26335e!important;border-color:#6d8dff!impo
 html.zt-dark .zsh-btn.ok{color:#9db4ff!important}
 html.zt-dark .zsh-pic,html.zt-dark .zsh-disc{background:#2b2b2b!important}
 html.zt-dark .zsync-hint.ok,html.zt-dark .zsync-stat.ok{color:#9db4ff!important}
+
+
+/* ---- zt41: WCA icons centred, long comments no longer break the solve pop-up ---- */
+.zw-ev .zpi.zev{margin:0;display:block;width:26px;height:26px;flex:none}
+.zw-evs{align-items:center}
+
+.zsd{display:flex;flex-direction:column;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px)}
+.zsd>*{flex:none}
+.zsd>.zsd-cmt{flex:0 1 auto;min-height:0}
+.zsd-cmt{overflow-y:auto;overscroll-behavior:contain;max-height:34vh;align-items:flex-start}
+.zsd-cmt>.zi{margin-top:2px;flex:none}
+.zsd-ct{flex:1;min-width:0;overflow-wrap:anywhere;word-break:break-word;white-space:pre-wrap}
+.zsd-ct .zsd-all{display:inline-block;margin-top:6px;padding:4px 12px;border:0;border-radius:999px;background:#e4e9ff;color:#2962ff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.zsd-scr{flex:0 1 auto;min-height:0;overflow-y:auto;max-height:22vh}
+.zsd-ov{overflow-y:auto}

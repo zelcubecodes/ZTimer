@@ -24,9 +24,9 @@
   function configured() { return !!(CFG.url && CFG.key); }
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  function once(body) {
+  function once(body, fn) {
     var ctl = window.AbortController ? new AbortController() : null, to = ctl ? setTimeout(function () { ctl.abort(); }, 45000) : null;
-    return fetch(CFG.url.replace(/\/$/, '') + '/rest/v1/rpc/zt_sync', {
+    return fetch(CFG.url.replace(/\/$/, '') + '/rest/v1/rpc/' + (fn || 'zt_sync'), {
       method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.key, Authorization: 'Bearer ' + CFG.key }, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined
     }).then(function (r) {
       clearTimeout(to);
@@ -39,10 +39,10 @@
     }, function (e) { clearTimeout(to); var err = new Error(e && e.name === 'AbortError' ? 'The server took too long to answer.' : 'No connection to the sync server.'); err.transient = true; throw err; });
   }
   /* a hiccup (timeout, no connection, 5xx, too many requests) is tried again twice before giving up */
-  function rpc(body) {
+  function rpc(body, fn) {
     var tries = 0;
     function go() {
-      return once(body).catch(function (e) {
+      return once(body, fn).catch(function (e) {
         var retry = e.transient || e.status === 429 || (e.status >= 500 && e.status < 600);
         if (!retry || ++tries > 2) throw e;
         return wait(1200 * tries).then(go);
@@ -138,6 +138,8 @@
     if (!st.code) return Promise.reject(new Error('Create or enter a sync code first.'));
     if (busy) return Promise.resolve({ busy: true });
     busy = true;
+    /* another tab may have synced a moment ago: start from what it saved, not from an old copy */
+    var disk = load(); if (disk.code === st.code && disk.since) { st = disk; st.map = st.map || {}; st.hashes = st.hashes || {}; }
     var pulled = [], sent = 0;
     return collect(B).then(function (snap) {
       var present = {}; snap.rows.forEach(function (r) { present[r.uid] = 1; });
@@ -176,6 +178,13 @@
     }).catch(function (e) { busy = false; st.err = e && e.message || ''; persist(); throw e; });
   }
 
+  /* a tiny question the server answers in a blink: has anything changed since my last sync? */
+  function poll() {
+    if (!configured() || !st.code || busy) return Promise.resolve(false);
+    var disk = load(); if (disk.code === st.code && disk.since && disk.since > (st.since || '')) { st = disk; st.map = st.map || {}; st.hashes = st.hashes || {}; }
+    return once({ p_code: st.code, p_since: st.since || null }, 'zt_poll').then(function (r) { return !!(r && r.changed); }, function () { return false; });
+  }
+
   function makeCode() {
     var a = new Uint8Array(20); crypto.getRandomValues(a);
     var ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = '';
@@ -183,7 +192,7 @@
     return out;
   }
   window.ZTSync = {
-    configured: configured, state: function () { return st; }, makeCode: makeCode, sync: sync,
+    configured: configured, state: function () { return st; }, makeCode: makeCode, sync: sync, poll: poll,
     setCode: function (c) { c = String(c || '').trim().toUpperCase(); if (c.length < 16) return false; st.code = c; st.since = null; st.hashes = {}; st.map = {}; persist(); return true; },
     signOut: function () { st = { map: {}, hashes: {} }; persist(); },
     setNick: function (n) { st.nick = n; persist(); }, setAuto: function (v) { st.auto = !!v; persist(); }
