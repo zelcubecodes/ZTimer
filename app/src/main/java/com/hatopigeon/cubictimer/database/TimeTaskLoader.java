@@ -30,6 +30,19 @@ public class TimeTaskLoader extends CursorLoader {
         this.orderByDir = orderByDir;
     }
 
+    /**
+     * By time, a DNF counts as the slowest of all: it comes first when sorting slowest first and last when
+     * sorting fastest first, and a +2 counts with its two seconds. Any other sort is plain.
+     */
+    private String orderClause() {
+        if (DatabaseHandler.KEY_TIME.equals(orderByKey)) {
+            return "(CASE WHEN " + DatabaseHandler.KEY_PENALTY + "=" + PuzzleUtils.PENALTY_DNF + " THEN 1 ELSE 0 END) " + orderByDir
+                    + ", (" + DatabaseHandler.KEY_TIME + " + CASE WHEN " + DatabaseHandler.KEY_PENALTY + "=" + PuzzleUtils.PENALTY_PLUSTWO
+                    + " THEN 2000 ELSE 0 END) " + orderByDir;
+        }
+        return orderByKey + " " + orderByDir;
+    }
+
     @Override
     public Cursor loadInBackground() {
         return CubicTimer.getReadableDB().query(DatabaseHandler.TABLE_TIMES, null,
@@ -39,6 +52,6 @@ public class TimeTaskLoader extends CursorLoader {
                         + DatabaseHandler.KEY_COMMENT + " LIKE ?" + " AND "
                         + DatabaseHandler.KEY_HISTORY + "=" + (history ? 1 : 0),
                 new String[]{puzzleType, puzzleSubtype, puzzleSubtype, "%" + comment + "%"}, null, null,
-                orderByKey + " " + orderByDir, null);
+                orderClause(), null);
     }
 }

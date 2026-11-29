@@ -118,9 +118,15 @@ public final class SyncDialog {
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), ui.dp(12));
-        ImageView headIcon = new ImageView(a);
-        headIcon.setImageDrawable(ui.tinted(R.drawable.ic_share_sync, 22, ui.accent));
-        head.addView(headIcon, ui.lp(ui.dp(22), ui.dp(22), 0, 0, 10, 0));
+        // the arrow at the top left, the same one as on the settings screen
+        ImageView back = new ImageView(a);
+        back.setImageDrawable(ui.tinted(R.drawable.ic_arrow_back_black_24dp, 24, ui.itemText));
+        back.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(8));
+        back.setClickable(true);
+        back.setContentDescription("Back");
+        ui.pressable(back);
+        back.setOnClickListener(v -> dialog.dismiss());
+        head.addView(back, ui.lp(ui.dp(40), ui.dp(40), 0, 0, 6, 0));
         LinearLayout titles = new LinearLayout(a);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.addView(ui.text("Sync with the website", 18, true, 1f));
@@ -177,7 +183,10 @@ public final class SyncDialog {
         ui.pressable(codeBox);
         final TextView codeLabel = small(ui, "Your sync code  \u00B7  tap to copy");
         codeBox.addView(codeLabel);
-        TextView codeView = ui.text(code, 22, true, 1f);
+        final android.content.SharedPreferences hp = a.getSharedPreferences("ztimer_sync_ui", Context.MODE_PRIVATE);
+        final boolean[] hidden = {hp.getBoolean("hide_code", true)};
+        final String mask = "\u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022";
+        final TextView codeView = ui.text(hidden[0] ? mask : code, 22, true, 1f);
         codeView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         codeView.setLetterSpacing(0.06f);
         codeView.setGravity(Gravity.CENTER);
@@ -191,6 +200,15 @@ public final class SyncDialog {
             codeBox.postDelayed(() -> codeLabel.setText("Your sync code  \u00B7  tap to copy"), 1600);
         });
         root.addView(codeBox);
+        final TextView eye = ui.pill(hidden[0] ? "Show code" : "Hide code", false);
+        root.addView(eye, ui.matchWrap(0, 8, 0, 0));
+        eye.setOnClickListener(v -> {
+            hidden[0] = !hidden[0];
+            hp.edit().putBoolean("hide_code", hidden[0]).apply();
+            codeView.setText(hidden[0] ? mask : code);
+            eye.setText(hidden[0] ? "Show code" : "Hide code");
+            ui.pop(codeView);
+        });
 
         // nickname
         LinearLayout nickBox = group(ui);
@@ -245,9 +263,6 @@ public final class SyncDialog {
             confirm.show();
         });
 
-        final TextView done = ui.pill("Done", false);
-        root.addView(done, ui.matchWrap(0, 8, 0, 4));
-        done.setOnClickListener(v -> dialog.dismiss());
     }
 
     private static String lastText(Context c) {

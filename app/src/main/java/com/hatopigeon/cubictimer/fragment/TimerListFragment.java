@@ -200,20 +200,24 @@ public class TimerListFragment extends BaseFragment
                             case R.id.share_session:
                                 com.hatopigeon.cubictimer.utils.SolveCard.showSession(getActivity(), currentPuzzle, currentPuzzleCategory, mRecentStatistics);
                                 break;
-                            case R.id.sort_time:
+                            case R.id.sort_fast:
                                 orderByKey = DatabaseHandler.KEY_TIME;
-                                break;
-                            case R.id.sort_date:
-                                orderByKey = DatabaseHandler.KEY_DATE;
-                                break;
-                            case R.id.sort_ascd:
-                            case R.id.sort_asc:
                                 orderByDir = TimeTaskLoader.DIR_ASC;
                                 reloadList();
                                 break;
-                            case R.id.sort_descd:
-                            case R.id.sort_desc:
+                            case R.id.sort_slow:
+                                orderByKey = DatabaseHandler.KEY_TIME;
                                 orderByDir = TimeTaskLoader.DIR_DESC;
+                                reloadList();
+                                break;
+                            case R.id.sort_new:
+                                orderByKey = DatabaseHandler.KEY_DATE;
+                                orderByDir = TimeTaskLoader.DIR_DESC;
+                                reloadList();
+                                break;
+                            case R.id.sort_old:
+                                orderByKey = DatabaseHandler.KEY_DATE;
+                                orderByDir = TimeTaskLoader.DIR_ASC;
                                 reloadList();
                                 break;
                                 default:

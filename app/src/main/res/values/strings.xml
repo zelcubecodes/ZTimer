@@ -466,6 +466,7 @@
     <string name="dialog_scramble_details">Scramble details</string>
     <string name="trainer_star_description">Star this set</string>
     <string name="trainer_starred_header">Starred</string>
+    <string name="trainer_star_hint" translatable="false">Press and hold a set to star it.</string>
     <string name="trainer_category_new">New category</string>
     <string name="trainer_category_title">Trainer category</string>
     <string name="trainer_category_rename">Rename</string>
@@ -610,6 +611,10 @@
     <string name="list_sort_title">Sort by…</string>
     <string name="list_sort_time">Time</string>
     <string name="list_sort_date">Date</string>
+    <string name="list_sort_time_fastest" translatable="false">Sort by time, fastest first</string>
+    <string name="list_sort_time_slowest" translatable="false">Sort by time, slowest first</string>
+    <string name="list_sort_date_newest" translatable="false">Sort by date, newest first</string>
+    <string name="list_sort_date_oldest" translatable="false">Sort by date, oldest first</string>
     <string name="list_sort_ascending">Ascending</string>
     <string name="list_sort_descending">Descending</string>
 

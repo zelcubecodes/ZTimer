@@ -152,6 +152,8 @@ public class PuzzleSelectDialog extends DialogFragment {
         int selected = trainerTabNames.indexOf(selectTabName);
         if (selected < 0) selected = starredItems.isEmpty() ? Math.min(1, trainerTabNames.size() - 1) : 0;
         selectedTrainerTab = selected;
+        rememberTrainerTab();
+        updateTrainerHint();
         drawTrainerTabs();
         puzzleAdapter.setItems(trainerTabItems.get(selected));
         puzzleRecycler.scrollToPosition(0);
@@ -183,6 +185,9 @@ public class PuzzleSelectDialog extends DialogFragment {
             }
         }
 
+        String lastTab = android.preference.PreferenceManager.getDefaultSharedPreferences(mContext).getString(PREF_LAST_TAB, null);
+        if (lastTab != null) startTab = lastTab;
+        trainerHint = (TextView) dialogView.findViewById(R.id.trainer_hint);
         puzzleRecycler.getLayoutParams().height = trainerPopupHeight();
         puzzleAdapter = new PuzzleSelectAdapter(dialogListener, new java.util.ArrayList<Item>());
         puzzleRecycler.setAdapter(puzzleAdapter);
@@ -267,11 +272,28 @@ public class PuzzleSelectDialog extends DialogFragment {
         });
     }
 
+    private static final String PREF_LAST_TAB = "trainer_popup_last_tab";
+    private android.widget.TextView trainerHint;
+
+    /** The popup opens on the page it was last left on (Starred stays Starred). */
+    private void rememberTrainerTab() {
+        if (selectedTrainerTab < 0 || selectedTrainerTab >= trainerTabNames.size()) return;
+        android.preference.PreferenceManager.getDefaultSharedPreferences(mContext).edit()
+                .putString(PREF_LAST_TAB, trainerTabNames.get(selectedTrainerTab)).apply();
+    }
+
+    /** "Press and hold a set to star it." is shown on the Starred page only. */
+    private void updateTrainerHint() {
+        if (trainerHint != null) trainerHint.setVisibility(selectedTrainerTab == 0 ? View.VISIBLE : View.GONE);
+    }
+
     private void selectTrainerTab(int index) {
         final int selectedColor = ContextCompat.getColor(mContext, R.color.md_blue_A700);
         final int normalColor = ContextCompat.getColor(mContext, R.color.md_light_primary_text);
         int previous = selectedTrainerTab;
         selectedTrainerTab = index;
+        rememberTrainerTab();
+        updateTrainerHint();
         // The two labels cross-fade between the normal and the selected colour
         fadeTextColor((TextView) trainerTabViews[previous], selectedColor, normalColor);
         fadeTextColor((TextView) trainerTabViews[index], normalColor, selectedColor);

@@ -69,9 +69,68 @@ public class SchemeSelectDialogMain extends DialogFragment {
         return new SchemeSelectDialogMain();
     }
 
+    // the quick colours (the same ones the website offers); "Custom colour" opens the full picker
+    private static final String[] PALETTE = {"FFFFFF", "FDD835", "FF8B24", "EC0000", "02D040", "304FFE", "FF00FF",
+            "00FFFF", "FF88AA", "88FF00", "AA00FF", "888888", "000000"};
+
     private View.OnClickListener clickListener = new View.OnClickListener() {
         @Override
         public void onClick(final View view) {
+            showPalette(view);
+        }
+    };
+
+    private void showPalette(final View faceView) {
+        final android.content.Context c = mContext;
+        final float d = c.getResources().getDisplayMetrics().density;
+        final android.widget.LinearLayout box = new android.widget.LinearLayout(c);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding((int) (20 * d), (int) (8 * d), (int) (20 * d), (int) (4 * d));
+        final String current = getColorHex(faceView.getId());
+        final MaterialDialog[] holder = new MaterialDialog[1];
+
+        android.widget.LinearLayout row = null;
+        for (int i = 0; i < PALETTE.length; i++) {
+            if (i % 5 == 0) {
+                row = new android.widget.LinearLayout(c);
+                row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+                row.setGravity(android.view.Gravity.CENTER);
+                box.addView(row);
+            }
+            final String hex = PALETTE[i];
+            View sw = new View(c);
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            g.setColor(Color.parseColor("#" + hex));
+            g.setStroke((int) (hex.equalsIgnoreCase(current) ? 4 * d : 2 * d), hex.equalsIgnoreCase(current) ? Color.parseColor("#FFC107") : 0x59000000);
+            sw.setBackground(g);
+            android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams((int) (44 * d), (int) (44 * d));
+            lp.setMargins((int) (6 * d), (int) (6 * d), (int) (6 * d), (int) (6 * d));
+            sw.setOnClickListener(v -> {
+                setAndSaveColor(faceView, PuzzleUtils.colorInfo.get(faceView.getId()).face, hex);
+                if (holder[0] != null) holder[0].dismiss();
+            });
+            row.addView(sw, lp);
+        }
+        // any colour at all
+        android.widget.TextView custom = new android.widget.TextView(c);
+        custom.setText("Custom colour...");
+        custom.setTextSize(15);
+        custom.setTypeface(null, android.graphics.Typeface.BOLD);
+        custom.setGravity(android.view.Gravity.CENTER);
+        custom.setPadding(0, (int) (14 * d), 0, (int) (10 * d));
+        custom.setOnClickListener(v -> {
+            if (holder[0] != null) holder[0].dismiss();
+            openChroma(faceView);
+        });
+        box.addView(custom);
+
+        holder[0] = new MaterialDialog.Builder(c).title("Pick a colour").customView(box, false).build();
+        ThemeUtils.roundAndShowDialog(c, holder[0]);
+    }
+
+    private void openChroma(final View view) {
+        {
             SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(CubicTimer.getAppContext());
             final SharedPreferences.Editor editor = sp.edit();
             String currentHex = getColorHex(view.getId());
@@ -96,7 +155,7 @@ public class SchemeSelectDialogMain extends DialogFragment {
 
             dialog.show(getChildFragmentManager(), "ChromaDialog");
         }
-    };
+    }
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {

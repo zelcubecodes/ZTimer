@@ -212,8 +212,11 @@ public class TimeCursorAdapter extends CursorRecyclerAdapter<RecyclerView.ViewHo
                 PuzzleUtils.FORMAT_SMALL_MILLI, pPuzzle)));
         holder.penaltyText.setTextColor(ContextCompat.getColor(mContext, R.color.red_material));
 
+        // the list recycles its views, so the normal colour has to be put back on every other solve
+        holder.timeText.setTextColor(holder.timeColor);
         if (Solve.getPenalty(pPenalty) == PuzzleUtils.PENALTY_DNF) {
             holder.timeText.setText("DNF");
+            holder.timeText.setTextColor(ContextCompat.getColor(mContext, R.color.red_material));
             holder.penaltyText.setVisibility(View.GONE);
         } else if (Solve.getPenalty(pPenalty) == PuzzleUtils.PENALTY_PLUSTWO) {
             holder.penaltyText.setText("+2");
@@ -249,10 +252,12 @@ public class TimeCursorAdapter extends CursorRecyclerAdapter<RecyclerView.ViewHo
         @BindView(R.id.penaltyText) TextView       penaltyText;
         @BindView(R.id.date)        TextView       dateText;
         @BindView(R.id.commentIcon) ImageView      commentIcon;
+        android.content.res.ColorStateList         timeColor;
 
         public TimeHolder(View view) {
             super(view);
             ButterKnife.bind(this, view);
+            timeColor = timeText.getTextColors();
         }
     }
 }

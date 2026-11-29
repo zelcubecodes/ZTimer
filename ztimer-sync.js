@@ -173,8 +173,10 @@
         st.map[scr + '|' + cat + '|' + ts + '|' + p.time + '|' + fnv(p.scramble || '')] = p.uid;
         st.hashes[p.uid] = fnv([p.puzzle, cat, p.time, pen2app(pen2web(p.penalty)), ts * 1000, p.scramble || '', p.comment || ''].join('\u0001'));
       });
-      st.since = res.since; st.last = Date.now(); st.err = ''; persist(); busy = false;
-      return { sent: sent, got: res.pulled.length, applied: res.applied };
+      st.since = res.since; st.last = Date.now(); st.err = ''; persist();
+      /* the settings (theme, colours, timer options) travel with the solves; a problem here never breaks the solve sync */
+      var sp = B && B.settingsSync ? B.settingsSync(function (fn, body) { return rpc(body, fn); }, st.code).catch(function () { return false; }) : Promise.resolve(false);
+      return sp.then(function (changed) { busy = false; return { sent: sent, got: res.pulled.length, applied: res.applied, settings: !!changed }; });
     }).catch(function (e) { busy = false; st.err = e && e.message || ''; persist(); throw e; });
   }
 
@@ -182,7 +184,8 @@
   function poll() {
     if (!configured() || !st.code || busy) return Promise.resolve(false);
     var disk = load(); if (disk.code === st.code && disk.since && disk.since > (st.since || '')) { st = disk; st.map = st.map || {}; st.hashes = st.hashes || {}; }
-    return once({ p_code: st.code, p_since: st.since || null }, 'zt_poll').then(function (r) { return !!(r && r.changed); }, function () { return false; });
+    var sat = 0; try { sat = +localStorage.ztSetAt || 0; } catch (e) {}
+    return once({ p_code: st.code, p_since: st.since || null, p_settings_at: sat }, 'zt_poll').then(function (r) { return !!(r && r.changed); }, function () { return false; });
   }
 
   function makeCode() {

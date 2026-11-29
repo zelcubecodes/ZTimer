@@ -929,3 +929,96 @@ html.zt-dark .zsync-hint.ok,html.zt-dark .zsync-stat.ok{color:#9db4ff!important}
 .zsd-ct .zsd-all{display:inline-block;margin-top:6px;padding:4px 12px;border:0;border-radius:999px;background:#e4e9ff;color:#2962ff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .zsd-scr{flex:0 1 auto;min-height:0;overflow-y:auto;max-height:22vh}
 .zsd-ov{overflow-y:auto}
+
+/* ---- zt43: stars, zoom, colour scheme, selection, animations, popups ---- */
+/* the app's star: yellow, top right of the icon */
+.zpw{position:relative;display:inline-block;line-height:0}
+.zstar2{position:absolute;top:-8px;right:-10px;width:20px;height:20px;padding:0;border:0;background:transparent;color:#c9cde0;opacity:.7;cursor:pointer;transition:transform .2s cubic-bezier(.3,1.6,.5,1),color .2s,opacity .2s;line-height:0}
+.zstar2.on{color:#ffc107;opacity:1;filter:drop-shadow(0 1px 1px rgba(0,0,0,.3))}
+.zstar2.static{pointer-events:none}
+.zstar2:hover{transform:scale(1.18)}
+.zset{overflow:visible!important}
+.zstar-hint{grid-column:1/-1;text-align:center}
+.zw-star{width:34px;height:34px;display:flex;align-items:center;justify-content:center;padding:0;color:#c9cde0;transition:transform .2s cubic-bezier(.3,1.6,.5,1),color .2s}
+.zw-star.on,.zw-star.on:hover{color:#ffc107}
+.zw-star:hover{transform:scale(1.15)}
+
+/* back arrows: the round arrow of the settings page, everywhere */
+.zw-back{width:38px;height:38px;padding:0;margin:0 0 8px -4px;border-radius:50%;justify-content:center;transition:background .15s,transform .15s}
+.zw-back .zi{width:24px;height:24px}
+.zw-back:active,.zw-back:hover{background:color-mix(in srgb,var(--zt-fg) 20%,transparent)}
+.zw-back:active{transform:scale(.92)}
+.zp-back.zback-in{display:flex!important;margin:0 6px 0 -4px}
+
+/* tap the scramble picture to see it big */
+#toolsDiv img{cursor:zoom-in}
+.zzoom{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(10,12,40,0);backdrop-filter:blur(0);cursor:zoom-out;transition:background .22s,backdrop-filter .22s}
+.zzoom.on{background:rgba(10,12,40,.62);backdrop-filter:blur(4px)}
+.zzoom img{max-width:92vw;max-height:84vh;background:#fff;border-radius:18px;padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.5);transform:scale(.72);opacity:0;transition:transform .28s cubic-bezier(.2,1.2,.3,1),opacity .2s}
+.zzoom.on img{transform:scale(1);opacity:1}
+
+/* sync: hide and show the code */
+.zsync-code.hid{letter-spacing:.12em;opacity:.85}
+.zsync-eye{display:block;margin:10px auto 0;padding:6px 16px;border:0;border-radius:999px;background:color-mix(in srgb,var(--zt-fg) 16%,transparent);color:var(--zt-fg);font-family:inherit;font-weight:700;font-size:13px;cursor:pointer;transition:transform .15s,background .15s}
+.zsync-eye:active{transform:scale(.94)}
+
+/* colour scheme: the cube laid flat, and any colour */
+.zscheme-net2{display:grid;grid-template-columns:repeat(4,38px);grid-template-rows:repeat(3,38px);gap:4px;justify-content:center;margin:0 0 16px}
+.zscheme-net2 i{display:block;border-radius:7px;border:2px solid rgba(0,0,0,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);transition:background .25s}
+.zsw-custom{position:relative;display:inline-block;overflow:hidden;background:conic-gradient(red,yellow,lime,aqua,blue,magenta,red)}
+.zsw-custom::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--c,#888);border:1px solid rgba(0,0,0,.3)}
+.zsw-custom input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+.zsw-c{transition:transform .15s cubic-bezier(.3,1.6,.5,1)}
+.zsw-c:hover{transform:scale(1.12)}
+
+/* selecting several solves */
+.zselbar{align-items:center;gap:8px}
+.zselbar .zsel-n{flex:1;font-size:17px}
+.zselbar .zsel-del{margin-left:auto}
+.zrow.sel{background:#e9ebf3!important;outline:3px solid #1a1a2e;outline-offset:-3px}
+
+/* little reactions */
+@keyframes zpulsek{0%{transform:scale(1)}45%{transform:scale(1.3)}100%{transform:scale(1)}}
+.zpulse{animation:zpulsek .32s cubic-bezier(.3,1.6,.5,1)}
+@keyframes zup{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.zpage.zin-r .zp-body>*,.zpage.zin-l .zp-body>*{animation:zup .36s cubic-bezier(.22,1,.36,1) both}
+.zpage .zp-body>*:nth-child(2){animation-delay:.03s}.zpage .zp-body>*:nth-child(3){animation-delay:.06s}.zpage .zp-body>*:nth-child(4){animation-delay:.09s}
+.zpage .zp-body>*:nth-child(5){animation-delay:.12s}.zpage .zp-body>*:nth-child(6){animation-delay:.15s}.zpage .zp-body>*:nth-child(n+7){animation-delay:.18s}
+.zw-card,.ztile{animation:zup .32s cubic-bezier(.22,1,.36,1) both}
+.zw-card:nth-child(2),.ztile:nth-child(2){animation-delay:.03s}.zw-card:nth-child(3),.ztile:nth-child(3){animation-delay:.06s}
+.zw-card:nth-child(4),.ztile:nth-child(4){animation-delay:.09s}.zw-card:nth-child(n+5),.ztile:nth-child(n+5){animation-delay:.12s}
+.zshare,.zw-pill,.ztile,.zw-card,.zw-ev,.zt2,.zbtn,.zsync-code,.zapp-btn{transition:transform .15s cubic-bezier(.3,1.4,.5,1),background .2s,box-shadow .2s,opacity .2s}
+.zshare:active,.zw-pill:active,.ztile:active,.zw-card:active,.zw-ev:active,.zt2:active,.zbtn:active,.zsync-code:active,.zapp-btn:active{transform:scale(.95)}
+@media (hover:hover){.ztile:hover,.zw-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,60,.22)}.zw-ev:hover{transform:scale(1.08)}}
+.zw-pill.on,.zt2.on{animation:zpulsek .3s cubic-bezier(.3,1.6,.5,1)}
+.zw-ev.on{animation:zpulsek .32s cubic-bezier(.3,1.6,.5,1)}
+.zspin{animation:zspinr 1s linear infinite}
+@keyframes zspinr{to{transform:rotate(360deg)}}
+.zsy .zsync-stat{transition:color .25s}
+.zsync-stat.ok{animation:zup .3s both}
+
+/* pages: the old page slides away while the new one slides in */
+@keyframes zoutl{from{opacity:1;transform:none}to{opacity:0;transform:translateX(-44px)}}
+@keyframes zoutr{from{opacity:1;transform:none}to{opacity:0;transform:translateX(44px)}}
+.zpage.zout-l{animation:zoutl .28s cubic-bezier(.4,0,.2,1) both;pointer-events:none}
+.zpage.zout-r{animation:zoutr .28s cubic-bezier(.4,0,.2,1) both;pointer-events:none}
+.zpage.zin-r{animation:zinr .36s cubic-bezier(.22,1,.36,1)}
+.zpage.zin-l{animation:zinl .36s cubic-bezier(.22,1,.36,1)}
+@keyframes zinr{from{opacity:0;transform:translateX(56px)}to{opacity:1;transform:none}}
+@keyframes zinl{from{opacity:0;transform:translateX(-56px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.zpage.zin-r,.zpage.zin-l,.zpage.zout-l,.zpage.zout-r,.zw-card,.ztile,.zpage .zp-body>*,.zpulse,.zw-pill.on,.zt2.on,.zw-ev.on{animation:none!important}}
+
+/* popups: the app's look. One card, rounded, bold title, text, then pill buttons */
+@keyframes zdlg{from{opacity:0;transform:translate(-50%,-46%) scale(.94)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+.zmodal{backdrop-filter:blur(3px);animation:zfade .2s ease-out both}
+@keyframes zfade{from{opacity:0}to{opacity:1}}
+.zm-card,.zapp-card{border-radius:20px!important;box-shadow:0 12px 40px rgba(0,0,80,.4)!important;animation:zcard .26s cubic-bezier(.22,1.2,.36,1) both}
+@keyframes zcard{from{opacity:0;transform:scale(.92) translateY(10px)}to{opacity:1;transform:none}}
+.zapp-head b,.dialog .title{font-size:20px}
+.zapp-msg{margin:6px 2px 14px;font-size:15px;line-height:1.45;color:var(--zt-ink)}
+.zapp-btns{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}
+.zapp-btn{border:0;border-radius:999px;padding:10px 22px;font-family:inherit;font-weight:700;font-size:15px;background:#eef0fa;color:var(--zt-ink);cursor:pointer}
+.zapp-btn.pri{background:var(--zt-link);color:var(--zt-onlink)}
+.dialog.dialogcfm{animation:zdlg .24s cubic-bezier(.22,1.2,.36,1) both!important;border-radius:20px!important}
+#gray{backdrop-filter:blur(3px)}
+@media (prefers-reduced-motion:reduce){.zmodal,.zm-card,.zapp-card,.dialog.dialogcfm{animation:none!important}}

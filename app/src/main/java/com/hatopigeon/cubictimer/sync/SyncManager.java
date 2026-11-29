@@ -236,10 +236,18 @@ public final class SyncManager {
     }
 
     /** Like rpcOnce, but a hiccup is tried again twice (after 1.2 s, then 2.4 s) before giving up. */
+    static JSONObject rpcPublic(Context c, JSONObject body, String fn) throws Exception {
+        return rpc(c, body, fn);
+    }
+
     private static JSONObject rpc(Context c, JSONObject body) throws Exception {
+        return rpc(c, body, "zt_sync");
+    }
+
+    private static JSONObject rpc(Context c, JSONObject body, String fn) throws Exception {
         for (int tries = 1; ; tries++) {
             try {
-                return rpcOnce(c, body, "zt_sync");
+                return rpcOnce(c, body, fn);
             } catch (Transient e) {
                 if (tries > 2) throw new Exception(e.getMessage());
                 Thread.sleep(1200L * tries);
@@ -383,6 +391,12 @@ public final class SyncManager {
         saveState(c, state);
         prefs(c).edit().putString(K_SINCE, since).putLong(K_LAST, System.currentTimeMillis())
                 .putString(K_NICK, savedNick != null ? savedNick : getNick(c)).apply();
+        // theme, colours and timer options travel along; a problem here never breaks the solve sync
+        try {
+            SettingsSync.exchange(c, code);
+        } catch (Exception ignored) {
+            // the settings try again on the next sync
+        }
         if (applied > 0) {
             // tell the screens, but do not let that tell us to sync again
             suppressUntil = System.currentTimeMillis() + 5000L;
@@ -489,6 +503,7 @@ public final class SyncManager {
                 body.put("p_code", getCode(c));
                 String since = prefs(c).getString(K_SINCE, null);
                 body.put("p_since", since == null ? JSONObject.NULL : since);
+                body.put("p_settings_at", SettingsSync.lastAt(c));
                 JSONObject r = rpcOnce(c, body, "zt_poll");
                 if (r.optBoolean("changed", false)) MAIN.post(() -> trySync(c));
             } catch (Exception ignored) {

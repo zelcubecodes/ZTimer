@@ -1,4 +1,4 @@
--- ZTimer sync (v3): run this in Supabase  (Dashboard -> SQL Editor -> New query -> paste -> Run).
+-- ZTimer sync (v4): run this in Supabase  (Dashboard -> SQL Editor -> New query -> paste -> Run).
 -- It is safe to run again on top of the old version: it keeps all your data and only replaces the function.
 --
 -- How it works
@@ -16,6 +16,9 @@
 --  * The server now refuses duplicates: the same solve (same puzzle, category, second, time and scramble) saved
 --    under two different ids is kept once. The extra copy is turned into a deletion that every device picks up,
 --    so duplicates also disappear from the app and the website by themselves.
+--  * Deleted solves are first kept as small "deleted" markers so every device learns about the deletion. The server
+--    removes those markers for good once they are 60 days old.
+--  * New zt_settings(): the app and the website keep their settings (theme, colours, ...) in sync through it.
 --  * New zt_poll(): a tiny question ("did anything change?") the app and website ask every few seconds,
 --    so a solve shows up on the other device almost live without downloading everything each time.
 
@@ -27,6 +30,8 @@ create table if not exists public.zt_users (
   nick        text,
   created_at  timestamptz not null default now()
 );
+alter table public.zt_users add column if not exists settings jsonb;
+alter table public.zt_users add column if not exists settings_at bigint not null default 0;
 create unique index if not exists zt_users_nick_ci on public.zt_users (lower(nick)) where nick is not null;
 
 create table if not exists public.zt_solves (
@@ -45,6 +50,7 @@ create table if not exists public.zt_solves (
   primary key (user_id, uid)
 );
 create index if not exists zt_solves_pull on public.zt_solves (user_id, updated_at);
+create index if not exists zt_solves_old_deleted on public.zt_solves (updated_at) where deleted;
 -- makes the duplicate check fast: same user, same second, same time
 create index if not exists zt_solves_same on public.zt_solves (user_id, (solved_at / 1000), time_ms) where not deleted;
 
@@ -117,6 +123,9 @@ begin
   end if;
 
   v_last := v_now;
+
+  -- deleted markers every device has had two months to pick up are removed for good
+  delete from zt_solves where user_id = v_user and deleted and updated_at < v_now - interval '60 days';
 
   -- upload
   if p_solves is not null and jsonb_typeof(p_solves) = 'array' and jsonb_array_length(p_solves) > 0 then
@@ -245,30 +254,78 @@ begin
    where s.user_id = k.user_id and s.uid = k.keep;
 end $$;
 
--- The "did anything change?" question. It writes nothing and does not create users.
-create or replace function public.zt_poll(p_code text, p_since timestamptz)
+-- The "did anything change?" question: new solves or deletions since p_since, or settings changed since p_settings_at.
+-- It writes nothing and does not create users.
+drop function if exists public.zt_poll(text, timestamptz);
+create or replace function public.zt_poll(p_code text, p_since timestamptz, p_settings_at bigint default 0)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, extensions
 as $$
-declare v_user uuid;
+declare v_user uuid; v_set_at bigint;
 begin
   if p_code is null or length(p_code) < 16 or length(p_code) > 128 then
     return jsonb_build_object('ok', true, 'changed', false);
   end if;
-  select id into v_user from zt_users where code_hash = encode(digest(p_code, 'sha256'), 'hex');
+  select id, settings_at into v_user, v_set_at from zt_users where code_hash = encode(digest(p_code, 'sha256'), 'hex');
   if v_user is null then
     return jsonb_build_object('ok', true, 'changed', false);
   end if;
   return jsonb_build_object('ok', true, 'changed',
-    p_since is null or exists (select 1 from zt_solves where user_id = v_user and updated_at > p_since));
+    p_since is null
+    or coalesce(v_set_at, 0) > coalesce(p_settings_at, 0)
+    or exists (select 1 from zt_solves where user_id = v_user and updated_at > p_since));
 exception when others then
   return jsonb_build_object('error', 'server', 'detail', left(sqlerrm, 200));
 end;
 $$;
-revoke all on function public.zt_poll(text, timestamptz) from public;
-grant execute on function public.zt_poll(text, timestamptz) to anon, authenticated;
+revoke all on function public.zt_poll(text, timestamptz, bigint) from public;
+grant execute on function public.zt_poll(text, timestamptz, bigint) to anon, authenticated;
+
+-- Settings that mean the same on the app and the website (theme, colours, timer options...).
+-- p_settings: an object like {"theme": {"v": "Pixie Falls", "t": 1700000000000}, ...}. "t" is when that one setting was
+-- changed on the device (milliseconds since 1970). Each setting is decided on its own: the newest change wins, so changing
+-- the theme on one device and the timer on another loses nothing. Send null to only read.
+create or replace function public.zt_settings(p_code text, p_settings jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare v_user uuid; v_cur jsonb; k text; val jsonb; v_changed boolean := false;
+begin
+  if p_code is null or length(p_code) < 16 or length(p_code) > 128 then
+    return jsonb_build_object('error', 'bad_code');
+  end if;
+  select id, coalesce(settings, '{}'::jsonb) into v_user, v_cur
+    from zt_users where code_hash = encode(digest(p_code, 'sha256'), 'hex');
+  if v_user is null then
+    return jsonb_build_object('ok', true, 'settings', '{}'::jsonb, 'at', 0);
+  end if;
+  if p_settings is not null and jsonb_typeof(p_settings) = 'object' and length(p_settings::text) <= 20000 then
+    for k, val in select key, value from jsonb_each(p_settings) loop
+      if length(k) <= 40 and jsonb_typeof(val) = 'object' and val ? 'v'
+         and ( v_cur -> k is null
+               or coalesce(zt_num(val ->> 't'), 0) > coalesce(zt_num(v_cur -> k ->> 't'), -1) ) then
+        v_cur := jsonb_set(v_cur, array[k], jsonb_build_object('v', val -> 'v', 't', coalesce(zt_num(val ->> 't'), 0)), true);
+        v_changed := true;
+      end if;
+    end loop;
+    if v_changed then
+      update zt_users set settings = v_cur,
+             settings_at = (extract(epoch from clock_timestamp()) * 1000)::bigint where id = v_user;
+    end if;
+  end if;
+  return jsonb_build_object('ok', true, 'settings', v_cur,
+    'at', (select settings_at from zt_users where id = v_user));
+exception when others then
+  return jsonb_build_object('error', 'server', 'detail', left(sqlerrm, 200));
+end;
+$$;
+drop function if exists public.zt_settings(text, jsonb, bigint);
+revoke all on function public.zt_settings(text, jsonb) from public;
+grant execute on function public.zt_settings(text, jsonb) to anon, authenticated;
 
 -- Optional: lets you (and later the racing feature) check that a nickname is free without signing in.
 create or replace function public.zt_nick_free(p_nick text) returns boolean

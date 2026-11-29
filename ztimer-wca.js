@@ -78,7 +78,7 @@
     }
     tR.on('click', function () { setView('results'); }); tL.on('click', function () { setView('live'); });
     bRec.on('click', function () { setView('records'); }); bRank.on('click', function () { setView('rankings'); });
-    function back(label, fn) { return $('<button class="zw-back"></button>').append(icon('back'), $('<span></span>').text(label)).on('click', fn); }
+    function back(label, fn) { return $('<button class="zw-back"></button>').attr({ title: label, 'aria-label': label }).append(icon('back')).on('click', fn); }
 
     /* ---------------- Results: find a competitor, open their profile ---------------- */
     var lastQ = '';
@@ -169,7 +169,7 @@
         var st = stars().indexOf(c.id) >= 0, s = status(c);
         return $('<div class="zw-card zw-row"></div>').append($('<div class="zw-grow"></div>').append($('<b></b>').text(c.name), $('<span class="zw-sm"></span>').text(dates(c.startDate, c.endDate))),
           $('<span class="zw-badge"></span>').addClass('s' + s.charAt(0)).text(s),
-          $('<button class="zw-star" aria-label="Star"></button>').toggleClass('on', st).text(st ? '\u2605' : '\u2606').on('click', function (e) { e.stopPropagation(); var a = stars(), k = a.indexOf(c.id); if (k >= 0) a.splice(k, 1); else a.push(c.id); lsSet('ztWcaStars', a); draw(); }))
+          $('<button class="zw-star" aria-label="Star"></button>').toggleClass('on', st).html('<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>').on('click', function (e) { e.stopPropagation(); var a = stars(), k = a.indexOf(c.id); if (k >= 0) a.splice(k, 1); else a.push(c.id); lsSet('ztWcaStars', a); draw(); }))
           .on('click', function () { sub = c; setView('live', c); });
       }
       function draw() {

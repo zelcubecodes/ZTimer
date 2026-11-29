@@ -76,4 +76,15 @@
         android:paddingBottom="@dimen/space_2"
         tools:layout_height="300dp" />
 
+    <!-- Only on the Starred page of the trainer popup -->
+    <TextView
+        android:id="@+id/trainer_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingBottom="@dimen/space_2"
+        android:text="@string/trainer_star_hint"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
 </LinearLayout>

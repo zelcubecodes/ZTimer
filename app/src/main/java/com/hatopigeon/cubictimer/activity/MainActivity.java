@@ -121,6 +121,7 @@ public class MainActivity extends AppCompatActivity
     private static final int TRAINER_PLL_ID      = 15;
     private static final int RECORDS_ID          = 16;
     private static final int SYNC_ID             = 17;
+    private static final int TRAINER_ID          = 18;
 
 
     private static final int REQUEST_SETTING           = 42;
@@ -312,43 +313,11 @@ public class MainActivity extends AppCompatActivity
                                 .withIconTintingEnabled(true)
                                 .withIdentifier(TIMER_ID),
 
-                        new ExpandableDrawerItem()
+                        new PrimaryDrawerItem()
                                 .withName(R.string.drawer_title_trainer)
                                 .withIcon(R.drawable.ic_outline_control_camera_24px)
-                                .withSelectable(false)
                                 .withIconTintingEnabled(true)
-                                .withSubItems(
-                                        new SecondaryDrawerItem()
-                                                .withName(R.string.drawer_title_oll)
-                                                .withLevel(2)
-                                                .withIcon(R.drawable.ic_oll_black_24dp)
-                                                .withIconTintingEnabled(true)
-                                                .withIdentifier(TRAINER_OLL_ID),
-                                        new SecondaryDrawerItem()
-                                                .withName(R.string.drawer_title_pll)
-                                                .withLevel(2)
-                                                .withIcon(R.drawable.ic_pll_black_24dp)
-                                                .withIconTintingEnabled(true)
-                                                .withIdentifier(TRAINER_PLL_ID)),
-
-                        new ExpandableDrawerItem()
-                                .withName(R.string.title_algorithms)
-                                .withIcon(R.drawable.ic_outline_library_books_24px)
-                                .withSelectable(false)
-                                .withIconTintingEnabled(true)
-                                .withSubItems(
-                                        new SecondaryDrawerItem()
-                                                .withName(R.string.drawer_title_oll)
-                                                .withLevel(2)
-                                                .withIcon(R.drawable.ic_oll_black_24dp)
-                                                .withIconTintingEnabled(true)
-                                                .withIdentifier(OLL_ID),
-                                        new SecondaryDrawerItem()
-                                                .withName(R.string.drawer_title_pll)
-                                                .withLevel(2)
-                                                .withIcon(R.drawable.ic_pll_black_24dp)
-                                                .withIconTintingEnabled(true)
-                                                .withIdentifier(PLL_ID)),
+                                .withIdentifier(TRAINER_ID),
 
                         new SectionDrawerItem()
                                 .withName(R.string.drawer_title_other),
@@ -415,6 +384,28 @@ public class MainActivity extends AppCompatActivity
                                                 .beginTransaction()
                                                 .replace(R.id.main_activity_container,
                                                          TimerFragmentMain.newInstance(PuzzleUtils.TYPE_333, "Normal", 5, "reset", TimerFragment.TIMER_MODE_TIMER, TrainerScrambler.TrainerSubset.PLL, TIMER_PAGE), "fragment_main")
+                                                .commit();
+                                    }
+                                });
+                                break;
+
+                            case TRAINER_ID:
+                                mDrawerToggle.runWhenIdle(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        // straight to the Trainer page, on the set that was practised last
+                                        TrainerScrambler.TrainerSubset last;
+                                        try {
+                                            last = TrainerScrambler.TrainerSubset.valueOf(
+                                                    android.preference.PreferenceManager.getDefaultSharedPreferences(MainActivity.this)
+                                                            .getString(TimerFragmentMain.PREF_TRAINER_SUBSET, TrainerScrambler.TrainerSubset.OLL.name()));
+                                        } catch (IllegalArgumentException e) {
+                                            last = TrainerScrambler.TrainerSubset.OLL;
+                                        }
+                                        fragmentManager
+                                                .beginTransaction()
+                                                .replace(R.id.main_activity_container,
+                                                         TimerFragmentMain.newInstance(PuzzleUtils.TYPE_333, "Normal", 5, "reset", TimerFragment.TIMER_MODE_TIMER, last, TimerFragmentMain.TRAINER_PAGE), "fragment_main")
                                                 .commit();
                                     }
                                 });

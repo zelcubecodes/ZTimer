@@ -227,12 +227,39 @@
         }] : null, ['Category', function () { show('sessions'); }], ['Export or import', function () { show('backup'); }]].filter(Boolean));
     }).appendTo(tools);
     if (!a.length) { body.append($('<p class="zp-note"></p>').text(showArch ? 'Nothing archived here yet. Use the three dots on a solve to archive it.' : 'No solves in this session yet. Go to the Timer tab and do a solve.')); return; }
+    /* select several solves (press and hold one) and delete them together, like the app */
+    var selMode = false, sel = {}, nsel = 0, selBar = $('<div class="zsbar zselbar"></div>').hide().insertAfter(tools);
+    var selCnt = $('<b class="zsel-n"></b>');
+    selBar.append($('<button class="zp-back zback-in" title="Cancel" aria-label="Cancel"></button>').append(icon('back')).on('click', function () { exitSel(); }), selCnt,
+      $('<button class="zbtn zsel-del" title="Delete selected" aria-label="Delete selected"></button>').append(icon('delete')).on('click', function () { deleteSel(); }));
+    function paintSel() { selCnt.text(nsel + (nsel === 1 ? ' solve' : ' solves') + ' selected'); }
+    function enterSel() { if (selMode || showArch) return; selMode = true; tools.hide(); selBar.show(); anim(selBar, 'zbump'); }
+    function exitSel() { selMode = false; sel = {}; nsel = 0; selBar.hide(); tools.show(); $(listEl).children('.zrow').removeClass('sel'); }
+    function toggleSel(row) {
+      var i = +row.getAttribute('data-i');
+      if (sel[i]) { delete sel[i]; nsel--; $(row).removeClass('sel'); } else { sel[i] = 1; nsel++; $(row).addClass('sel'); }
+      if (!nsel) exitSel(); else paintSel();
+    }
+    function deleteSel() {
+      var idx = Object.keys(sel).map(Number); if (!idx.length) return;
+      confirmDialog('Delete ' + idx.length + (idx.length === 1 ? ' solve?' : ' solves?'), 'They are removed from this session and from your other devices when you sync.', 'Delete', function () {
+        var v = sessSel().val(), name = sessSel().find('option:selected').text(), id = kernel.getProp('scrType'), drop = {};
+        idx.forEach(function (i) { drop[i] = 1; });
+        Promise.resolve(storage.get(parseInt(v, 10))).then(function (old) {
+          var keep = (old || []).filter(function (_, i) { return !drop[i]; });
+          replaceSession(v, name, id, keep, function () {
+            solveVer++; var s2 = findSess(name); if (s2) goSession(s2.v);
+            toast('Deleted ' + idx.length + (idx.length === 1 ? ' solve' : ' solves')); autoSync(); renderSolves(p);
+          });
+        });
+      });
+    }
     var list = $('<div class="zlist zgrid"></div>').appendTo(body), listEl = list[0], moreBtn = $('<button class="zshare zmore"></button>').hide().appendTo(body), order = [], shown = 0, hay = null;
     var CHUNK = 120, DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     function p2(n) { return n < 10 ? '0' + n : '' + n; }
     function rowEl(i) {
       var x = a[i], r = document.createElement('div'), sp;
-      r.className = 'zrow'; r.setAttribute('data-i', i);
+      r.className = 'zrow' + (sel[i] ? ' sel' : ''); r.setAttribute('data-i', i);
       sp = document.createElement('span'); sp.className = 'zr-d';
       if (x.ts) { var d = new Date(x.ts * 1000); sp.textContent = p2(d.getDate()) + '/' + p2(d.getMonth() + 1); }
       r.appendChild(sp);
@@ -261,7 +288,15 @@
       listEl.innerHTML = ''; shown = 0; more();
       if (!order.length) $(listEl).append($('<p class="zp-note"></p>').text('No solves match that search.'));
     }
-    list.on('click', '.zrow', function () { solveDialog(+this.getAttribute('data-i'), p, showArch); });
+    var holdT = null, held = false;
+    list.on('touchstart mousedown', '.zrow', function () { var row = this; held = false; clearTimeout(holdT); holdT = setTimeout(function () { held = true; enterSel(); if (selMode && !sel[+row.getAttribute('data-i')]) toggleSel(row); }, 520); })
+      .on('touchend touchmove touchcancel mouseup mouseleave', '.zrow', function () { clearTimeout(holdT); })
+      .on('contextmenu', '.zrow', function (e) { e.preventDefault(); });
+    list.on('click', '.zrow', function () {
+      if (held) { held = false; return; }
+      if (selMode) { toggleSel(this); return; }
+      solveDialog(+this.getAttribute('data-i'), p, showArch);
+    });
     moreBtn.on('click', more);
     body.off('scroll.zmore').on('scroll.zmore', function () { if (shown < order.length && this.scrollTop + this.clientHeight > this.scrollHeight - 700) more(); });
     searchBox.on('input', function () {
@@ -306,7 +341,7 @@
   function ic(name, size) { return '<svg class="zic" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>'; }
   function ibtn(icn, label, cls) { var b = $('<button class="zsh-btn"></button>').addClass(cls || ''); b.html(ic(icn, 18) + '<span></span>'); b.find('span').text(label); return b; }
   /* short animations that confirm what happened: pop = done, shake = did not work */
-  function anim(el, cls) { el.removeClass('zbump zshake'); void el[0].offsetWidth; el.addClass(cls); }
+  function anim(el, cls) { el.removeClass('zbump zshake zpulse'); void el[0].offsetWidth; el.addClass(cls); }
   function flashBtn(b, icn, label, backIcn, backLabel) {
     b.addClass('ok').html(ic(icn, 18) + '<span></span>'); b.find('span').text(label); anim(b, 'zbump');
     setTimeout(function () { b.removeClass('ok').html(ic(backIcn, 18) + '<span></span>'); b.find('span').text(backLabel); }, 1800);
@@ -698,10 +733,10 @@
     });
   }
   /* the app's statistics card: Improvement, Average and Other tabs */
-  var statTab = 0, globalCache = { key: '', data: null };
+  var statTab = 0, globalCache = { key: '', data: null }, solveVer = 0;
   /* "Global" = every category of this puzzle (csTimer keeps each as its own session); loaded in the background */
   function loadGlobal(a, done) {
-    var puz = parseSess(sessSel().find('option:selected').text())[0], cur = sessSel().val(), key = puz + '|' + a.length + '|' + mode;
+    var puz = parseSess(sessSel().find('option:selected').text())[0], cur = sessSel().val(), key = puz + '|' + a.length + '|' + mode + '|' + solveVer;
     if (globalCache.key === key && globalCache.data) { return globalCache.data; }
     try {
       var list = sessionsList().filter(function (q) { return parseSess(q.name)[0] === puz; }), out = [], k = 0;
@@ -803,6 +838,22 @@
     ['FTO', [['TCP', 'ftotcp', 'FTO TCP'], ['L3T', 'ftol3t', 'FTO L3T'], ['L4T', 'ftol4t', 'FTO L4T']]]
   ];
   function findSet(id) { var r = null; T_FAM.forEach(function (f) { f[1].forEach(function (s) { if (s[1] === id) r = s; }); }); return r; }
+  /* the star the app draws on a trainer set: yellow, on the top right corner of the icon */
+  var STAR_SVG = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><path fill="currentColor" d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>';
+  function starBtn(on, toggle) {
+    return $('<button class="zstar2" aria-label="Star"></button>').html(STAR_SVG).toggleClass('on', !!on).on('click', function (e) { e.stopPropagation(); anim($(this), 'zpulse'); if (toggle) toggle(); });
+  }
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsPut(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  /* tap the scramble picture to see it big */
+  function openZoom(src) {
+    $('.zzoom').remove();
+    var ov = $('<div class="zzoom" role="dialog" aria-label="Scramble picture"></div>').append($('<img alt="Scramble">').attr('src', src)).appendTo('body');
+    function close() { ov.removeClass('on'); setTimeout(function () { ov.remove(); }, 200); $(document).off('keydown.zzoom'); }
+    requestAnimationFrame(function () { ov.addClass('on'); });
+    ov.on('click', close); $(document).on('keydown.zzoom', function (e) { if (e.key === 'Escape') close(); });
+  }
+  $(document).on('click', '#toolsDiv img', function () { var s = this.getAttribute('src'); if (s) openZoom(s); });
   var trFam = -1, trSet = null, trSel = null;
   function getStars() { try { var m = /(?:^|; )ztimerStars=([^;]*)/.exec(document.cookie); return m ? JSON.parse(decodeURIComponent(m[1])) : []; } catch (e) { return []; } }
   function setStars(a) { try { document.cookie = 'ztimerStars=' + encodeURIComponent(JSON.stringify(a)) + ';max-age=31536000;path=/;SameSite=Lax'; } catch (e) {} }
@@ -821,11 +872,9 @@
       fams[i][1].forEach(function (s) {
         var d = caseData(s[1]), star = stars.indexOf(s[1]) >= 0;
         var t = $('<div class="ztile zpt zset" role="button" tabindex="0"></div>').toggleClass('on', cur === s[1])
-          .append($('<span class="zpl"></span>').text(s[0].length > 5 ? s[0].slice(0, 4) : s[0]).css({ background: '#AACCFF', color: '#5599FF' }), $('<b></b>').text(s[0]),
-            d ? $('<span class="zsub"></span>').text(d.n.length + ' cases') : '',
-            $('<button class="zstar" aria-label="Star"></button>').toggleClass('on', star).text(star ? '\u2605' : '\u2606').on('click', function (e) {
-              e.stopPropagation(); var a = getStars(), k = a.indexOf(s[1]); if (k >= 0) a.splice(k, 1); else a.push(s[1]); setStars(a); renderTrainer(p);
-            }))
+          .append($('<span class="zpw"></span>').append($('<span class="zpl"></span>').text(s[0].length > 5 ? s[0].slice(0, 4) : s[0]).css({ background: '#AACCFF', color: '#5599FF' }),
+            starBtn(star, function () { var a = getStars(), k = a.indexOf(s[1]); if (k >= 0) a.splice(k, 1); else a.push(s[1]); setStars(a); setTimeout(function () { renderTrainer(p); }, 140); })), $('<b></b>').text(s[0]),
+            d ? $('<span class="zsub"></span>').text(d.n.length + ' cases') : '')
           .on('click', function () {
             usePuzzle(s[1], s[2] || s[0], null, function (ok) {
               if (!ok || kernel.getProp('scrType') !== s[1]) { toast('That set is not available.'); return; }
@@ -866,7 +915,7 @@
     }
     var bar = $('<div class="zcbar"></div>').appendTo(body), cnt = $('<span class="zcc"></span>');
     function upd() { cnt.text(trSel.filter(Boolean).length + ' of ' + n + ' selected'); }
-    bar.append($('<button class="zm-btn">\u2039 Sets</button>').on('click', function () { trSet = null; renderTrainer(p); }), cnt,
+    bar.append($('<button class="zp-back zback-in" title="Sets" aria-label="Sets"></button>').append(icon('back')).on('click', function () { trSet = null; renderTrainer(p); }), cnt,
       $('<button class="zm-btn">All</button>').on('click', function () { trSel = trSel.map(function () { return true; }); renderCases(p, body.empty()); }),
       $('<button class="zm-btn">None</button>').on('click', function () { trSel = trSel.map(function () { return false; }); renderCases(p, body.empty()); }));
     var grid = $('<div class="ztiles zcases"></div>').appendTo(body);
@@ -1153,22 +1202,39 @@
   }
 
   /* ---- Colour scheme page: the cube's colours (the app's "Color scheme") ---- */
-  var SCHEME_FACES = [['Up', 0], ['Right', 1], ['Front', 2], ['Down', 3], ['Left', 4], ['Back', 5]];
-  var SCHEME_PAL = ['#fff', '#ff0', '#fa0', '#f00', '#0d0', '#00f', '#f0f', '#0ff', '#f8a', '#8f0', '#a0f', '#888', '#000'];
-  var SCHEME_DEFAULT = '#ff0#fa0#00f#fff#f00#0d0';
+  /* csTimer keeps the cube's colours in the order D L B U R F, as three-digit #rgb codes */
+  var SCHEME_FACES = [['Up', 3], ['Left', 1], ['Front', 5], ['Right', 4], ['Back', 2], ['Down', 0]];
+  function q4(h) { var v = Math.round(parseInt(h, 16) / 17); return v.toString(16); }
+  function toRgb3(hex6) { hex6 = String(hex6).replace('#', ''); if (hex6.length === 3) return '#' + hex6.toLowerCase(); return '#' + q4(hex6.substr(0, 2)) + q4(hex6.substr(2, 2)) + q4(hex6.substr(4, 2)); }
+  function toHex6(c3) { c3 = String(c3).replace('#', ''); return '#' + c3.charAt(0) + c3.charAt(0) + c3.charAt(1) + c3.charAt(1) + c3.charAt(2) + c3.charAt(2); }
+  /* the app's own colours: white, orange, green, red, blue, yellow (the orange and yellow stay clearly apart) */
+  var APP_CUBE = { U: 'FFFFFF', L: 'FF8B24', F: '02D040', R: 'EC0000', B: '304FFE', D: 'FDD835' };
+  var SCHEME_DEFAULT = ['D', 'L', 'B', 'U', 'R', 'F'].map(function (f) { return toRgb3(APP_CUBE[f]); }).join('');
+  var SCHEME_OLD_DEFAULT = '#ff0#fa0#00f#fff#f00#0d0';
+  var SCHEME_PAL = ['#fff', '#fd3', '#f82', '#e00', '#0d4', '#35f', '#f0f', '#0ff', '#f8a', '#8f0', '#a0f', '#888', '#000'];
+  /* the old default had a yellow and an orange that were hard to tell apart: move it to the app's colours */
+  function migrateScheme() { try { if ((kernel.getProp('colcube') || '').toLowerCase() === SCHEME_OLD_DEFAULT) kernel.setProp('colcube', SCHEME_DEFAULT); } catch (e) {} }
   function renderScheme(p) {
     var body = p.find('.zp-body').empty(), cols = (kernel.getProp('colcube') || SCHEME_DEFAULT).match(/#[0-9a-fA-F]{3}/g) || SCHEME_DEFAULT.match(/#[0-9a-fA-F]{3}/g);
     p.find('.zp-sub').text('Colours of the cube');
-    var net = $('<div class="zscheme-net"></div>').appendTo(body);
-    cols.slice(0, 6).forEach(function (c, i) { $('<i></i>').css('background', c).attr('title', SCHEME_FACES[i][0]).appendTo(net); });
+    /* the cube laid out flat, like the app's picture */
+    var net = $('<div class="zscheme-net2"></div>').appendTo(body);
+    [['U', 3, 1, 0], ['L', 1, 0, 1], ['F', 5, 1, 1], ['R', 4, 2, 1], ['B', 2, 3, 1], ['D', 0, 1, 2]].forEach(function (f) {
+      $('<i></i>').css({ background: cols[f[1]], gridColumn: f[2] + 1, gridRow: f[3] + 1 }).attr('title', f[0]).appendTo(net);
+    });
+    function set(idx, c3) { var n = cols.slice(); n[idx] = c3; kernel.setProp('colcube', n.join('')); }
     SCHEME_FACES.forEach(function (f) {
       var row = $('<div class="zscheme-row"></div>').append($('<b></b>').text(f[0])), pal = $('<div class="zscheme-pal"></div>').appendTo(row);
       SCHEME_PAL.forEach(function (c) {
         $('<button class="zsw-c"></button>').css('background', c).toggleClass('on', cols[f[1]].toLowerCase() === c).attr('aria-label', c)
-          .on('click', function () { var n = cols.slice(); n[f[1]] = c; kernel.setProp('colcube', n.join('')); renderScheme(p); }).appendTo(pal);
+          .on('click', function () { set(f[1], c); anim($(this), 'zpulse'); setTimeout(function () { renderScheme(p); }, 120); }).appendTo(pal);
       });
+      /* any colour at all: the round one opens the colour picker */
+      var custom = $('<label class="zsw-c zsw-custom" title="Pick any colour"></label>').toggleClass('on', SCHEME_PAL.indexOf(cols[f[1]].toLowerCase()) < 0).css('--c', cols[f[1]]).appendTo(pal);
+      $('<input type="color">').val(toHex6(cols[f[1]])).on('input', function () { custom.css('--c', this.value); }).on('change', function () { set(f[1], toRgb3(this.value)); renderScheme(p); }).appendTo(custom);
       body.append(row);
     });
+    body.append($('<p class="zp-note"></p>').text('The picture of the scramble stores each colour in 4096 steps, so a picked colour is rounded a little.'));
     body.append($('<button class="zshare"></button>').append(icon('retry'), $('<span>Reset to the default colours</span>')).on('click', function () { kernel.setProp('colcube', SCHEME_DEFAULT); renderScheme(p); }));
   }
 
@@ -1503,6 +1569,14 @@
 
 
   /* ---- Pop-ups that look like the app's: Select a category, Select a trainer ---- */
+  /* a question in the same kind of popup as the app's: title, text, then two buttons */
+  function confirmDialog(title, text, okText, fn) {
+    var d = appDialog(title);
+    d.card.append($('<p class="zapp-msg"></p>').text(text));
+    var row = $('<div class="zapp-btns"></div>').appendTo(d.card);
+    $('<button class="zapp-btn"></button>').text('Cancel').on('click', function () { d.close(); }).appendTo(row);
+    $('<button class="zapp-btn pri"></button>').text(okText).on('click', function () { d.close(); fn(); }).appendTo(row);
+  }
   function appDialog(title, extraBtn) {
     var ov = $('<div class="zmodal zapp"></div>'), card = $('<div class="zm-card zapp-card"></div>').appendTo(ov);
     var head = $('<div class="zapp-head"></div>').append($('<b></b>').text(title)).appendTo(card);
@@ -1562,12 +1636,14 @@
     T_FAM.forEach(function (f) { f[1].forEach(function (x) { if (stars.indexOf(x[1]) >= 0) st.push(x); }); });
     fams.unshift(['Starred', st]);
     var fi = 1; T_FAM.forEach(function (f, i) { f[1].forEach(function (x) { if (x[1] === cur) fi = i + 1; }); }); if (fi === 1 && st.length && !findSet(cur)) fi = 0;
+    /* the popup opens on the page it was left on: Starred stays Starred */
+    var lastTab = lsGet('ztTrTab'); if (lastTab) { fams.forEach(function (f, i) { if (f[0] === lastTab) fi = i; }); }
     function fill(i) {
-      tabs.children().removeClass('on').eq(i).addClass('on'); grid.empty();
+      tabs.children().removeClass('on').eq(i).addClass('on'); grid.empty(); lsPut('ztTrTab', fams[i][0]);
       fams[i][1].forEach(function (x) {
         var star = getStars().indexOf(x[1]) >= 0;
         var t = $('<div class="ztile zpt zset" role="button" tabindex="0"></div>').toggleClass('on', cur === x[1])
-          .append($('<span class="zpl"></span>').text(x[0].length > 5 ? x[0].slice(0, 4) : x[0]).css({ background: '#AACCFF', color: '#5599FF' }), $('<b></b>').text((star ? '\u2605 ' : '') + x[0])).appendTo(grid);
+          .append($('<span class="zpw"></span>').append($('<span class="zpl"></span>').text(x[0].length > 5 ? x[0].slice(0, 4) : x[0]).css({ background: '#AACCFF', color: '#5599FF' }), star ? $('<span class="zstar2 on static"></span>').html(STAR_SVG) : ''), $('<b></b>').text(x[0])).appendTo(grid);
         longPress(t, function () {
           var a = getStars(), k = a.indexOf(x[1]); if (k >= 0) a.splice(k, 1); else a.push(x[1]); setStars(a);
           toast(k >= 0 ? 'Removed from starred' : '<b>Starred</b><br>' + x[0]); fams[0][1] = []; T_FAM.forEach(function (f) { f[1].forEach(function (y) { if (a.indexOf(y[1]) >= 0) fams[0][1].push(y); }); });
@@ -1580,7 +1656,7 @@
           });
         });
       });
-      if (!fams[i][1].length) grid.append($('<p class="zp-note"></p>').text('Press and hold a set to star it.'));
+      if (i === 0) grid.append($('<p class="zp-note zstar-hint"></p>').text('Press and hold a set to star it.'));
     }
     fams.forEach(function (f, i) { $('<button class="zt2"></button>').text(f[0]).on('click', function () { fill(i); }).appendTo(tabs); });
     fill(fi);
@@ -1600,7 +1676,61 @@
     var fs = findSet(scr); if (fs) n = fs[2] || fs[0];
     return n || scr;
   }
-  window.ZT_BRIDGE = { sessionsList: sessionsList, sessSel: sessSel, findSess: findSess, goSession: goSession, parseSess: parseSess, puzzleName: puzzleName, replaceSession: replaceSession };
+  /* ---- settings that travel between the app and the website ---- */
+  var SET_KEYS = ['theme', 'textStyle', 'cube', 'inspection', 'holdToStart', 'manualMode', 'thousandths', 'scrambleImage', 'statsSession', 'statsToday', 'wcaAuto', 'wcaAttempts'];
+  var CUBE_IDX = { U: 3, L: 1, F: 5, R: 4, B: 2, D: 0 };
+  function settingsRead() {
+    var o = {}, cols = (kernel.getProp('colcube') || SCHEME_DEFAULT).match(/#[0-9a-fA-F]{3}/g) || [], ex = {};
+    try { ex = JSON.parse(lsGet('ztCubeExact') || '{}'); } catch (e) {}
+    o.theme = THEMES[savedTheme()][0]; o.textStyle = textStyle;
+    o.cube = {}; Object.keys(CUBE_IDX).forEach(function (f) {
+      var c3 = (cols[CUBE_IDX[f]] || '#000').toLowerCase();
+      o.cube[f] = (ex[f] && toRgb3(ex[f]) === c3) ? String(ex[f]).toUpperCase() : toHex6(c3).slice(1).toUpperCase();
+    });
+    o.inspection = kernel.getProp('useIns') !== 'n'; o.holdToStart = +kernel.getProp('preTime') > 0; o.manualMode = kernel.getProp('input') === 'i';
+    o.thousandths = !!kernel.getProp('useMilli'); o.scrambleImage = !!zs('showImg'); o.statsSession = !!zs('stSession'); o.statsToday = !!zs('stToday');
+    o.wcaAuto = !!zs('wcaAuto'); o.wcaAttempts = !!zs('wcaAttempts');
+    return o;
+  }
+  function settingsWrite(m) {
+    var ti = -1, tsChanged = m.textStyle != null && m.textStyle !== textStyle;
+    if (m.theme != null) THEMES.forEach(function (t, k) { if (t[0] === m.theme) ti = k; });
+    if (tsChanged) textStyle = m.textStyle;
+    if (ti >= 0 && ti !== savedTheme()) applyTheme(ti, true); else if (tsChanged) applyTheme(savedTheme(), true);
+    if (m.cube) {
+      var cols = ((kernel.getProp('colcube') || SCHEME_DEFAULT).match(/#[0-9a-fA-F]{3}/g) || SCHEME_DEFAULT.match(/#[0-9a-fA-F]{3}/g)).slice(), ex = {};
+      Object.keys(CUBE_IDX).forEach(function (f) { if (m.cube[f]) { cols[CUBE_IDX[f]] = toRgb3(m.cube[f]); ex[f] = String(m.cube[f]).toUpperCase(); } });
+      kernel.setProp('colcube', cols.join('')); lsPut('ztCubeExact', JSON.stringify(ex));
+    }
+    if ('inspection' in m) kernel.setProp('useIns', m.inspection ? 'a' : 'n');
+    if ('holdToStart' in m) kernel.setProp('preTime', m.holdToStart ? 550 : 0);
+    if ('manualMode' in m) kernel.setProp('input', m.manualMode ? 'i' : 't');
+    if ('thousandths' in m) kernel.setProp('useMilli', !!m.thousandths);
+    [['scrambleImage', 'showImg'], ['statsSession', 'stSession'], ['statsToday', 'stToday'], ['wcaAuto', 'wcaAuto'], ['wcaAttempts', 'wcaAttempts']].forEach(function (x) { if (x[0] in m) zsSet(x[1], !!m[x[0]]); });
+    try { if (current === 'options' && pages.options) renderOptions(pages.options); if (current === 'scheme') renderScheme(pages.scheme); if (current === 'themes') renderThemes(pages.themes); } catch (e) {}
+  }
+  /* each setting has its own time of change, and the newest change wins on every device */
+  function settingsSync(rpcFn, code) {
+    var local = settingsRead(), st = {}, now = Date.now(), out = {};
+    try { st = JSON.parse(lsGet('ztSetState') || '{}'); } catch (e) {}
+    SET_KEYS.forEach(function (k) {
+      var s = st[k], lv = local[k];
+      out[k] = !s ? { v: lv, t: 0 } : JSON.stringify(s.v) !== JSON.stringify(lv) ? { v: lv, t: now } : { v: s.v, t: s.t };
+    });
+    return rpcFn('zt_settings', { p_code: code, p_settings: out }).then(function (r) {
+      if (!r || r.error) throw new Error('settings');
+      var m = r.settings || {}, apply = {}, any = false, ns = {};
+      SET_KEYS.forEach(function (k) {
+        var e = m[k]; if (!e) { ns[k] = out[k]; return; }
+        ns[k] = { v: e.v, t: e.t };
+        if (JSON.stringify(e.v) !== JSON.stringify(out[k].v)) { apply[k] = e.v; any = true; }
+      });
+      if (any) settingsWrite(apply);
+      lsPut('ztSetState', JSON.stringify(ns)); lsPut('ztSetAt', String(r.at || 0));
+      return any;
+    });
+  }
+  window.ZT_BRIDGE = { settingsSync: settingsSync, sessionsList: sessionsList, sessSel: sessSel, findSess: findSess, goSession: goSession, parseSess: parseSess, puzzleName: puzzleName, replaceSession: replaceSession };
   function ago(t) { if (!t) return 'never'; var m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
   /* turns pasted or loaded text from other timers into solves: one time per line, like 12.34, 1:02.45, DNF or 9.87+ */
   function parseTimeList(text) {
@@ -1635,7 +1765,15 @@
       var useB = ibtn('check', 'Use this code').appendTo(c2).on('click', function () { if (S.setCode(inp.val())) renderSync(p); else { anim(inp, 'zshake'); anim(useB, 'zshake'); toast('That code looks too short.'); } });
     } else {
       var c = card('Your sync code').appendTo(body);
-      var codeB = $('<button class="zsync-code" title="Tap to copy"></button>').text(st.code).appendTo(c), hint = $('<p class="zsync-hint">Tap the code to copy it</p>').appendTo(c);
+      var hideCode = lsGet('ztSyncHide') !== '0';
+      var codeB = $('<button class="zsync-code" title="Tap to copy"></button>').appendTo(c), hint = $('<p class="zsync-hint">Tap the code to copy it</p>').appendTo(c);
+      var eye = $('<button class="zsync-eye"></button>').appendTo(c);
+      function paintCode(animate) {
+        codeB.text(hideCode ? '\u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022' : st.code).toggleClass('hid', hideCode);
+        eye.text(hideCode ? 'Show code' : 'Hide code'); if (animate) anim(codeB, 'zbump');
+      }
+      eye.on('click', function () { hideCode = !hideCode; lsPut('ztSyncHide', hideCode ? '1' : '0'); paintCode(true); });
+      paintCode(false);
       codeB.on('click', function () {
         try { navigator.clipboard.writeText(st.code); hint.text('Copied').addClass('ok'); anim(codeB, 'zbump'); setTimeout(function () { hint.text('Tap the code to copy it').removeClass('ok'); }, 1600); } catch (e) { toast('Copy it by hand.'); }
       });
@@ -1679,7 +1817,9 @@
       if (r && r.busy) { autoSoon(3000); return; }
       autoRetry = 0;
       if (autoDirty) autoSoon(4000);          /* solves changed while we were syncing: go again */
-      if (r && r.applied) { lastSig = ''; if (current === 'solves' || current === 'stats') rerenderPage(); }
+      if (r && r.applied) { solveVer++; lastSig = ''; if (current === 'solves' || current === 'stats') rerenderPage(); }
+      /* the nickname (and anything else) that came from another device shows up at once */
+      if (current === 'sync' && pages.sync && !pages.sync.find('input:focus').length) renderSync(pages.sync);
     }, function (e) {
       if (e && /code|set up/i.test(e.message || '') && !/problem|answered/i.test(e.message || '')) return;
       autoDirty = true;
@@ -1862,9 +2002,15 @@
     if (screen) { root.hide(); lastSig = ''; updateBar(); updateCorners(); prevId = id; return; }
     kernel.hideDialog();
     var order = TABS.map(function (t) { return t[0]; }), dir = order.indexOf(id) > order.indexOf(prevId) ? 'zin-r' : 'zin-l';
-    root.show(); $.each(pages, function (k, p) { p.toggle(k === id); });
+    var oldP = old && old !== id ? pages[old] : null, slideOut = !!(oldP && root.is(':visible') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    root.show(); $.each(pages, function (k, p) { p.toggle(k === id || (slideOut && k === old)); });
     var p = pages[id];
-    if (prevId !== id) p.removeClass('zin-r zin-l').width(), p.addClass(dir);
+    if (prevId !== id) p.removeClass('zin-r zin-l zout-l zout-r').width(), p.addClass(dir);
+    /* the page we leave slides away the other way while the new one slides in */
+    if (slideOut) {
+      oldP.removeClass('zin-r zin-l zout-l zout-r').width(); oldP.addClass(dir === 'zin-r' ? 'zout-l' : 'zout-r');
+      setTimeout(function () { if (current !== old) oldP.removeClass('zout-l zout-r').hide(); else oldP.removeClass('zout-l zout-r'); }, 300);
+    }
     if (id === 'solves') renderSolves(p);
     if (id === 'stats') { renderStats(p); timerId = setInterval(function () { statsTick(p); }, 3000); }
     if (id === 'trainerpick') renderTrainer(p);
@@ -1881,7 +2027,7 @@
   }
 
   function init() {
-    applyTheme(savedTheme(), false); applyZs(); autoWatch(); autoSoon(2500);
+    applyTheme(savedTheme(), false); applyZs(); migrateScheme(); autoWatch(); autoSoon(2500);
     var z = $('#zbar');
     if (!z.length) return;
     bar = z.empty();
@@ -1998,7 +2144,7 @@
       qbtn('DNF').off('click').on('click', setPen('DNF'));
       qbtn('Add 2').off('click').on('click', setPen('+2'));
       undo.on('click', function () { kernel.pushSignal('ctrl', ['stats', 'OK']); setTimeout(function () { showLast(); setUndo(false); }, 80); this.blur(); });
-      kernel.regListener('ztquick2', 'time', function () { setUndo(false); autoSync(); setTimeout(applyProb, 60); });
+      kernel.regListener('ztquick2', 'time', function () { solveVer++; setUndo(false); autoSync(); setTimeout(applyProb, 60); });
     })();
     var GLYPH = { e8ce: 'settings', e60d: 'imgpref', eae9: 'palette', e6b6: 'timer', e900: 'category', e9bb: 'help', e993: 'build', e69d: 'edit' };
     function iconify() {
