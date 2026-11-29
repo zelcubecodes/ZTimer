@@ -839,6 +839,9 @@
   ];
   function findSet(id) { var r = null; T_FAM.forEach(function (f) { f[1].forEach(function (s) { if (s[1] === id) r = s; }); }); return r; }
   /* the star the app draws on a trainer set: yellow, on the top right corner of the icon */
+  /* the eye (show) and the crossed out eye (hide), like on password fields */
+  var EYE_ON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>';
+  var EYE_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>';
   var STAR_SVG = '<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><path fill="currentColor" d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>';
   function starBtn(on, toggle) {
     return $('<button class="zstar2" aria-label="Star"></button>').html(STAR_SVG).toggleClass('on', !!on).on('click', function (e) { e.stopPropagation(); anim($(this), 'zpulse'); if (toggle) toggle(); });
@@ -853,7 +856,29 @@
     requestAnimationFrame(function () { ov.addClass('on'); });
     ov.on('click', close); $(document).on('keydown.zzoom', function (e) { if (e.key === 'Escape') close(); });
   }
-  $(document).on('click', '#toolsDiv img', function () { var s = this.getAttribute('src'); if (s) openZoom(s); });
+  /* the picture is a canvas or an svg (not an img), so turn whichever it is into an image first */
+  function zoomSource(el) {
+    try {
+      var tag = el.tagName.toLowerCase();
+      if (tag === 'img') return el.getAttribute('src');
+      if (tag === 'canvas') return el.toDataURL('image/png');
+      if (tag === 'svg') {
+        var c = el.cloneNode(true), r = el.getBoundingClientRect();
+        c.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        if (!c.getAttribute('viewBox') && r.width) c.setAttribute('viewBox', '0 0 ' + (parseFloat(c.getAttribute('width')) || r.width) + ' ' + (parseFloat(c.getAttribute('height')) || r.height));
+        c.setAttribute('width', Math.max(600, Math.round(r.width * 3))); c.setAttribute('height', Math.max(400, Math.round(r.height * 3)));
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(c));
+      }
+    } catch (e) {}
+    return null;
+  }
+  /* capture phase: csTimer's own click handlers on the tools area can no longer swallow the click */
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('#toolsDiv > div:first-of-type img, #toolsDiv > div:first-of-type canvas, #toolsDiv > div:first-of-type svg') : null;
+    if (!t || $(t).closest('.zzoom').length) return;
+    var s = zoomSource(t.tagName.toLowerCase() === 'svg' || !t.ownerSVGElement ? t : t.ownerSVGElement);
+    if (s) { e.stopPropagation(); openZoom(s); }
+  }, true);
   var trFam = -1, trSet = null, trSel = null;
   function getStars() { try { var m = /(?:^|; )ztimerStars=([^;]*)/.exec(document.cookie); return m ? JSON.parse(decodeURIComponent(m[1])) : []; } catch (e) { return []; } }
   function setStars(a) { try { document.cookie = 'ztimerStars=' + encodeURIComponent(JSON.stringify(a)) + ';max-age=31536000;path=/;SameSite=Lax'; } catch (e) {} }
@@ -1455,6 +1480,10 @@
     }
     return row;
   }
+  /* a phone-sized screen or a touch device gets the app's settings; a desktop gets the website's own */
+  var mqMobile = window.matchMedia ? window.matchMedia('(max-width: 800px), (pointer: coarse) and (max-width: 1100px)') : null;
+  function isMobileWeb() { return !!(mqMobile && mqMobile.matches); }
+  if (mqMobile && mqMobile.addEventListener) mqMobile.addEventListener('change', function () { if (current === 'options' && pages.options) renderOptions(pages.options); });
   function renderOptionsKeep(p) { var y = p.find('.zp-body').scrollTop(); renderOptions(p); p.find('.zp-body').scrollTop(y); }
   /* going into a settings page and back: the arrow at the top left, or the phone's back button (phones only) */
   function isMobile() { try { return window.matchMedia('(max-width:899px)').matches || $('html').hasClass('m'); } catch (e) { return false; } }
@@ -1481,20 +1510,28 @@
       if (any) body.append(card);
     }
     if (sub) { sub[1].forEach(function (g) { addGroup(g[0], g[1]); }); return; }
-    APP_SETTINGS.forEach(function (g) { addGroup(g[0], g[1]); });
-    /* things only the website has go at the bottom */
-    var used = {}; Object.keys(APP_SUB).forEach(function () {});
-    ['useIns', 'showIns', 'voiceIns', 'voiceVol', 'useMilli', 'preTime', 'useMouse', 'phases', 'phaseBeep', 'ahide', 'scrSize', 'timerSize', 'imgSize', 'zQuick', 'trim', 'zBar'].forEach(function (k) { used[k] = 1; });
-    body.append($('<h3 class="zp-h zp-web">Website settings</h3>'));
-    OPTIONS.forEach(function (g) {
-      var card = $('<div class="zocard"></div>').append($('<h3></h3>').text(g[0])), any = false;
-      g[1].forEach(function (o) {
-        if (o[0] === 'go' && /theme|Side menu|Colour theme/i.test(o[1])) return;
-        if (o[0] !== 'go' && (used[o[1]] || kernel.getProp(o[1]) === undefined)) return;
-        card.append(optRow(o, p)); any = true;
+    /* phone: exactly the app's settings. Desktop: the website's own settings first (mouse, keyboard, big screen), then the app's */
+    function websiteBlock() {
+      var used = {};
+      ['useIns', 'showIns', 'voiceIns', 'voiceVol', 'useMilli', 'preTime', 'useMouse', 'phases', 'phaseBeep', 'ahide', 'scrSize', 'timerSize', 'imgSize', 'zQuick', 'trim', 'zBar'].forEach(function (k) { used[k] = 1; });
+      body.append($('<h3 class="zp-h zp-web">Website settings</h3>'));
+      OPTIONS.forEach(function (g) {
+        var card = $('<div class="zocard"></div>').append($('<h3></h3>').text(g[0])), any = false;
+        g[1].forEach(function (o) {
+          if (o[0] === 'go' && /theme|Side menu|Colour theme/i.test(o[1])) return;
+          if (o[0] !== 'go' && (used[o[1]] || kernel.getProp(o[1]) === undefined)) return;
+          card.append(optRow(o, p)); any = true;
+        });
+        if (any) body.append(card);
       });
-      if (any) body.append(card);
-    });
+    }
+    if (isMobileWeb()) {
+      APP_SETTINGS.forEach(function (g) { addGroup(g[0], g[1]); });
+    } else {
+      websiteBlock();
+      body.append($('<h3 class="zp-h zp-web">Same as the app</h3>'));
+      APP_SETTINGS.forEach(function (g) { addGroup(g[0], g[1]); });
+    }
     body.append($('<p class="zp-note"></p>').text('ZTimer Web is free software (GPL-3.0), based on csTimer.'));
   }
 
@@ -1770,7 +1807,7 @@
       var eye = $('<button class="zsync-eye"></button>').appendTo(c);
       function paintCode(animate) {
         codeB.text(hideCode ? '\u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022' : st.code).toggleClass('hid', hideCode);
-        eye.text(hideCode ? 'Show code' : 'Hide code'); if (animate) anim(codeB, 'zbump');
+        eye.html(hideCode ? EYE_ON : EYE_OFF).attr({ title: hideCode ? 'Show code' : 'Hide code', 'aria-label': hideCode ? 'Show code' : 'Hide code' }); if (animate) anim(codeB, 'zbump');
       }
       eye.on('click', function () { hideCode = !hideCode; lsPut('ztSyncHide', hideCode ? '1' : '0'); paintCode(true); });
       paintCode(false);
@@ -1979,11 +2016,29 @@
     var id = kernel.getProp('scrType'), c = currentPuzzle(), cm = isTrainerId(id) ? 'trainer' : 'timer';
     modeState[cm] = { id: id, name: c.name }; saveModes();
     mode = m;
-    if (cm === m) return;
+    if (cm === m) { if (cb) cb(); return; }
     var st = modeState[m] || (m === 'trainer' ? { id: 'oll', name: 'OLL' } : { id: '333', name: '3x3x3' });
     usePuzzle(st.id, st.name, null, function () { lastSig = ''; updateBar(); updateCorners(); if (cb) cb(); });
   }
+  /* moving to or from the Timer and the Trainer slides too: the browser takes a picture of the old screen and slides it
+     away while the new one slides in (browsers without that simply switch at once) */
   function show(id, noHist) {
+    var from = current, screens = { timer: 1, trainer: 1 };
+    if (from === id || !(screens[id] || screens[from]) || !document.startViewTransition || document.documentElement.classList.contains('zvt')
+        || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !root.is(':visible') && !screens[from]) { showNow(id, noHist); return; }
+    var order = TABS.map(function (t) { return t[0]; }), html = document.documentElement;
+    html.setAttribute('data-zdir', order.indexOf(id) > order.indexOf(from) ? 'r' : 'l');
+    html.classList.add('zvt');
+    var t;
+    try {
+      t = document.startViewTransition(function () {
+        return new Promise(function (resolve) { var d = setTimeout(resolve, 900); showNow(id, noHist, function () { clearTimeout(d); resolve(); }); });
+      });
+    } catch (e) { html.classList.remove('zvt'); showNow(id, noHist); return; }
+    var end = function () { html.classList.remove('zvt'); };
+    if (t && t.finished) t.finished.then(end, end); else end();
+  }
+  function showNow(id, noHist, done) {
     var old = current;
     if (!noHist && id !== old) {
       var inS = SETTINGS_PAGES[id], wasS = SETTINGS_PAGES[old];
@@ -1993,11 +2048,11 @@
     if (current === 'wca' && id !== 'wca' && wcaHandle) { wcaHandle.stop(); wcaHandle = null; }
     current = id;
     var screen = id === 'timer' || id === 'trainer';
-    if (screen) enterMode(id);
+    if (screen) enterMode(id, done);
     bar.find('.ztab').each(function () { $(this).toggleClass('on', $(this).data('p') === (id === 'trainerpick' ? 'trainer' : id)); });
     clearInterval(timerId); timerId = null;
-    $('html').toggleClass('zpage-open', !screen).toggleClass('zp-bar', id === 'solves' || id === 'stats');
-    if (id === 'solves' || id === 'stats') updateBar();
+    $('html').toggleClass('zpage-open', !screen).toggleClass('zp-bar', id === 'solves' || id === 'stats' || id === 'wca').toggleClass('zp-wca', id === 'wca');
+    if (id === 'solves' || id === 'stats' || id === 'wca') updateBar();
     closeDrawer();
     if (screen) { root.hide(); lastSig = ''; updateBar(); updateCorners(); prevId = id; return; }
     kernel.hideDialog();
@@ -2024,6 +2079,7 @@
     if (id === 'wca') renderWca(p);
     p.find('.zp-body').scrollTop(0);
     prevId = id;
+    if (done) done();
   }
 
   function init() {

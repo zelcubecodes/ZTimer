@@ -951,7 +951,7 @@ html.zt-dark .zsync-hint.ok,html.zt-dark .zsync-stat.ok{color:#9db4ff!important}
 .zp-back.zback-in{display:flex!important;margin:0 6px 0 -4px}
 
 /* tap the scramble picture to see it big */
-#toolsDiv img{cursor:zoom-in}
+#toolsDiv>div:first-of-type img,#toolsDiv>div:first-of-type canvas,#toolsDiv>div:first-of-type svg{cursor:zoom-in}
 .zzoom{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(10,12,40,0);backdrop-filter:blur(0);cursor:zoom-out;transition:background .22s,backdrop-filter .22s}
 .zzoom.on{background:rgba(10,12,40,.62);backdrop-filter:blur(4px)}
 .zzoom img{max-width:92vw;max-height:84vh;background:#fff;border-radius:18px;padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.5);transform:scale(.72);opacity:0;transition:transform .28s cubic-bezier(.2,1.2,.3,1),opacity .2s}
@@ -987,11 +987,9 @@ html.zt-dark .zsync-hint.ok,html.zt-dark .zsync-stat.ok{color:#9db4ff!important}
 .zw-card,.ztile{animation:zup .32s cubic-bezier(.22,1,.36,1) both}
 .zw-card:nth-child(2),.ztile:nth-child(2){animation-delay:.03s}.zw-card:nth-child(3),.ztile:nth-child(3){animation-delay:.06s}
 .zw-card:nth-child(4),.ztile:nth-child(4){animation-delay:.09s}.zw-card:nth-child(n+5),.ztile:nth-child(n+5){animation-delay:.12s}
-.zshare,.zw-pill,.ztile,.zw-card,.zw-ev,.zt2,.zbtn,.zsync-code,.zapp-btn{transition:transform .15s cubic-bezier(.3,1.4,.5,1),background .2s,box-shadow .2s,opacity .2s}
-.zshare:active,.zw-pill:active,.ztile:active,.zw-card:active,.zw-ev:active,.zt2:active,.zbtn:active,.zsync-code:active,.zapp-btn:active{transform:scale(.95)}
-@media (hover:hover){.ztile:hover,.zw-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,60,.22)}.zw-ev:hover{transform:scale(1.08)}}
-.zw-pill.on,.zt2.on{animation:zpulsek .3s cubic-bezier(.3,1.6,.5,1)}
-.zw-ev.on{animation:zpulsek .32s cubic-bezier(.3,1.6,.5,1)}
+.zshare,.zw-pill,.ztile,.zw-card,.zw-ev,.zt2,.zbtn,.zsync-code,.zapp-btn{transition:transform .14s ease-out,background .2s,box-shadow .2s,opacity .2s}
+.zshare:active,.zw-pill:active,.ztile:active,.zw-card:active,.zw-ev:active,.zt2:active,.zbtn:active,.zsync-code:active,.zapp-btn:active{transform:scale(.97)}
+@media (hover:hover){.ztile:hover,.zw-card:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,60,.18)}}
 .zspin{animation:zspinr 1s linear infinite}
 @keyframes zspinr{to{transform:rotate(360deg)}}
 .zsy .zsync-stat{transition:color .25s}
@@ -1006,7 +1004,7 @@ html.zt-dark .zsync-hint.ok,html.zt-dark .zsync-stat.ok{color:#9db4ff!important}
 .zpage.zin-l{animation:zinl .36s cubic-bezier(.22,1,.36,1)}
 @keyframes zinr{from{opacity:0;transform:translateX(56px)}to{opacity:1;transform:none}}
 @keyframes zinl{from{opacity:0;transform:translateX(-56px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.zpage.zin-r,.zpage.zin-l,.zpage.zout-l,.zpage.zout-r,.zw-card,.ztile,.zpage .zp-body>*,.zpulse,.zw-pill.on,.zt2.on,.zw-ev.on{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.zpage.zin-r,.zpage.zin-l,.zpage.zout-l,.zpage.zout-r,.zw-card,.ztile,.zpage .zp-body>*,.zpulse,}
 
 /* popups: the app's look. One card, rounded, bold title, text, then pill buttons */
 @keyframes zdlg{from{opacity:0;transform:translate(-50%,-46%) scale(.94)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
@@ -1022,3 +1020,36 @@ html.zt-dark .zsync-hint.ok,html.zt-dark .zsync-stat.ok{color:#9db4ff!important}
 .dialog.dialogcfm{animation:zdlg .24s cubic-bezier(.22,1.2,.36,1) both!important;border-radius:20px!important}
 #gray{backdrop-filter:blur(3px)}
 @media (prefers-reduced-motion:reduce){.zmodal,.zm-card,.zapp-card,.dialog.dialogcfm{animation:none!important}}
+
+/* zt44: calmer buttons on the WCA page, the top bar above it, the eye on the sync code */
+.zw-ev,.zw-pill,.zw-card{transition:background .2s,opacity .2s,box-shadow .2s,transform .12s ease-out}
+.zw-ev:hover,.zw-pill:hover,.zw-card:hover{transform:none}
+.zw-ev:active,.zw-pill:active,.zw-card:active{transform:scale(.98)}
+.zw-ev.on,.zw-pill.on{animation:none}
+html.zp-wca #zactionbar{display:flex!important}
+html.zp-wca #zp-wca{padding-top:calc(72px + env(safe-area-inset-top,0px))}
+html.zp-wca .za-bt,html.zp-wca .za-cases,html.zp-wca .za-hist{display:none!important}
+html.zp-wca .za-scope{display:flex}
+.zsync-eye{display:flex;align-items:center;justify-content:center;width:42px;height:42px;margin:8px auto 0;padding:0;border-radius:50%}
+.zsync-eye svg{width:24px;height:24px;display:block;fill:currentColor}
+
+/* the Timer and the Trainer slide as well (View Transitions) */
+html.zvt #zactionbar{view-transition-name:zbar}
+::view-transition-group(zbar){animation-duration:0s}
+::view-transition-old(zbar),::view-transition-new(zbar){animation:none}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.34s;animation-timing-function:cubic-bezier(.22,1,.36,1);mix-blend-mode:normal}
+html[data-zdir="r"]::view-transition-old(root){animation-name:zvt-out-l}
+html[data-zdir="r"]::view-transition-new(root){animation-name:zvt-in-r}
+html[data-zdir="l"]::view-transition-old(root){animation-name:zvt-out-r}
+html[data-zdir="l"]::view-transition-new(root){animation-name:zvt-in-l}
+@keyframes zvt-out-l{to{opacity:0;transform:translateX(-56px)}}
+@keyframes zvt-out-r{to{opacity:0;transform:translateX(56px)}}
+@keyframes zvt-in-r{from{opacity:0;transform:translateX(56px)}}
+@keyframes zvt-in-l{from{opacity:0;transform:translateX(-56px)}}
+html.zvt .zpage,html.zvt .zpage .zp-body>*{animation:none!important}
+
+/* the app's flag pictures */
+.zflag{display:inline-block;vertical-align:middle;width:24px;height:18px;border-radius:3px;background:url(flags-sheet.png) no-repeat;box-shadow:0 0 0 1px rgba(0,0,0,.18);flex:none}
+.zflag.zflag-none{background:none;box-shadow:none;text-align:center;line-height:18px;font-size:16px}
+.zw-fl,.zw-flb{display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:inherit}
+.zw-pn .zflag{margin-right:2px}.zw-recn .zflag{margin-right:4px;position:relative;top:-1px}

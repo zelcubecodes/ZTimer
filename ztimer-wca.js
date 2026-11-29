@@ -14,7 +14,29 @@
 
   function ls(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-  function flag(iso) { iso = (iso || '').toUpperCase(); return /^[A-Z]{2}$/.test(iso) ? String.fromCodePoint(127397 + iso.charCodeAt(0), 127397 + iso.charCodeAt(1)) : ''; }
+  /* flags as real pictures (the app's sprite sheet), so they also show on Windows, where flag emoji turn into letters */
+  var FLAG_CODES = "ad,ae,af,ag,ai,al,am,ao,aq,ar,as,at,au,aw,ax,az,ba,bb,bd,be,bf,bg,bh,bi,bj,bl,bm,bn,bo,bq,br,bs,bt,bv,bw,by,bz,ca,cc,cd,cf,cg,ch,ci,ck,cl,cm,cn,co,cp,cr,cu,cv,cw,cx,cy,cz,de,dg,dj,dk,dm,do,dz,ec,ee,eg,eh,er,es,et,eu,fi,fj,fk,fm,fo,fr,ga,gb,gd,ge,gf,gg,gh,gi,gl,gm,gn,gp,gq,gr,gs,gt,gu,gw,gy,hk,hm,hn,hr,ht,hu,ic,id,ie,il,im,in,io,iq,ir,is,it,je,jm,jo,jp,ke,kg,kh,ki,km,kn,kp,kr,kw,ky,kz,la,lb,lc,li,lk,lr,ls,lt,lu,lv,ly,ma,mc,md,me,mf,mg,mh,mk,ml,mm,mn,mo,mp,mq,mr,ms,mt,mu,mv,mw,mx,my,mz,na,nc,ne,nf,ng,ni,nl,no,np,nr,nu,nz,om,pa,pc,pe,pf,pg,ph,pk,pl,pm,pn,pr,ps,pt,pw,py,qa,re,ro,rs,ru,rw,sa,sb,sc,sd,se,sg,sh,si,sj,sk,sl,sm,sn,so,sr,ss,st,sv,sx,sy,sz,tc,td,tf,tg,th,tj,tk,tl,tm,tn,to,tr,tt,tv,tw,tz,ua,ug,um,un,us,uy,uz,va,vc,ve,vg,vi,vn,vu,wf,ws,xk,xx,ye,yt,za,zm,zw".split(',');
+  var FLAG_IDX = {}; FLAG_CODES.forEach(function (c, k) { FLAG_IDX[c.toUpperCase()] = k; });
+  var FLAG_NAMES = null;
+  function nrm(s) { return String(s || '').toLowerCase().replace(/&/g, 'and').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function flagCode(v) {
+    v = String(v || '').trim(); if (!v) return '';
+    if (v.length === 2) return FLAG_IDX[v.toUpperCase()] != null ? v.toUpperCase() : '';
+    if (!FLAG_NAMES) {
+      FLAG_NAMES = {};
+      try { var dn = new Intl.DisplayNames(['en'], { type: 'region' }); Object.keys(FLAG_IDX).forEach(function (c) { var n = dn.of(c); if (n) FLAG_NAMES[nrm(n)] = c; }); } catch (e) {}
+      var al = ['korea', 'KR', 'south korea', 'KR', 'north korea', 'KP', 'czech republic', 'CZ', 'czechia', 'CZ', 'russia', 'RU', 'taiwan', 'TW', 'hong kong', 'HK', 'hong kong china', 'HK', 'macau', 'MO', 'macau china', 'MO', 'palestine', 'PS', 'vietnam', 'VN', 'iran', 'IR', 'laos', 'LA', 'moldova', 'MD', 'syria', 'SY', 'tanzania', 'TZ', 'turkey', 'TR', 'turkiye', 'TR', 'eswatini', 'SZ', 'swaziland', 'SZ', 'cape verde', 'CV', 'congo', 'CG', 'ivory coast', 'CI', 'brunei', 'BN', 'bolivia', 'BO', 'venezuela', 'VE', 'micronesia', 'FM', 'kosovo', 'XK', 'north macedonia', 'MK', 'macedonia', 'MK', 'myanmar', 'MM', 'united states', 'US', 'usa', 'US', 'united kingdom', 'GB', 'uk', 'GB', 'east timor', 'TL', 'timor leste', 'TL', 'gambia', 'GM', 'bahamas', 'BS', 'dr congo', 'CD'];
+      for (var k = 0; k + 1 < al.length; k += 2) FLAG_NAMES[al[k]] = al[k + 1];
+    }
+    return FLAG_NAMES[nrm(v)] || '';
+  }
+  /* a flag picture for an ISO code or a country name; a globe when it is unknown */
+  function flagEl(v, big) {
+    var c = flagCode(v), k = c ? FLAG_IDX[c] : null, W = big ? 40 : 24, H = big ? 30 : 18;
+    if (k == null) return $('<span class="zflag zflag-none"></span>').text('\uD83C\uDF10');
+    return $('<span class="zflag" role="img"></span>').attr('aria-label', c).css({ width: W, height: H, backgroundSize: (16 * W) + 'px ' + (17 * H) + 'px', backgroundPosition: (-(k % 16) * W) + 'px ' + (-Math.floor(k / 16) * H) + 'px' });
+  }
+  function flag(iso) { return ''; }
   function esc(s) { return String(s == null ? '' : s); }
   function get(url) { return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
   function post(body) { return fetch(LIVE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
@@ -93,7 +115,7 @@
         s.forEach(function (p) { list.append(personRow(p.id, p.name, p.iso, '')); });
       }
       function personRow(id, name, isoc, extra) {
-        return $('<div class="zw-card zw-row"></div>').append($('<span class="zw-fl"></span>').text(flag(isoc) || '\uD83C\uDF10'),
+        return $('<div class="zw-card zw-row"></div>').append($('<span class="zw-fl"></span>').append(flagEl(isoc)),
           $('<div class="zw-grow"></div>').append($('<b></b>').text(name), $('<span class="zw-sm"></span>').text(id + (extra ? '  \u00B7  ' + extra : ''))), $('<i class="zw-chev"></i>'))
           .on('click', function () { profile(id); });
       }
@@ -120,7 +142,7 @@
         s.unshift({ id: id, name: person.name, iso: person.country_iso2 }); lsSet('ztWcaSaved', s.slice(0, 20));
         box.empty();
         var med = P.medals || {}, rec = P.records || {};
-        box.append($('<div class="zw-card zw-prof"></div>').append($('<span class="zw-flb"></span>').text(flag(person.country_iso2) || '\uD83C\uDF10'),
+        box.append($('<div class="zw-card zw-prof"></div>').append($('<span class="zw-flb"></span>').append(flagEl(person.country_iso2, true)),
           $('<div></div>').append($('<h3></h3>').text(person.name), $('<span class="zw-sm"></span>').text(id + '  \u00B7  ' + (person.country_iso2 || '')),
             $('<span class="zw-sm"></span>').text((P.competition_count || 0) + ' competitions  \u00B7  ' + (med.gold || 0) + ' gold, ' + (med.silver || 0) + ' silver, ' + (med.bronze || 0) + ' bronze'),
             (rec.world_record_count ? $('<span class="zw-sm"></span>').text(rec.world_record_count + ' world records') : ''))));
@@ -261,7 +283,7 @@
         rows.forEach(function (x) {
           var p = data.ppl[x.personId] || {}, co = p.country || {}, tr = $('<div class="zw-tr"></div>').toggleClass('adv', !!x.advancing);
           var tag = function (t) { return t ? $('<sup class="zw-rec"></sup>').text(t) : ''; };
-          tr.append($('<span class="zw-c1"></span>').text(x.ranking || '-'), $('<span class="zw-grow"></span>').append($('<span></span>').text(flag(co.iso2 || p.countryIso2) + ' ' + (p.name || '')), p.wcaId ? $('<em class="zw-sm"></em>').text(p.wcaId) : ''),
+          tr.append($('<span class="zw-c1"></span>').text(x.ranking || '-'), $('<span class="zw-grow"></span>').append($('<span class="zw-pn"></span>').append(flagEl(co.iso2 || p.countryIso2), document.createTextNode(' ' + (p.name || ''))), p.wcaId ? $('<em class="zw-sm"></em>').text(p.wcaId) : ''),
             $('<span class="zw-c3"></span>').append($('<b></b>').text(fmt(x.best, evId, false)), tag(x.singleRecordTag)), $('<span class="zw-c3"></span>').append($('<b></b>').text(x.average ? fmt(x.average, evId, true) : '-'), tag(x.averageRecordTag)));
           card.append(tr);
           if (att && x.attempts && x.attempts.length) card.append($('<div class="zw-att"></div>').text(x.attempts.map(function (a) { return fmt(a, evId, false); }).join('   ')));
@@ -290,7 +312,7 @@
         rows.forEach(function (r) {
           list.append($('<div class="zw-card zw-wr"></div>').toggleClass('cur', !!r.current).append(
             $('<div class="zw-recv"></div>').append($('<b></b>').text(fmt(r.v, rec.ev, rec.avg)), r.current ? $('<span class="zw-badge sL">Current</span>') : '', r.tie ? $('<span class="zw-badge">Tied</span>') : ''),
-            $('<div class="zw-recn"></div>').text(r.name + (r.country ? '  \u00B7  ' + r.country : '')),
+            $('<div class="zw-recn"></div>').append(r.country ? flagEl(r.country) : '', document.createTextNode((r.country ? ' ' : '') + r.name + (r.country ? '  \u00B7  ' + r.country : ''))),
             $('<div class="zw-sm"></div>').text((r.comp || '') + '  \u00B7  ' + dates(r.d, r.d) + (r.round ? '  \u00B7  ' + r.round : ''))).on('click', function () { if (r.pid) { setView('results'); profile(r.pid); } }));
         });
         list.append($('<p class="zw-note"></p>').text('World records as marked by the WCA. Data: World Cube Association.'));
