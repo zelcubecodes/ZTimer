@@ -6,7 +6,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.preference.PreferenceManager;
 
-import com.hatopigeon.cubictimer.R;
+import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.items.Theme;
 import com.hatopigeon.cubictimer.utils.ThemeUtils;
 import com.hatopigeon.cubictimer.utils.TTIntent;
