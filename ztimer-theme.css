@@ -1087,3 +1087,20 @@ html.zvt .zpage,html.zvt .zpage .zp-body>*{animation:none!important}
 html.zt-dark .zw-gt{fill:rgba(255,255,255,.65)}html.zt-dark .zw-gl{stroke:rgba(255,255,255,.14)}html.zt-dark .zw-pe2{fill:#222}
 
 .zw-comphd .zw-fl,.zw-row>.zw-fl{flex:none;display:flex;align-items:center}
+
+/* WCA progress: table, tapped point, upcoming registrations, centred event icons */
+.zw-evs{padding:4px 4px 6px}
+.zw-ev{padding:0;line-height:0}
+.zw-ev .zpi.zev{margin:0 auto}
+.zw-chart{touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair}
+.zw-pad{fill:#8a90a8}
+.zw-cross{stroke:rgba(40,50,90,.45);stroke-width:1.2}
+.zw-sel1{fill:#2ea043;stroke:#fff;stroke-width:2}.zw-sel2{fill:#8a90a8;stroke:#fff;stroke-width:2}
+.zw-tip{margin-top:6px;font-size:13px;line-height:1.5;padding:8px 10px;border-radius:10px;background:rgba(40,50,90,.07)}
+.zw-tip b{display:block;font-size:14px}
+.zw-ptab{display:flex;flex-direction:column}
+.zw-ptr{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(40,50,90,.1);font-size:13px}
+.zw-ptr b{flex:none;width:84px;text-align:right}
+.zw-pth{font-size:12px;opacity:.7}
+.zw-uprow{display:flex;align-items:center;gap:10px;padding:8px 0;cursor:pointer;border-bottom:1px solid rgba(40,50,90,.1)}
+html.zt-dark .zw-tip{background:rgba(255,255,255,.08)}html.zt-dark .zw-cross{stroke:rgba(255,255,255,.5)}

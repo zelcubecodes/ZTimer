@@ -84,6 +84,7 @@
   /* ---- worked out from a person's results: PR streak, Top %, progress graph ---- */
   function compYear(cid) { var m = /(\d{4})$/.exec(cid || ''); return m ? +m[1] : 0; }
   function monYear(d) { var A = new Date(d + 'T12:00:00'); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][A.getMonth()] + ' ' + A.getFullYear(); }
+  function regionName(iso) { try { return iso ? new Intl.DisplayNames(['en'], { type: 'region' }).of(String(iso).toUpperCase()) || iso : ''; } catch (e) { return iso || ''; } }
   function ordinal(n) { var v = n % 100, s = ['th', 'st', 'nd', 'rd']; return n.toLocaleString() + (s[(v - 20) % 10] || s[v] || s[0]); }
   function abbr(n) { return n >= 1000 ? (n >= 10000 ? Math.round(n / 1000) : (n / 1000).toFixed(1).replace(/\.0$/, '')) + 'k' : String(n); }
   /* every competition of a person, oldest first, with the personal bests (single and average) it set */
@@ -103,7 +104,7 @@
       Object.keys(ev).forEach(function (k) {
         var e = ev[k], ns = e.s > 0 && (!bs[k] || e.s < bs[k]), na = e.a > 0 && (!ba[k] || e.a < ba[k]);
         if (ns) { bs[k] = e.s; pbs++; } if (na) { ba[k] = e.a; pbs++; }
-        rows.push({ ev: k, s: bs[k] || 0, a: ba[k] || 0, ns: ns, na: na, hs: e.s > 0, ha: e.a > 0 });
+        rows.push({ ev: k, s: bs[k] || 0, a: ba[k] || 0, cs: e.s, ca: e.a, ns: ns, na: na, hs: e.s > 0, ha: e.a > 0 });
       });
       out.push({ id: cid, pbs: pbs, ev: rows });
     });
@@ -177,14 +178,13 @@
       [['Single', false], ['Average', true]].forEach(function (t) { if (!(o[t[1] ? 'average' : 'single'] && o[t[1] ? 'average' : 'single'].best)) return; $('<button class="zw-pill"></button>').text(t[0]).toggleClass('on', t[1] === st.avg).on('click', function () { st.avg = t[1]; draw(); }).appendTo(pt); });
       var rec = o[st.avg ? 'average' : 'single'] || {}, type = st.avg ? 'average' : 'single';
       [['World', 'tw', rec.world_rank, 'world'], ['Continent', 'tc', rec.continent_rank, 'cont'], ['Country', 'tn', rec.country_rank, 'country']].forEach(function (r) {
-        var t = $('<div class="zw-tile ' + r[1] + '"></div>').appendTo(tiles), nm = $('<small></small>').text(r[0].toUpperCase()), big = $('<b></b>').text('-'), sm = $('<span></span>');
+        var t = $('<div class="zw-tile ' + r[1] + '"></div>').appendTo(tiles), nm = $('<small></small>').text(r[3] === 'country' ? (regionName(person.country_iso2) || 'Country').toUpperCase() : r[0].toUpperCase()), big = $('<b></b>').text(r[2] ? ordinal(r[2]) : '-'), sm = $('<span></span>');
         t.append(nm, big, sm);
         if (!r[2]) { sm.text('No ranking'); return; }
-        sm.text(ordinal(r[2]));
+        sm.text('ranked');
         var region = r[3] === 'world' ? Promise.resolve('world') : r[3] === 'country' ? Promise.resolve(person.country_iso2 || '') : (cont ? Promise.resolve(cont) : continentOf(person.country_iso2).then(function (c) { cont = c; return c; }));
         region.then(function (reg) {
           if (r[3] === 'cont') nm.text((CONT_NAME[reg] || 'Continent').toUpperCase());
-          if (r[3] === 'country') nm.text((String(person.country_iso2 || 'Country')).toUpperCase());
           if (!reg) throw new Error('no region');
           return totalRanked(reg, type, st.ev);
         }).then(function (n) {
@@ -196,45 +196,165 @@
     draw();
   }
 
-  /* results over time per event: the personal best after each competition. Lower times are lower on the graph, so getting faster goes down. */
+  /* competition names (and dates and countries) for the graph and the table, looked up 4 at a time and remembered */
+  var META_Q = [], META_RUN = 0;
+  function compMeta(cid, cb) {
+    var m = ls('ztWcaMeta', {}); if (m[cid]) { cb(m[cid]); return; }
+    META_Q.push([cid, cb]); metaPump();
+  }
+  function metaPump() {
+    while (META_RUN < 4 && META_Q.length) {
+      (function (j) {
+        META_RUN++;
+        get(WCA + '/competitions/' + encodeURIComponent(j[0])).then(function (w) { var m = ls('ztWcaMeta', {}); m[j[0]] = { n: w.name, s: w.start_date, e: w.end_date || w.start_date, i: w.country_iso2 || '' }; lsSet('ztWcaMeta', m); j[1](m[j[0]]); }).catch(function () { j[1](null); }).then(function () { META_RUN--; metaPump(); });
+      })(META_Q.shift());
+    }
+  }
+  /* a smooth line through the points that never swings past them (monotone cubic) */
+  function smoothPath(xs, ys) {
+    var m = xs.length; if (!m) return ''; var d = 'M' + xs[0].toFixed(1) + ' ' + ys[0].toFixed(1); if (m === 1) return d;
+    if (m === 2) return d + 'L' + xs[1].toFixed(1) + ' ' + ys[1].toFixed(1);
+    var dx = [], sl = [], t = [], i;
+    for (i = 0; i < m - 1; i++) { dx[i] = xs[i + 1] - xs[i]; sl[i] = dx[i] ? (ys[i + 1] - ys[i]) / dx[i] : 0; }
+    t[0] = sl[0]; t[m - 1] = sl[m - 2];
+    for (i = 1; i < m - 1; i++) t[i] = sl[i - 1] * sl[i] <= 0 ? 0 : (sl[i - 1] + sl[i]) / 2;
+    for (i = 0; i < m - 1; i++) {
+      if (sl[i] === 0) { t[i] = 0; t[i + 1] = 0; } else { var a = t[i] / sl[i], b = t[i + 1] / sl[i], h = a * a + b * b; if (h > 9) { var tau = 3 / Math.sqrt(h); t[i] = tau * a * sl[i]; t[i + 1] = tau * b * sl[i]; } }
+    }
+    for (i = 0; i < m - 1; i++) { var k = dx[i] / 3; d += 'C' + (xs[i] + k).toFixed(1) + ' ' + (ys[i] + t[i] * k).toFixed(1) + ' ' + (xs[i + 1] - k).toFixed(1) + ' ' + (ys[i + 1] - t[i + 1] * k).toFixed(1) + ' ' + xs[i + 1].toFixed(1) + ' ' + ys[i + 1].toFixed(1); }
+    return d;
+  }
   function starPts(cx, cy, r) { var p = []; for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; p.push((cx + rr * Math.cos(a)).toFixed(1) + ',' + (cy + rr * Math.sin(a)).toFixed(1)); } return p.join(' '); }
+
+  /* progress per event: a smooth graph you can zoom and tap, or a table. Lower times are lower on the graph, so getting faster goes down. */
   function drawProgress(box, comps) {
     var have = {}; comps.forEach(function (c) { c.ev.forEach(function (r) { if (r.hs || r.ha) have[r.ev] = 1; }); });
     var evs = EVENTS.filter(function (e) { return have[e[0]] && e[0] !== '333mbf'; });
     if (!evs.length) return;
-    var ev = have['333'] ? '333' : evs[0][0], card = $('<div class="zw-card zw-prog"></div>').appendTo(box);
+    var st = { ev: have['333'] ? '333' : evs[0][0], table: false, sel: -1, start: 0, span: 1 }, card = $('<div class="zw-card zw-prog"></div>').appendTo(box);
     card.append($('<span class="zw-kick"></span>').text('Progress'));
-    var pe = $('<div class="zw-pills zw-evs"></div>').appendTo(card), chart = $('<div class="zw-chart"></div>').appendTo(card), leg = $('<div class="zw-leg"></div>').appendTo(card);
-    function draw() {
-      pe.empty(); chart.empty(); leg.empty();
-      evs.forEach(function (e) { $('<button class="zw-ev"></button>').append($('<span class="zpi zpi-ev-' + e[0] + ' zev"></span>')).toggleClass('on', e[0] === ev).attr('title', e[1]).on('click', function () { ev = e[0]; draw(); }).appendTo(pe); });
-      var pts = [];
-      comps.forEach(function (c) { c.ev.forEach(function (r) { if (r.ev === ev && (r.hs || r.ha)) pts.push({ id: c.id, s: r.s, a: r.a, ns: r.ns, na: r.na }); }); });
-      var noAvg = ev === '333fm';
-      if (pts.length < 2) { chart.append($('<p class="zw-note" style="color:var(--zt-ink)"></p>').text('Two competitions with this event are needed to draw a graph.')); return; }
-      var vals = []; pts.forEach(function (p) { if (p.s) vals.push(p.s); if (p.a && !noAvg) vals.push(p.a); });
-      var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals); if (hi === lo) { hi += 1; lo -= 1; }
-      var padv = (hi - lo) * 0.08; lo -= padv; hi += padv;
-      var W = 640, H = 250, L = 56, Rr = 14, T = 14, B = 28, pw = W - L - Rr, ph = H - T - B;
-      function X(i) { return L + (pts.length === 1 ? pw / 2 : i * pw / (pts.length - 1)); }
-      function Y(v) { return T + (hi - v) / (hi - lo) * ph; } /* bigger time = higher up, so a faster time is lower down */
-      var g = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="zw-svg" role="img" aria-label="Progress">';
-      for (var k = 0; k <= 4; k++) { var v = lo + (hi - lo) * k / 4, y = Y(v); g += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" class="zw-gl"/><text x="' + (L - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" class="zw-gt">' + fmt(Math.round(v), ev, false) + '</text>'; }
-      var lastYear = 0, shownX = -99;
-      pts.forEach(function (p, i) { var yr = compYear(p.id); if (yr && yr !== lastYear) { lastYear = yr; if (X(i) - shownX > 44) { shownX = X(i); g += '<text x="' + X(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" class="zw-gt">' + yr + '</text>'; } } });
-      function line(key, cls) { var d = '', n = 0; pts.forEach(function (p, i) { if (!p[key]) return; d += (n++ ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p[key]).toFixed(1); }); return n > 1 ? '<path d="' + d + '" class="' + cls + '"/>' : ''; }
-      if (!noAvg) g += line('a', 'zw-la');
-      g += line('s', 'zw-ls');
-      pts.forEach(function (p, i) {
-        if (p.s) g += p.ns ? '<polygon points="' + starPts(X(i), Y(p.s), 6) + '" class="zw-ps"><title>' + p.id + ': ' + fmt(p.s, ev, false) + '</title></polygon>' : '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(p.s).toFixed(1) + '" r="2.5" class="zw-pd"/>';
-        if (p.a && !noAvg && p.na) g += '<polygon points="' + starPts(X(i), Y(p.a), 5) + '" class="zw-pa"><title>' + p.id + ': ' + fmt(p.a, ev, true) + ' average</title></polygon>';
-      });
-      var lp = pts[pts.length - 1]; if (lp.s) g += '<circle cx="' + X(pts.length - 1).toFixed(1) + '" cy="' + Y(lp.s).toFixed(1) + '" r="4" class="zw-pe2"/>';
-      chart.html(g + '</svg>');
-      leg.append($('<span class="zw-l1"></span>').text('Single'), noAvg ? '' : $('<span class="zw-l2"></span>').text('Average'), $('<span class="zw-sm"></span>').text('\u2605 new personal best'));
+    var pe = $('<div class="zw-pills zw-evs"></div>').appendTo(card), pm = $('<div class="zw-pills"></div>').appendTo(card), area = $('<div></div>').appendTo(card);
+    function pointsOf() { var out = []; comps.forEach(function (c) { c.ev.forEach(function (r) { if (r.ev === st.ev && (r.hs || r.ha)) out.push({ id: c.id, s: r.s, a: r.a, cs: r.cs, ca: r.ca, ns: r.ns, na: r.na }); }); }); return out; }
+    function render() {
+      pe.empty(); pm.empty(); area.empty();
+      evs.forEach(function (e) { $('<button class="zw-ev"></button>').append($('<span class="zpi zpi-ev-' + e[0] + ' zev"></span>')).toggleClass('on', e[0] === st.ev).attr('title', e[1]).on('click', function () { st.ev = e[0]; st.sel = -1; st.start = 0; st.span = 0; render(); }).appendTo(pe); });
+      ['Graph', 'Table'].forEach(function (n, i) { $('<button class="zw-pill"></button>').text(n).toggleClass('on', (i === 1) === st.table).on('click', function () { st.table = i === 1; render(); }).appendTo(pm); });
+      var pts = pointsOf(), noAvg = st.ev === '333fm';
+      if (st.table) return table(pts, noAvg);
+      if (pts.length < 2) { area.append($('<p class="zw-note" style="color:var(--zt-ink)"></p>').text('Not enough data to show a graph for this event. It needs results from at least two competitions.')); return; }
+      graph(pts, noAvg);
     }
-    draw();
+    function nameCell(el, cid) { el.text(cid); compMeta(cid, function (m) { if (m && m.n) el.text(m.n); }); }
+    function table(pts, noAvg) {
+      if (!pts.length) { area.append($('<p class="zw-note" style="color:var(--zt-ink)"></p>').text('No results in this event yet.')); return; }
+      var t = $('<div class="zw-ptab"></div>').appendTo(area);
+      t.append($('<div class="zw-ptr zw-pth"></div>').append($('<span class="zw-grow"></span>').text('Competition'), $('<b></b>').text('Single'), noAvg ? '' : $('<b></b>').text('Average')));
+      pts.slice().reverse().forEach(function (p) {
+        var nm = $('<span class="zw-grow"></span>'); nameCell(nm, p.id);
+        t.append($('<div class="zw-ptr"></div>').append(nm, $('<b></b>').text((p.cs ? fmt(p.cs, st.ev, false) : '-') + (p.ns ? ' \u2605' : '')), noAvg ? '' : $('<b></b>').text((p.ca ? fmt(p.ca, st.ev, true) : '-') + (p.na ? ' \u2605' : ''))));
+      });
+      area.append($('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text('\u2605 = a new personal best at that competition'));
+    }
+    function graph(pts, noAvg) {
+      var n = pts.length, full = n - 1, W = 640, H = 250, L = 56, Rr = 14, T = 14, B = 28, pw = W - L - Rr, ph = H - T - B;
+      if (!st.span || st.span > full) { st.span = full; st.start = 0; }
+      var leg = $('<div class="zw-leg"></div>').appendTo(area).append($('<span class="zw-l1"></span>').text('Single'), noAvg ? '' : $('<span class="zw-l2"></span>').text('Average'), $('<span class="zw-sm"></span>').text('\u2605 new personal best'));
+      var chart = $('<div class="zw-chart"></div>').appendTo(area), tools = $('<div class="zw-pills"></div>').appendTo(area), tip = $('<div class="zw-tip"></div>').appendTo(area);
+      function clamp() { st.span = Math.max(Math.min(3, full), Math.min(full, st.span)); st.start = Math.max(0, Math.min(full - st.span, st.start)); }
+      function zoomed() { return st.span < full - 0.01; }
+      function zoomAt(frac, f) { var at = st.start + frac * st.span; st.span *= f; clamp(); st.start = at - frac * st.span; clamp(); paint(); }
+      [['+', function () { zoomAt(0.5, 0.6); }], ['\u2212', function () { zoomAt(0.5, 1.6); }], ['Reset zoom', function () { st.start = 0; st.span = full; paint(); }]].forEach(function (b) { $('<button class="zw-pill"></button>').text(b[0]).on('click', b[1]).appendTo(tools); });
+      function showTip() {
+        if (st.sel < 0) { tip.text('Tap or click a point to see that competition. Pinch, scroll or use + and \u2212 to zoom, drag to move.'); return; }
+        var p = pts[st.sel]; tip.empty();
+        var head = $('<b></b>').text(p.id).appendTo(tip); compMeta(p.id, function (m) { if (m && st.sel >= 0 && pts[st.sel] === p) head.text(m.n + (m.s ? '  \u00B7  ' + m.s : '')); });
+        tip.append($('<div></div>').text('Single: ' + (p.cs ? fmt(p.cs, st.ev, false) : '-') + (p.ns ? '  \u2605 new PB' : '')));
+        if (!noAvg) tip.append($('<div></div>').text('Average: ' + (p.ca ? fmt(p.ca, st.ev, true) : '-') + (p.na ? '  \u2605 new PB' : '')));
+        tip.append($('<div class="zw-sm"></div>').text('Best so far: ' + (p.s ? fmt(p.s, st.ev, false) : '-') + (noAvg ? '' : '   \u00B7   average ' + (p.a ? fmt(p.a, st.ev, true) : '-'))));
+      }
+      function paint() {
+        clamp();
+        function X(i) { return L + (i - st.start) / st.span * pw; }
+        var lo = Infinity, hi = 0; pts.forEach(function (p, i) { if (i < st.start - 1.01 || i > st.start + st.span + 1.01) return; if (p.s) { lo = Math.min(lo, p.s); hi = Math.max(hi, p.s); } if (!noAvg && p.a) { lo = Math.min(lo, p.a); hi = Math.max(hi, p.a); } });
+        if (lo === Infinity) { lo = 0; hi = 1; } if (hi === lo) { hi += 1; lo -= 1; } var pd = (hi - lo) * 0.12; lo -= pd; hi += pd;
+        function Y(v) { return T + (hi - v) / (hi - lo) * ph; }
+        var g = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="zw-svg" role="img" aria-label="Progress"><defs><clipPath id="zwcp"><rect x="' + (L - 6) + '" y="' + (T - 8) + '" width="' + (pw + 14) + '" height="' + (ph + 14) + '"/></clipPath></defs>';
+        for (var k = 0; k <= 4; k++) { var v = lo + (hi - lo) * k / 4, y = Y(v); g += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" class="zw-gl"/><text x="' + (L - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" class="zw-gt">' + fmt(Math.round(v), st.ev, false) + '</text>'; }
+        var lastYear = 0, shownX = -99;
+        pts.forEach(function (p, i) { var x = X(i); if (x < L - 1 || x > W - Rr + 1) return; var yr = compYear(p.id); if (yr && yr !== lastYear) { lastYear = yr; if (x - shownX > 44) { shownX = x; g += '<text x="' + x.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" class="zw-gt">' + yr + '</text>'; } } });
+        g += '<g clip-path="url(#zwcp)">';
+        function line(key, cls) { var xs = [], ys = []; pts.forEach(function (p, i) { if (p[key]) { xs.push(X(i)); ys.push(Y(p[key])); } }); return xs.length > 1 ? '<path d="' + smoothPath(xs, ys) + '" class="' + cls + '"/>' : ''; }
+        if (!noAvg) g += line('a', 'zw-la'); g += line('s', 'zw-ls');
+        pts.forEach(function (p, i) {
+          var x = X(i); if (x < L - 12 || x > W - Rr + 12) return;
+          if (p.s) g += p.ns ? '<polygon points="' + starPts(x, Y(p.s), 6.5) + '" class="zw-ps"/>' : '<circle cx="' + x.toFixed(1) + '" cy="' + Y(p.s).toFixed(1) + '" r="2.6" class="zw-pd"/>';
+          if (!noAvg && p.a) g += p.na ? '<polygon points="' + starPts(x, Y(p.a), 5.5) + '" class="zw-pa"/>' : '<circle cx="' + x.toFixed(1) + '" cy="' + Y(p.a).toFixed(1) + '" r="2.2" class="zw-pad"/>';
+        });
+        if (st.sel >= 0) { var sp = pts[st.sel], sx = X(st.sel); g += '<line x1="' + sx.toFixed(1) + '" x2="' + sx.toFixed(1) + '" y1="' + T + '" y2="' + (T + ph) + '" class="zw-cross"/>'; if (sp.s) g += '<circle cx="' + sx.toFixed(1) + '" cy="' + Y(sp.s).toFixed(1) + '" r="5" class="zw-sel1"/>'; if (!noAvg && sp.a) g += '<circle cx="' + sx.toFixed(1) + '" cy="' + Y(sp.a).toFixed(1) + '" r="5" class="zw-sel2"/>'; }
+        g += '</g>';
+        chart.html(g + '</svg>').css('touch-action', zoomed() ? 'none' : 'pan-y');
+        showTip();
+      }
+      /* touch and mouse: tap or click = choose a competition, drag = move (when zoomed), pinch or wheel = zoom */
+      var el = chart[0], ptrs = {}, moved = 0, pinch = 0;
+      function frac(cx) { var r = el.getBoundingClientRect(); return Math.max(0, Math.min(1, ((cx - r.left) / r.width * W - L) / pw)); }
+      el.addEventListener('pointerdown', function (e) { ptrs[e.pointerId] = e.clientX; moved = 0; pinch = 0; try { el.setPointerCapture(e.pointerId); } catch (x) {} });
+      el.addEventListener('pointermove', function (e) {
+        if (!(e.pointerId in ptrs)) return;
+        var ids = Object.keys(ptrs), prev = ptrs[e.pointerId]; ptrs[e.pointerId] = e.clientX;
+        if (ids.length >= 2) {
+          var xs = ids.map(function (i) { return ptrs[i]; }), d = Math.abs(xs[0] - xs[1]); moved = 99;
+          if (pinch && d > 4) zoomAt(frac((xs[0] + xs[1]) / 2), pinch / d); pinch = d; return;
+        }
+        moved += Math.abs(e.clientX - prev);
+        if (zoomed() && moved > 4) { var r = el.getBoundingClientRect(); st.start -= (e.clientX - prev) / r.width * W / pw * st.span; paint(); }
+      });
+      function up(e) {
+        var was = e.pointerId in ptrs, n0 = Object.keys(ptrs).length; delete ptrs[e.pointerId]; pinch = 0;
+        if (was && n0 === 1 && moved < 6 && e.type === 'pointerup') { var i = Math.round(st.start + frac(e.clientX) * st.span); st.sel = Math.max(0, Math.min(n - 1, i)); paint(); }
+      }
+      el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      el.addEventListener('wheel', function (e) { e.preventDefault(); zoomAt(frac(e.clientX), e.deltaY < 0 ? 0.8 : 1.25); }, { passive: false });
+      el.addEventListener('dblclick', function () { if (zoomed()) { st.start = 0; st.span = full; paint(); } else zoomAt(0.5, 0.4); });
+      paint();
+    }
+    render();
   }
+
+  /* upcoming competitions a competitor is registered for. The WCA has no public list of that, so the next competitions in their country are checked one by one. */
+  function drawUpcoming(box, wcaId, iso, openFn) {
+    if (!wcaId || !iso || iso.length !== 2) return;
+    var card = $('<div class="zw-card zw-up"></div>').appendTo(box), list = $('<div></div>').appendTo(card), found = [];
+    card.prepend($('<span class="zw-kick"></span>').text('Upcoming competitions'));
+    var msg = $('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text('Checking registrations\u2026').appendTo(list);
+    var today = iso8(new Date()), reg = ls('ztWcaReg', {});
+    function show(done, i, total) {
+      list.empty();
+      found.forEach(function (c) {
+        var fl = $('<span class="zw-fl"></span>').append(flagEl(c.country_iso2 || iso));
+        list.append($('<div class="zw-uprow"></div>').append(fl, $('<div class="zw-grow"></div>').append($('<b></b>').text(c.name), $('<span class="zw-sm"></span>').text(dates(c.start_date, c.end_date))))
+          .on('click', function () { openFn({ id: c.id, wcaId: c.id, name: c.name, startDate: c.start_date, endDate: c.end_date, iso: c.country_iso2 || iso }); }));
+      });
+      if (!found.length) list.append($('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text(done ? 'Not registered for any upcoming competition in ' + regionName(iso) + ' (the next ' + total + ' were checked).' : 'Checking registrations\u2026 ' + i + ' of ' + total));
+      else if (!done) list.append($('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text('Still checking\u2026 ' + i + ' of ' + total));
+    }
+    get(WCA + '/competitions?country_iso2=' + encodeURIComponent(iso.toUpperCase()) + '&start=' + today + '&sort=start_date').then(function (arr) {
+      var comps = (Array.isArray(arr) ? arr : []).slice(0, 30), i = 0;
+      function next() {
+        if (!card.closest('body').length) return;
+        if (i >= comps.length) { show(true, i, comps.length); return; }
+        var c = comps[i], key = wcaId + '|' + c.id, hit = reg[key];
+        function done(r) { reg[key] = r ? 1 : 0; if (r) found.push(c); i++; show(i >= comps.length, i, comps.length); next(); }
+        if (hit !== undefined && reg[key + '|t'] > Date.now() - 18e5) { done(hit); return; }
+        get(WCA + '/competitions/' + encodeURIComponent(c.id) + '/wcif/public').then(function (w) {
+          var r = (w.persons || []).some(function (p) { return String(p.wcaId).toUpperCase() === wcaId.toUpperCase() && p.registration && p.registration.status === 'accepted'; });
+          reg[key + '|t'] = Date.now(); lsSet('ztWcaReg', reg); done(r);
+        }).catch(function () { done(false); });
+      }
+      next();
+    }).catch(function () { list.empty().append($('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text('Could not check upcoming competitions.')); });
+  }
+  function iso8(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 
   window.zWcaApp = function (body, ctx) {
     var zs = ctx.zs, icon = ctx.icon, view = 'results', sub = null;
@@ -314,6 +434,7 @@
         });
         box.append(tbl);
         drawProgress($('<div></div>').appendTo(box), comps);
+        drawUpcoming($('<div></div>').appendTo(box), id, person.country_iso2, function (c) { sub = c; setView('comps', c); });
         /* previous results, newest competition first */
         var by = {}, order = [];
         R.forEach(function (x) { if (!by[x.competition_id]) { by[x.competition_id] = []; order.push(x.competition_id); } by[x.competition_id].push(x); });

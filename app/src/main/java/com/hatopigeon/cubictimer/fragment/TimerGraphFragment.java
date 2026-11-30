@@ -792,6 +792,7 @@ public class TimerGraphFragment extends Fragment implements StatisticsCache.Stat
                 long ms = bins.start + k * bins.width;
                 labels[k] = bins.width < 1000 ? String.format(Locale.US, "%.1f", ms / 1000f) : String.valueOf(ms / 1000);
             }
+            if (bins.overflow && labels.length > 0) labels[labels.length - 1] += "+";
             com.hatopigeon.cubictimer.layout.HistogramView hv = new com.hatopigeon.cubictimer.layout.HistogramView(mContext);
             hv.setData(bins.counts, labels, textColor);
             dist.addView(hv, new android.widget.LinearLayout.LayoutParams(

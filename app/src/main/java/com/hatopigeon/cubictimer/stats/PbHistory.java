@@ -119,33 +119,51 @@ public final class PbHistory {
         public final long start;
         public final long width;
         public final int[] counts;
+        /** True when the last bar also holds every slower result. */
+        public final boolean overflow;
 
-        Bins(long start, long width, int[] counts) {
+        Bins(long start, long width, int[] counts, boolean overflow) {
             this.start = start;
             this.width = width;
             this.counts = counts;
+            this.overflow = overflow;
         }
     }
 
     /**
-     * Groups the known results into at most ten bars of a round width (0.1 s up to 1 minute, or
-     * whole moves for FMC). Returns null when there are fewer than three results.
+     * Groups the known results into at most twelve bars of a round width (0.1 s up to 10 minutes, or
+     * whole moves for FMC). With many results the slowest 5% are put in the last bar, so a few very slow
+     * solves do not squash everything else into one bar. Returns null when there are fewer than three results.
      */
     public static Bins distribution(long[] series, boolean wholeSeconds) {
-        long lo = Long.MAX_VALUE, hi = Long.MIN_VALUE;
         int k = 0;
         for (long v : series) {
             if (v == UNKNOWN || v == DNF || v <= 0) continue;
             k++;
-            if (v < lo) lo = v;
-            if (v > hi) hi = v;
         }
         if (k < 3) return null;
+        long[] sorted = new long[k];
+        int n = 0;
+        for (long v : series) {
+            if (v == UNKNOWN || v == DNF || v <= 0) continue;
+            sorted[n++] = v;
+        }
+        java.util.Arrays.sort(sorted);
+        final long lo = sorted[0];
+        long hi = sorted[k - 1];
+        boolean trim = false;
+        if (k >= 20) {
+            long cut = sorted[(int) Math.ceil(0.95 * (k - 1))];
+            if (cut > lo && cut < hi) {
+                hi = cut;
+                trim = true;
+            }
+        }
         final long[] steps = {100, 200, 500, 1000, 2000, 5000, 10000, 20000, 30000, 60000, 120000, 300000, 600000};
         long width = 600000;
         for (long s : steps) {
             if (wholeSeconds && s < 1000) continue;
-            if ((hi - lo + s) / s <= 10) {
+            if ((hi - lo + s) / s <= 12) {
                 width = s;
                 break;
             }
@@ -153,11 +171,15 @@ public final class PbHistory {
         final long start = (lo / width) * width;
         int bins = (int) Math.max(1, (hi - start) / width + 1);
         final int[] counts = new int[bins];
-        for (long v : series) {
-            if (v == UNKNOWN || v == DNF || v <= 0) continue;
-            int b = (int) Math.min(bins - 1, (v - start) / width);
+        boolean over = false;
+        for (long v : sorted) {
+            int b = (int) ((v - start) / width);
+            if (b >= bins) {
+                b = bins - 1;
+                over = true;
+            }
             counts[b]++;
         }
-        return new Bins(start, width, counts);
+        return new Bins(start, width, counts, trim && over);
     }
 }

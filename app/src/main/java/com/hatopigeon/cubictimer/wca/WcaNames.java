@@ -57,9 +57,12 @@ public final class WcaNames {
     }
 
     private static final Map<String, String> COMP_COUNTRY = new HashMap<>();
-    private static final Set<String> COMP_PENDING = new HashSet<>();
+    private static final Map<String, java.util.List<CountryListener>> COMP_WAITING = new HashMap<>();
 
-    /** Looks up the country (ISO code) a competition is held in, from the WCA website. */
+    /**
+     * Looks up the country (ISO code) a competition is held in, from the WCA website. Everyone who asks for the
+     * same competition while it is being looked up is told when the answer arrives.
+     */
     public static void lookupCompCountry(final String compId, final CountryListener l) {
         synchronized (WcaNames.class) {
             String known = COMP_COUNTRY.get(compId);
@@ -67,7 +70,14 @@ public final class WcaNames {
                 l.onCountry(compId, known);
                 return;
             }
-            if (!COMP_PENDING.add(compId)) return;
+            java.util.List<CountryListener> waiting = COMP_WAITING.get(compId);
+            if (waiting != null) {
+                waiting.add(l);
+                return;
+            }
+            waiting = new java.util.ArrayList<>();
+            waiting.add(l);
+            COMP_WAITING.put(compId, waiting);
         }
         WcaHttp.get(WCA + "/competitions/" + compId, new WcaHttp.Callback() {
             @Override
@@ -77,16 +87,21 @@ public final class WcaNames {
                     iso = new JSONObject(body).optString("country_iso2", "");
                 } catch (Exception ignored) {
                 }
+                java.util.List<CountryListener> who;
                 synchronized (WcaNames.class) {
                     COMP_COUNTRY.put(compId, iso);
-                    COMP_PENDING.remove(compId);
+                    who = COMP_WAITING.remove(compId);
                 }
-                l.onCountry(compId, iso);
+                if (who != null) {
+                    for (CountryListener w : who) w.onCountry(compId, iso);
+                }
             }
 
             @Override
             public void onError(String message) {
-                synchronized (WcaNames.class) { COMP_PENDING.remove(compId); }
+                synchronized (WcaNames.class) {
+                    COMP_WAITING.remove(compId);
+                }
             }
         });
     }

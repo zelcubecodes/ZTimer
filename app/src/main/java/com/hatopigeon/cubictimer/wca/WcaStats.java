@@ -30,6 +30,8 @@ public final class WcaStats {
     public static final class EvRow {
         public String ev = "";
         public long s, a;
+        /** What was done at this competition itself (best single and best average), 0 when none. */
+        public long cs, ca;
         public boolean ns, na, hs, ha;
     }
 
@@ -49,6 +51,8 @@ public final class WcaStats {
     public static final class Pt {
         public String id = "";
         public long s, a;
+        /** The result at that competition itself. */
+        public long cs, ca;
         public boolean ns, na;
     }
 
@@ -145,6 +149,8 @@ public final class WcaStats {
                 row.ev = k;
                 row.s = bestS.containsKey(k) ? bestS.get(k) : 0;
                 row.a = bestA.containsKey(k) ? bestA.get(k) : 0;
+                row.cs = e[0];
+                row.ca = e[1];
                 row.ns = ns;
                 row.na = na;
                 row.hs = e[0] > 0;
@@ -187,6 +193,8 @@ public final class WcaStats {
                 p.id = c.id;
                 p.s = r.s;
                 p.a = r.a;
+                p.cs = r.cs;
+                p.ca = r.ca;
                 p.ns = r.ns;
                 p.na = r.na;
                 out.add(p);
@@ -257,6 +265,113 @@ public final class WcaStats {
             case "oceania": return "Oceania";
             case "south-america": return "South America";
             default: return "Continent";
+        }
+    }
+
+
+    // ---------------------------------------------------------------- upcoming registered competitions
+
+    public interface Upcoming {
+        /** Called with the competitions found so far ({id, name, start, end, iso}) and whether the search is done. */
+        void update(List<String[]> found, int checked, int total, boolean done);
+    }
+
+    private static final Map<String, Boolean> REGISTERED = new HashMap<>();
+
+    /**
+     * Upcoming competitions a competitor is registered for. The WCA has no public list of that, so this looks at
+     * the next competitions in the competitor's country and checks each one's public registration list. Competitions
+     * in other countries are not found.
+     */
+    public static void upcoming(final String wcaId, final String iso, final Upcoming cb) {
+        if (wcaId == null || wcaId.isEmpty() || iso == null || iso.length() != 2) {
+            cb.update(new ArrayList<String[]>(), 0, 0, true);
+            return;
+        }
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
+        String url = WCA + "/competitions?country_iso2=" + Uri.encode(iso.toUpperCase(Locale.US))
+                + "&start=" + today + "&sort=start_date";
+        WcaHttp.get(url, new WcaHttp.Callback() {
+            @Override
+            public void onSuccess(String body) {
+                final List<String[]> comps = new ArrayList<>();
+                try {
+                    JSONArray a = new JSONArray(body.trim());
+                    for (int i = 0; i < a.length() && comps.size() < 30; i++) {
+                        JSONObject o = a.optJSONObject(i);
+                        if (o == null) continue;
+                        comps.add(new String[]{o.optString("id"), o.optString("name"),
+                                o.optString("start_date"), o.optString("end_date"), o.optString("country_iso2")});
+                    }
+                } catch (Exception ignored) {
+                }
+                new UpcomingRun(wcaId, comps, cb).next();
+            }
+
+            @Override
+            public void onError(String message) {
+                cb.update(new ArrayList<String[]>(), 0, 0, true);
+            }
+        });
+    }
+
+    /** Checks the competitions one after another (small steps, so a slow phone is never swamped). */
+    private static final class UpcomingRun {
+        private final String wcaId;
+        private final List<String[]> comps;
+        private final Upcoming cb;
+        private final List<String[]> found = new ArrayList<>();
+        private int i = 0;
+
+        UpcomingRun(String wcaId, List<String[]> comps, Upcoming cb) {
+            this.wcaId = wcaId;
+            this.comps = comps;
+            this.cb = cb;
+        }
+
+        void next() {
+            if (i >= comps.size()) {
+                cb.update(found, comps.size(), comps.size(), true);
+                return;
+            }
+            final String[] c = comps.get(i);
+            final String key = wcaId + "|" + c[0];
+            Boolean known = REGISTERED.get(key);
+            if (known != null) {
+                done(c, known);
+                return;
+            }
+            WcaHttp.get(WCA + "/competitions/" + Uri.encode(c[0]) + "/wcif/public", new WcaHttp.Callback() {
+                @Override
+                public void onSuccess(String body) {
+                    boolean reg = false;
+                    try {
+                        JSONArray ps = new JSONObject(body).optJSONArray("persons");
+                        for (int k = 0; ps != null && k < ps.length(); k++) {
+                            JSONObject p = ps.optJSONObject(k);
+                            if (p == null || !wcaId.equalsIgnoreCase(p.optString("wcaId"))) continue;
+                            JSONObject r = p.optJSONObject("registration");
+                            reg = r != null && "accepted".equals(r.optString("status"));
+                            break;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    REGISTERED.put(key, reg);
+                    done(c, reg);
+                }
+
+                @Override
+                public void onError(String message) {
+                    done(c, false);
+                }
+            });
+        }
+
+        private void done(String[] c, boolean reg) {
+            if (reg) found.add(c);
+            i++;
+            cb.update(found, i, comps.size(), i >= comps.size());
+            if (i < comps.size()) next();
         }
     }
 
