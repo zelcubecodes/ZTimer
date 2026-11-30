@@ -135,7 +135,7 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
     /** The trainer page (OLL, PLL and other case trainers). */
     public static final int TRAINER_PAGE = 3;
 
-    /** The WCA page. It holds WCA Results and WCA Live behind a switch at the top. */
+    /** The WCA page. It holds Competitors, Competitions and WCA Live behind a switch at the top. */
     public static final int WCA_PAGE = 4;
 
     /**
@@ -475,32 +475,42 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
 
     private void bindWcaSwitch() {
         if (mToolbar == null) return;
-        TextView results = mToolbar.findViewById(R.id.wcaSwitchResults);
+        TextView people = mToolbar.findViewById(R.id.wcaSwitchResults);
+        TextView comps = mToolbar.findViewById(R.id.wcaSwitchComps);
         TextView live = mToolbar.findViewById(R.id.wcaSwitchLive);
-        if (results == null || live == null) return;
-        results.setOnClickListener(v -> {
+        if (people == null || comps == null || live == null) return;
+        people.setOnClickListener(v -> {
             com.hatopigeon.cubictimer.wca.WcaHostFragment host = findWcaHost();
-            if (host != null) host.select(com.hatopigeon.cubictimer.wca.WcaHostFragment.SUB_RESULTS);
+            if (host != null) host.select(com.hatopigeon.cubictimer.wca.WcaHostFragment.SUB_COMPETITORS);
+        });
+        comps.setOnClickListener(v -> {
+            com.hatopigeon.cubictimer.wca.WcaHostFragment host = findWcaHost();
+            if (host != null) host.select(com.hatopigeon.cubictimer.wca.WcaHostFragment.SUB_COMPETITIONS);
         });
         live.setOnClickListener(v -> {
             com.hatopigeon.cubictimer.wca.WcaHostFragment host = findWcaHost();
             if (host != null) host.select(com.hatopigeon.cubictimer.wca.WcaHostFragment.SUB_LIVE);
         });
         com.hatopigeon.cubictimer.wca.WcaHostFragment host = findWcaHost();
-        updateWcaSwitch(host != null ? host.getSub() : com.hatopigeon.cubictimer.wca.WcaHostFragment.SUB_RESULTS);
+        updateWcaSwitch(host != null ? host.getSub() : com.hatopigeon.cubictimer.wca.WcaHostFragment.SUB_COMPETITORS);
     }
 
-    /** Highlights Results or Live in the top bar. Called by the WCA page when it switches. */
+    /** Highlights Competitors, Competitions or Live in the top bar. Called by the WCA page when it switches. */
     public void updateWcaSwitch(int sub) {
         if (mToolbar == null) return;
-        TextView results = mToolbar.findViewById(R.id.wcaSwitchResults);
+        TextView people = mToolbar.findViewById(R.id.wcaSwitchResults);
+        TextView comps = mToolbar.findViewById(R.id.wcaSwitchComps);
         TextView live = mToolbar.findViewById(R.id.wcaSwitchLive);
-        if (results == null || live == null) return;
-        boolean r = sub == com.hatopigeon.cubictimer.wca.WcaHostFragment.SUB_RESULTS;
-        results.setBackgroundResource(r ? R.drawable.bg_wca_switch_selected : 0);
-        live.setBackgroundResource(r ? 0 : R.drawable.bg_wca_switch_selected);
-        results.setAlpha(r ? 1f : 0.55f);
-        live.setAlpha(r ? 0.55f : 1f);
+        if (people == null || comps == null || live == null) return;
+        boolean p = sub == com.hatopigeon.cubictimer.wca.WcaHostFragment.SUB_COMPETITORS;
+        boolean c = sub == com.hatopigeon.cubictimer.wca.WcaHostFragment.SUB_COMPETITIONS;
+        boolean l = sub == com.hatopigeon.cubictimer.wca.WcaHostFragment.SUB_LIVE;
+        people.setBackgroundResource(p ? R.drawable.bg_wca_switch_selected : 0);
+        comps.setBackgroundResource(c ? R.drawable.bg_wca_switch_selected : 0);
+        live.setBackgroundResource(l ? R.drawable.bg_wca_switch_selected : 0);
+        people.setAlpha(p ? 1f : 0.55f);
+        comps.setAlpha(c ? 1f : 0.55f);
+        live.setAlpha(l ? 1f : 0.55f);
     }
 
     /** Puts the Timer tab's puzzle and category back into the title, after leaving the Trainer tab. */

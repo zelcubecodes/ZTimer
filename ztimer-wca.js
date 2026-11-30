@@ -341,7 +341,7 @@
     var liveTab = 0, comps = null, liveQ = '';
     function stars() { return ls('ztWcaStars', []); }
     function starInfo() { return ls('ztWcaStarInfo', {}); }
-    function plain(c) { return { id: c.id, wcaId: c.wcaId || c.id, name: c.name, startDate: c.startDate || '', endDate: c.endDate || c.startDate || '' }; }
+    function plain(c) { return { id: c.id, wcaId: c.wcaId || c.id, name: c.name, startDate: c.startDate || '', endDate: c.endDate || c.startDate || '', iso: c.iso || '' }; }
     /* stars a competition (or un-stars it) and keeps its name and dates, so the Competitions page can list it. Returns true when now starred. */
     function toggleStar(c) {
       var a = stars(), k = a.indexOf(c.id), m = starInfo();
@@ -352,10 +352,31 @@
     function pushRecent(c) { var a = recentComps().filter(function (x) { return x.id !== c.id; }); a.unshift(plain(c)); lsSet('ztWcaRecent', a.slice(0, 15)); }
     function status(c) { var today = iso(new Date()); return c.endDate < today ? 'Finished' : c.startDate > today ? 'Upcoming' : 'Live'; }
     var STAR_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>';
-    /* one competition in a list: name, dates, status and a star */
+    /* the country of a competition (its flag): looked up once, 4 at a time, and remembered */
+    var ISO_Q = [], ISO_RUN = 0;
+    function compIso(id, cb) {
+      var m = ls('ztWcaCompIso', {}); if (m[id] !== undefined) { cb(m[id]); return; }
+      ISO_Q.push([id, cb]); isoPump();
+    }
+    function isoPump() {
+      while (ISO_RUN < 4 && ISO_Q.length) {
+        (function (j) {
+          ISO_RUN++;
+          get(WCA + '/competitions/' + encodeURIComponent(j[0])).then(function (w) { var m = ls('ztWcaCompIso', {}); m[j[0]] = w.country_iso2 || ''; lsSet('ztWcaCompIso', m); j[1](m[j[0]]); }).catch(function () { j[1](''); }).then(function () { ISO_RUN--; isoPump(); });
+        })(ISO_Q.shift());
+      }
+    }
+    function countryName(iso) { try { return iso ? new Intl.DisplayNames(['en'], { type: 'region' }).of(String(iso).toUpperCase()) : ''; } catch (e) { return ''; } }
+    /* puts the flag of a competition into a box */
+    function fillFlag(box, c) {
+      if (c.iso) { box.append(flagEl(c.iso)); return; }
+      compIso(c.id, function (iso) { if (iso) { c.iso = iso; box.empty().append(flagEl(iso)); } });
+    }
+    /* one competition in a list: flag, name, dates, status and a star */
     function compCard(c, redraw, from) {
       var st = stars().indexOf(c.id) >= 0, s = c.startDate ? status(c) : '';
-      return $('<div class="zw-card zw-row"></div>').append($('<div class="zw-grow"></div>').append($('<b></b>').text(c.name), $('<span class="zw-sm"></span>').text(c.startDate ? dates(c.startDate, c.endDate) : '')),
+      var fl = $('<span class="zw-fl"></span>'); fillFlag(fl, c);
+      return $('<div class="zw-card zw-row"></div>').append(fl, $('<div class="zw-grow"></div>').append($('<b></b>').text(c.name), $('<span class="zw-sm"></span>').text(c.startDate ? dates(c.startDate, c.endDate) : '')),
         s ? $('<span class="zw-badge"></span>').addClass('s' + s.charAt(0)).text(s) : '',
         $('<button class="zw-star" aria-label="Star"></button>').toggleClass('on', st).html(STAR_SVG).on('click', function (e) { e.stopPropagation(); toggleStar(c); redraw(); }))
         .on('click', function () { sub = c; setView(from, c); });
@@ -400,14 +421,14 @@
         if (compsTab === 0) {
           var ids = stars(), info = starInfo(); src = ids.map(function (id) { return info[id] || plain({ id: id, name: id }); });
           var miss = src.filter(function (c) { return !c.startDate; }).slice(0, 8);
-          if (miss.length) Promise.all(miss.map(function (c) { return get(WCA + '/competitions/' + encodeURIComponent(c.id)).then(function (w) { var m = starInfo(); m[c.id] = plain({ id: c.id, name: w.name, startDate: w.start_date, endDate: w.end_date }); lsSet('ztWcaStarInfo', m); }).catch(function () {}); })).then(function () { if (view === 'comps' && !sub && !compsQ) home(); });
+          if (miss.length) Promise.all(miss.map(function (c) { return get(WCA + '/competitions/' + encodeURIComponent(c.id)).then(function (w) { var m = starInfo(); m[c.id] = plain({ id: c.id, name: w.name, startDate: w.start_date, endDate: w.end_date, iso: w.country_iso2 }); lsSet('ztWcaStarInfo', m); }).catch(function () {}); })).then(function () { if (view === 'comps' && !sub && !compsQ) home(); });
         } else src = recentComps();
         if (!src.length) { list.append($('<p class="zw-note"></p>').text(compsTab === 0 ? 'No starred competitions yet. Tap the star on a competition to keep it here.' : 'Competitions you open are listed here. Search above to find one.')); return; }
         src.forEach(function (c) { list.append(compCard(c, home, 'comps')); });
       }
       function search(q) {
         var my = ++tok; pills.hide(); list.empty().append(sk('comps'));
-        function parse(d) { var a = Array.isArray(d) ? d : (d.result || []); return a.map(function (x) { return plain({ id: x.id, name: x.name, startDate: x.start_date, endDate: x.end_date }); }).filter(function (c) { return c.id && c.name; }); }
+        function parse(d) { var a = Array.isArray(d) ? d : (d.result || []); return a.map(function (x) { return plain({ id: x.id, name: x.name, startDate: x.start_date, endDate: x.end_date, iso: x.country_iso2 }); }).filter(function (c) { return c.id && c.name; }); }
         get(WCA + '/search/competitions?q=' + encodeURIComponent(q)).then(parse).catch(function () { return get(WCA + '/competitions?q=' + encodeURIComponent(q) + '&sort=-start_date').then(parse); }).then(function (out) {
           if (my !== tok) return; list.empty();
           out.sort(function (a, b) { return a.startDate < b.startDate ? 1 : -1; });
@@ -422,7 +443,10 @@
       from = from || 'live'; pushRecent(c);
       main.empty().append(back(from === 'comps' ? 'Competitions' : 'Live', function () { sub = null; setView(from); }));
       var starBtn = $('<button class="zw-star" aria-label="Star"></button>').toggleClass('on', stars().indexOf(c.id) >= 0).html(STAR_SVG).on('click', function () { starBtn.toggleClass('on', toggleStar(c)); });
-      main.append($('<div class="zw-card zw-row zw-comphd"></div>').append($('<div class="zw-grow"></div>').append($('<b></b>').text(c.name), $('<span class="zw-sm"></span>').text(c.startDate ? dates(c.startDate, c.endDate) : '')), starBtn));
+      var hf = $('<span class="zw-fl"></span>'), hs = $('<span class="zw-sm"></span>');
+      function hsub() { hs.text((c.startDate ? dates(c.startDate, c.endDate) : '') + (c.iso && countryName(c.iso) ? (c.startDate ? '  \u00B7  ' : '') + countryName(c.iso) : '')); }
+      hsub(); fillFlag(hf, c); if (!c.iso) compIso(c.id, function (iso) { if (iso) { c.iso = iso; hsub(); } });
+      main.append($('<div class="zw-card zw-row zw-comphd"></div>').append(hf, $('<div class="zw-grow"></div>').append($('<b></b>').text(c.name), hs), starBtn));
       var tabsC = $('<div class="zw-pills"></div>').appendTo(main), box = $('<div></div>').appendTo(main).append(sk('round')), schedBox = $('<div style="display:none"></div>').appendTo(main), podBox = $('<div style="display:none"></div>').appendTo(main), evId = null, rd = 0, data = null, schedLoaded = false;
       function showTab(i) {
         tabsC.children().removeClass('on').eq(i).addClass('on'); box.toggle(i === 0); schedBox.toggle(i === 1); podBox.toggle(i === 2);

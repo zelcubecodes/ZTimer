@@ -19,31 +19,35 @@ import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.fragment.TimerFragmentMain;
 
 /**
- * The single WCA tab. A small switch at the top flips between WCA Results and WCA Live.
- * Both are normal fragments living in a child fragment manager, so each one keeps its own state
- * while the other is showing.
+ * The single WCA tab. A small switch at the top flips between Competitors, Competitions and WCA Live.
+ * All three are normal fragments living in a child fragment manager, so each one keeps its own state
+ * while the others are showing. Competitors and Competitions are the same class in two modes.
  */
 public class WcaHostFragment extends Fragment {
-    public static final int SUB_RESULTS = 0;
-    public static final int SUB_LIVE = 1;
+    public static final int SUB_COMPETITORS = 0;
+    public static final int SUB_COMPETITIONS = 1;
+    public static final int SUB_LIVE = 2;
+    /** The old name of the first page, for code that still asks for "Results". */
+    public static final int SUB_RESULTS = SUB_COMPETITORS;
 
     private static final String KEY_SUB = "wca_sub";
     private static final String TAG_RESULTS = "wca_sub_results";
+    private static final String TAG_COMPS = "wca_sub_comps";
     private static final String TAG_LIVE = "wca_sub_live";
 
-    /** Space under the top bar, so the children start below it. The Results / Live switch is in the top bar. */
+    /** Space under the top bar, so the children start below it. The switch is in the top bar. */
     private static final int CHILD_TOP_PAD_DP = 80;
 
     private WcaUi ui;
-    private int sub = SUB_RESULTS;
+    private int sub = SUB_COMPETITORS;
 
     public static WcaHostFragment newInstance() {
         return new WcaHostFragment();
     }
 
     /**
-     * Brings the WCA tab to the front and shows the given sub page. Called by the Results and Live
-     * pages when they hand over to each other, for example "open this competition in Live".
+     * Brings the WCA tab to the front and shows the given sub page. Called by the Competitors,
+     * Competitions and Live pages when they hand over to each other, for example "open this competition in Live".
      */
     public static void open(@NonNull Fragment from, int subPage) {
         View pager = from.requireActivity().findViewById(R.id.pager);
@@ -62,7 +66,7 @@ public class WcaHostFragment extends Fragment {
     public View onCreateView(@NonNull android.view.LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         ui = new WcaUi(requireContext());
-        if (savedInstanceState != null) sub = savedInstanceState.getInt(KEY_SUB, SUB_RESULTS);
+        if (savedInstanceState != null) sub = savedInstanceState.getInt(KEY_SUB, SUB_COMPETITORS);
 
         FrameLayout root = new FrameLayout(requireContext());
         root.setLayoutParams(new ViewGroup.LayoutParams(
@@ -81,18 +85,25 @@ public class WcaHostFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         FragmentManager fm = getChildFragmentManager();
         Fragment results = fm.findFragmentByTag(TAG_RESULTS);
+        Fragment comps = fm.findFragmentByTag(TAG_COMPS);
         Fragment live = fm.findFragmentByTag(TAG_LIVE);
 
         FragmentTransaction tx = fm.beginTransaction();
         if (results == null) {
             results = WcaResultsFragment.newInstance();
-            results.setArguments(topPadArgs());
+            results.setArguments(topPadArgs(WcaResultsFragment.MODE_COMPETITORS));
             results.setUserVisibleHint(false);
             tx.add(R.id.wca_host_content, results, TAG_RESULTS);
         }
+        if (comps == null) {
+            comps = WcaResultsFragment.newInstance();
+            comps.setArguments(topPadArgs(WcaResultsFragment.MODE_COMPETITIONS));
+            comps.setUserVisibleHint(false);
+            tx.add(R.id.wca_host_content, comps, TAG_COMPS);
+        }
         if (live == null) {
             live = WcaLiveFragment.newInstance();
-            live.setArguments(topPadArgs());
+            live.setArguments(topPadArgs(WcaResultsFragment.MODE_COMPETITORS));
             live.setUserVisibleHint(false);
             tx.add(R.id.wca_host_content, live, TAG_LIVE);
         }
@@ -100,9 +111,10 @@ public class WcaHostFragment extends Fragment {
         applySub(false);
     }
 
-    private Bundle topPadArgs() {
+    private Bundle topPadArgs(int mode) {
         Bundle b = new Bundle();
         b.putInt(WcaResultsFragment.ARG_TOP_PAD_DP, CHILD_TOP_PAD_DP);
+        b.putInt(WcaResultsFragment.ARG_MODE, mode);
         return b;
     }
 
@@ -112,12 +124,12 @@ public class WcaHostFragment extends Fragment {
         outState.putInt(KEY_SUB, sub);
     }
 
-    /** The page showing now: SUB_RESULTS or SUB_LIVE. */
+    /** The page showing now: SUB_COMPETITORS, SUB_COMPETITIONS or SUB_LIVE. */
     public int getSub() {
         return sub;
     }
 
-    /** Switches between Results and Live. */
+    /** Switches between Competitors, Competitions and Live. */
     public void select(int subPage) {
         if (subPage == sub) return;
         sub = subPage;
@@ -127,28 +139,28 @@ public class WcaHostFragment extends Fragment {
     private void applySub(boolean fromUser) {
         FragmentManager fm = getChildFragmentManager();
         Fragment results = fm.findFragmentByTag(TAG_RESULTS);
+        Fragment comps = fm.findFragmentByTag(TAG_COMPS);
         Fragment live = fm.findFragmentByTag(TAG_LIVE);
-        if (results == null || live == null) return;
+        if (results == null || comps == null || live == null) return;
 
         boolean pageVisible = getUserVisibleHint();
 
         // Show and hide through the fragment manager. It remembers this when a page's view is
         // rebuilt (for example after swiping away and back), unlike plain view visibility.
         FragmentTransaction tx = fm.beginTransaction();
-        if (sub == SUB_RESULTS) {
-            tx.show(results).hide(live);
-        } else {
-            tx.show(live).hide(results);
-        }
+        if (sub == SUB_COMPETITORS) tx.show(results); else tx.hide(results);
+        if (sub == SUB_COMPETITIONS) tx.show(comps); else tx.hide(comps);
+        if (sub == SUB_LIVE) tx.show(live); else tx.hide(live);
         tx.commitNowAllowingStateLoss();
 
         // The switch itself lives in the main top bar
         Fragment parent = getParentFragment();
         if (parent instanceof TimerFragmentMain) ((TimerFragmentMain) parent).updateWcaSwitch(sub);
 
-        // The two pages use "visible to user" to start and stop refreshing and to pick up
+        // The pages use "visible to user" to start and stop refreshing and to pick up
         // hand-over requests, so tell them which one is showing.
-        results.setUserVisibleHint(pageVisible && sub == SUB_RESULTS);
+        results.setUserVisibleHint(pageVisible && sub == SUB_COMPETITORS);
+        comps.setUserVisibleHint(pageVisible && sub == SUB_COMPETITIONS);
         live.setUserVisibleHint(pageVisible && sub == SUB_LIVE);
     }
 
@@ -157,8 +169,10 @@ public class WcaHostFragment extends Fragment {
         super.setUserVisibleHint(isVisibleToUser);
         if (!isAdded() || getView() == null) return;
         Fragment results = getChildFragmentManager().findFragmentByTag(TAG_RESULTS);
+        Fragment comps = getChildFragmentManager().findFragmentByTag(TAG_COMPS);
         Fragment live = getChildFragmentManager().findFragmentByTag(TAG_LIVE);
-        if (results != null) results.setUserVisibleHint(isVisibleToUser && sub == SUB_RESULTS);
+        if (results != null) results.setUserVisibleHint(isVisibleToUser && sub == SUB_COMPETITORS);
+        if (comps != null) comps.setUserVisibleHint(isVisibleToUser && sub == SUB_COMPETITIONS);
         if (live != null) live.setUserVisibleHint(isVisibleToUser && sub == SUB_LIVE);
     }
 }

@@ -130,7 +130,7 @@ public final class SyncDialog {
         LinearLayout titles = new LinearLayout(a);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.addView(ui.text("Sync with the website", 18, true, 1f));
-        TextView sub = ui.text("The same solves on your phone and in the browser", 12, false, 0.7f);
+        TextView sub = ui.text("The same solves on your devices and in the browser", 12, false, 0.7f);
         titles.addView(sub);
         head.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(head);
@@ -146,7 +146,7 @@ public final class SyncDialog {
         final String code = SyncManager.getCode(a);
         if (code.isEmpty()) {
             LinearLayout g = group(ui);
-            g.addView(ui.text("Link this phone and the website", 15, true, 1f));
+            g.addView(ui.text("Link this device and the website", 15, true, 1f));
             g.addView(small(ui, "A sync code links them. No email or password. Keep the code private: anyone with it can see your solves."));
             final LinearLayout create = button(ui, R.drawable.ic_share_sync, "Create a new sync code", true);
             g.addView(create, gap(ui, 12));
@@ -251,11 +251,11 @@ public final class SyncDialog {
         });
 
         // stop syncing
-        final LinearLayout stop = button(ui, 0, "Stop syncing on this phone", false);
+        final LinearLayout stop = button(ui, 0, "Stop syncing on this device", false);
         root.addView(stop, gap(ui, 14));
         stop.setOnClickListener(v -> {
             final Dialog confirm = new android.app.AlertDialog.Builder(a)
-                    .setMessage("Stop syncing here? Your solves stay on this phone and on the server.")
+                    .setMessage("Stop syncing here? Your solves stay on this device and on the server.")
                     .setPositiveButton("Stop syncing", (d, w) -> {
                         SyncManager.signOut(a);
                         render(a, ui, root, dialog);

@@ -750,8 +750,7 @@ html:not(.m) #zquick{top:min(calc(50% + 175px),calc(100% - 255px))!important}
 /* ---- zt37: back arrow in settings pages (phones only), local setting switches ---- */
 .zp-back{display:none;flex:none;width:38px;height:38px;margin:0 2px 0 -8px;border:0;border-radius:50%;background:transparent;color:var(--zt-fg);cursor:pointer;align-items:center;justify-content:center}
 .zp-back:active{background:color-mix(in srgb,var(--zt-fg) 20%,transparent)}
-@media (max-width:899px){.zp-back{display:flex}}
-html.m .zp-back{display:flex}
+.zp-back{display:flex}
 .zp-head .zp-title{margin-right:auto}
 #zp-options .zp-gear,#zp-themes .zp-gear,#zp-scheme .zp-gear,#zp-backup .zp-gear,#zp-sessions .zp-gear{display:none}
 .zp-web{margin-top:22px}
@@ -1060,8 +1059,10 @@ html.zvt .zpage,html.zvt .zpage .zp-body>*{animation:none!important}
 #toolsDiv>div:first-of-type img,#toolsDiv>div:first-of-type canvas,#toolsDiv>div:first-of-type svg{pointer-events:auto!important;cursor:zoom-in}
 
 /* WCA: three tabs in the top bar, comp header, streak, top %, progress */
-.zw-tab{font-size:14px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:520px){.zw-tab{font-size:12px}}
+.zw-tabs{min-width:0}
+.zw-tab{flex:1 1 auto;min-width:max-content;font-size:14px;padding:0 10px;white-space:nowrap;overflow:visible}
+@media (max-width:520px){.zw-bar{gap:2px;padding:0 4px}.zw-tabs{gap:0}.zw-tab{font-size:12px;padding:0 7px}.zw-ib{width:34px}.zw-ib .zi{width:22px;height:22px}}
+@media (max-width:360px){.zw-tab{font-size:11px;padding:0 5px}.zw-ib{width:30px}}
 .zw-comphd{cursor:default}
 .zw-kick{display:block;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#e8590c;margin:0 0 6px}
 .zw-big{font-size:17px;font-weight:700;margin:0 0 4px}.zw-big b{font-size:34px;margin-right:2px}
@@ -1084,3 +1085,5 @@ html.zvt .zpage,html.zvt .zpage .zp-body>*{animation:none!important}
 .zw-l1::before,.zw-l2::before{content:"";width:18px;height:0;border-top:3px solid #2ea043;border-radius:2px}
 .zw-l2::before{border-top:2px dashed #8a90a8}
 html.zt-dark .zw-gt{fill:rgba(255,255,255,.65)}html.zt-dark .zw-gl{stroke:rgba(255,255,255,.14)}html.zt-dark .zw-pe2{fill:#222}
+
+.zw-comphd .zw-fl,.zw-row>.zw-fl{flex:none;display:flex;align-items:center}

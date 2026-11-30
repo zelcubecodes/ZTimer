@@ -52,8 +52,18 @@ public class WcaResultsFragment extends Fragment {
         return new WcaResultsFragment();
     }
 
-    /** Top padding in dp. The WCA page passes a larger value to leave room for its Results / Live switch. */
+    /** Top padding in dp. The WCA page passes a larger value to leave room for its top bar switch. */
     public static final String ARG_TOP_PAD_DP = "top_pad_dp";
+
+    /** Which page this is: the Competitors page (people) or the Competitions page (competitions, starred ones). */
+    public static final String ARG_MODE = "mode";
+    public static final int MODE_COMPETITORS = 0;
+    public static final int MODE_COMPETITIONS = 1;
+
+    private boolean compsMode() {
+        Bundle a = getArguments();
+        return a != null && a.getInt(ARG_MODE, MODE_COMPETITORS) == MODE_COMPETITIONS;
+    }
 
     private int topPadDp() {
         Bundle a = getArguments();
@@ -84,6 +94,9 @@ public class WcaResultsFragment extends Fragment {
     private int shown = PAGE_SIZE;
     private Map<String, String[]> compInfo = null;
     private String historyEvent = null;
+    private String progressEv = null;
+    private boolean compHomeShown = false;
+    private String compHomeSig = null;
     private TextView footer;
     private String lastShownId = null;
 
@@ -111,7 +124,7 @@ public class WcaResultsFragment extends Fragment {
         LinearLayout row = new LinearLayout(requireContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        input = ui.input("Search");
+        input = ui.input(compsMode() ? "Search competitions" : "Search competitors");
         input.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH) {
                 search();
@@ -150,14 +163,16 @@ public class WcaResultsFragment extends Fragment {
             }
         });
 
-        page.addView(ui.text("Starred competitors", 13, true, 0.8f), ui.matchWrap(4, 0, 4, 4));
-        android.widget.HorizontalScrollView pinScroll = new android.widget.HorizontalScrollView(requireContext());
-        pinScroll.setHorizontalScrollBarEnabled(false);
         pinnedRow = new LinearLayout(requireContext());
         pinnedRow.setOrientation(LinearLayout.HORIZONTAL);
-        pinScroll.addView(pinnedRow);
-        page.addView(pinScroll, ui.matchWrap(0, 0, 0, 8));
-        renderPinned();
+        if (!compsMode()) {
+            page.addView(ui.text("Starred competitors", 13, true, 0.8f), ui.matchWrap(4, 0, 4, 4));
+            android.widget.HorizontalScrollView pinScroll = new android.widget.HorizontalScrollView(requireContext());
+            pinScroll.setHorizontalScrollBarEnabled(false);
+            pinScroll.addView(pinnedRow);
+            page.addView(pinScroll, ui.matchWrap(0, 0, 0, 8));
+            renderPinned();
+        }
 
         status = ui.status(13);
         page.addView(status, ui.matchWrap(4, 0, 4, 6));
@@ -169,8 +184,13 @@ public class WcaResultsFragment extends Fragment {
         footer = ui.status(12);
         page.addView(footer, ui.matchWrap(4, 10, 4, 4));
 
-        status.setText("Search a name, WCA ID or competition. Star a profile to keep it here.");
-        checkPendingPerson();
+        if (compsMode()) {
+            status.setText("Search for a competition. Star one to keep it here.");
+            showCompHome();
+        } else {
+            status.setText("Search a name or WCA ID. Star a profile to keep it here.");
+            checkPendingPerson();
+        }
         return scroll;
     }
 
@@ -209,6 +229,7 @@ public class WcaResultsFragment extends Fragment {
 
     /** Opens the competitor another tab asked for (for example from the WCA Live pop-up). */
     private void checkPendingPerson() {
+        if (compsMode()) return;
         String id = store.takePendingPerson();
         if (id != null) {
             setQuery(id);
@@ -217,6 +238,10 @@ public class WcaResultsFragment extends Fragment {
     }
 
     private void renderPinned() {
+        if (compsMode()) {
+            refreshCompHome();
+            return;
+        }
         List<String[]> pinned = store.getPinned();
         StringBuilder sig = new StringBuilder();
         for (String[] p : pinned) sig.append(p[0]).append('|').append(p[1]).append(';');
@@ -451,6 +476,8 @@ public class WcaResultsFragment extends Fragment {
         ui.recolor(suggestBox, ui.text, ui.safe);
         fetchHits(q, (people, comps, failed) -> {
             if (!isAdded() || tokenNow != suggestToken) return;
+            if (compsMode()) people.clear();
+            else comps.clear();
             suggestBox.removeAllViews();
             if (failed) {
                 suggestBox.addView(ui.text("Could not reach the WCA website.", 14, false, 0.8f),
@@ -472,13 +499,13 @@ public class WcaResultsFragment extends Fragment {
         hideSuggestions();
         String q = input.getText().toString().trim();
         if (q.isEmpty()) {
-            status.setText("Type a name, WCA ID or competition.");
+            status.setText(compsMode() ? "Type the name of a competition." : "Type a name or WCA ID.");
             ui.shake(input);
             return;
         }
-        if (WCA_ID.matcher(q).matches()) {
+        if (!compsMode() && WCA_ID.matcher(q).matches()) {
             loadPerson(q.toUpperCase(Locale.US));
-        } else if (COMP_ID.matcher(q).matches()) {
+        } else if (compsMode() && COMP_ID.matcher(q).matches()) {
             showCompetitionPage(q, q);
         } else {
             searchAll(q);
@@ -491,8 +518,11 @@ public class WcaResultsFragment extends Fragment {
         body.removeAllViews();
         body.addView(ui.loadingBlock(WcaUi.SK_RECORDS), ui.matchWrap(0, 0, 0, 0));
         openId = null;
+        compHomeShown = false;
         fetchHits(q, (people, comps, failed) -> {
             if (!isAdded()) return;
+            if (compsMode()) people.clear();
+            else comps.clear();
             body.removeAllViews();
             if (failed) {
                 status.setText("Can't reach WCA. Check your connection.");
@@ -574,6 +604,7 @@ public class WcaResultsFragment extends Fragment {
         shown = PAGE_SIZE;
         if (lastShownId == null || !lastShownId.equals(wcaId)) {
             historyEvent = null;
+            progressEv = null;
             lastShownId = wcaId;
         }
         if (compInfo == null) {
@@ -703,8 +734,12 @@ public class WcaResultsFragment extends Fragment {
                 footer.setText("Live from WCA \u00B7 " + dateTime(dataTime));
             }
 
-            addPersonalRecords(root.optJSONObject("personal_records"));
             JSONArray allResults = new JSONArray(resultsJson);
+            List<WcaStats.Comp> walked = WcaStats.walk(allResults, compInfo);
+            addStreakCard(walked);
+            addTopCard(root.optJSONObject("personal_records"), country);
+            addPersonalRecords(root.optJSONObject("personal_records"));
+            addProgressCard(walked);
             addRecordsList(allResults);
             addChampionshipPodiums(allResults, country);
             addHistory(allResults);
@@ -712,6 +747,248 @@ public class WcaResultsFragment extends Fragment {
             e.printStackTrace();
             status.setText("Couldn't read data for " + openId + ".");
         }
+    }
+
+
+    // ---------------------------------------------------------------- streak, top %, progress
+
+    private TextView kicker(String s) {
+        TextView t = ui.text(s, 11, true, 1f);
+        t.setTextColor(0xFFE8590C);
+        return t;
+    }
+
+    /** A round row of event icons for choosing an event. */
+    private TextView eventPill(String ev, boolean selected) {
+        TextView t = ui.pill("", selected);
+        ui.setEventIcon(t, ev, 22, ui.safe);
+        t.setPadding(ui.dp(12), 0, ui.dp(12), 0);
+        return t;
+    }
+
+    /** "7 comps, all PBs": the most recent run of competitions that each set a personal best. */
+    private void addStreakCard(List<WcaStats.Comp> comps) {
+        if (comps.isEmpty()) return;
+        WcaStats.Streak st = WcaStats.streak(comps);
+        LinearLayout card = ui.card(false);
+        card.addView(kicker("PERSONAL RECORD STREAK"));
+        if (st.cur == 0) {
+            card.addView(ui.text("No streak right now", 20, true, 1f), ui.matchWrap(0, 4, 0, 0));
+            card.addView(ui.text("The latest competition set no new personal bests. Longest streak: "
+                    + st.best + (st.best == 1 ? " comp" : " comps"), 12, false, 0.75f), ui.matchWrap(0, 2, 0, 0));
+        } else {
+            card.addView(ui.text(st.cur + (st.cur == 1 ? " comp, all PBs" : " comps, all PBs"), 22, true, 1f),
+                    ui.matchWrap(0, 4, 0, 0));
+            StringBuilder sub = new StringBuilder();
+            String[] a = compInfo == null ? null : compInfo.get(st.first);
+            String[] b = compInfo == null ? null : compInfo.get(st.last);
+            if (a != null && b != null && a.length > 1 && b.length > 1) {
+                String from = WcaStats.monYear(a[1]);
+                String to = WcaStats.monYear(b[1]);
+                if (!from.isEmpty() && !to.isEmpty()) {
+                    sub.append(from.equals(to) ? from : from + " \u2013 " + to).append("  \u00B7  ");
+                }
+            }
+            sub.append(st.pbs).append(st.pbs == 1 ? " personal best" : " personal bests");
+            if (a != null && b != null && a.length > 1 && b.length > 1) {
+                int wk = WcaStats.weeksBetween(a[1], b[1]);
+                if (wk > 0) sub.append("  \u00B7  ").append(wk).append(wk == 1 ? " week" : " weeks");
+            }
+            if (st.best > st.cur) sub.append("  \u00B7  longest ").append(st.best).append(" comps");
+            card.addView(ui.text(sub.toString(), 12, false, 0.75f), ui.matchWrap(0, 2, 0, 0));
+        }
+        body.addView(card, ui.matchWrap(0, 4, 0, 4));
+    }
+
+    /** Top % in the world, the continent and the country, for the event picked on the card. */
+    private void addTopCard(JSONObject pr, final String iso) {
+        if (pr == null || pr.length() == 0) return;
+        final List<String> evs = new ArrayList<>();
+        Iterator<String> it = pr.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            JSONObject e = pr.optJSONObject(k);
+            if (e == null) continue;
+            JSONObject s1 = e.optJSONObject("single");
+            JSONObject a1 = e.optJSONObject("average");
+            if ((s1 != null && s1.optLong("best") > 0) || (a1 != null && a1.optLong("best") > 0)) evs.add(k);
+        }
+        if (evs.isEmpty()) return;
+        Collections.sort(evs, new Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                return WcaFormat.eventOrder(a) - WcaFormat.eventOrder(b);
+            }
+        });
+        final String[] pickEv = {evs.contains("333") ? "333" : evs.get(0)};
+        final boolean[] pickAvg = {false};
+        final int[] token = {0};
+        final String[] contHolder = {null};
+
+        final LinearLayout card = ui.card(false);
+        card.addView(kicker("WHERE YOU STAND"));
+        final android.widget.HorizontalScrollView evScroll = new android.widget.HorizontalScrollView(requireContext());
+        evScroll.setHorizontalScrollBarEnabled(false);
+        final LinearLayout evRow = new LinearLayout(requireContext());
+        evRow.setOrientation(LinearLayout.HORIZONTAL);
+        evScroll.addView(evRow);
+        card.addView(evScroll, ui.matchWrap(0, 8, 0, 0));
+        final LinearLayout typeRow = new LinearLayout(requireContext());
+        typeRow.setOrientation(LinearLayout.HORIZONTAL);
+        card.addView(typeRow, ui.matchWrap(0, 8, 0, 0));
+        final LinearLayout tiles = new LinearLayout(requireContext());
+        tiles.setOrientation(LinearLayout.HORIZONTAL);
+        card.addView(tiles, ui.matchWrap(0, 10, 0, 0));
+
+        final Runnable[] draw = new Runnable[1];
+        draw[0] = new Runnable() {
+            @Override
+            public void run() {
+                final int my = ++token[0];
+                evRow.removeAllViews();
+                typeRow.removeAllViews();
+                tiles.removeAllViews();
+                for (final String ev : evs) {
+                    TextView pill = eventPill(ev, ev.equals(pickEv[0]));
+                    pill.setOnClickListener(v -> {
+                        pickEv[0] = ev;
+                        JSONObject o = pr.optJSONObject(ev);
+                        JSONObject sOk = o == null ? null : o.optJSONObject("single");
+                        JSONObject aOk = o == null ? null : o.optJSONObject("average");
+                        boolean hasS = sOk != null && sOk.optLong("best") > 0;
+                        boolean hasA = aOk != null && aOk.optLong("best") > 0;
+                        if (pickAvg[0] && !hasA) pickAvg[0] = false;
+                        if (!pickAvg[0] && !hasS) pickAvg[0] = true;
+                        draw[0].run();
+                    });
+                    evRow.addView(pill, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 6, 0));
+                }
+                JSONObject cur = pr.optJSONObject(pickEv[0]);
+                final String[] kinds = {"single", "average"};
+                final String[] kindNames = {"Single", "Average"};
+                for (int i = 0; i < 2; i++) {
+                    JSONObject r = cur == null ? null : cur.optJSONObject(kinds[i]);
+                    if (r == null || r.optLong("best") <= 0) continue;
+                    final boolean avg = i == 1;
+                    TextView pill = ui.pill(kindNames[i], avg == pickAvg[0]);
+                    pill.setOnClickListener(v -> {
+                        pickAvg[0] = avg;
+                        draw[0].run();
+                    });
+                    typeRow.addView(pill, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
+                }
+                final String type = pickAvg[0] ? "average" : "single";
+                JSONObject rec = cur == null ? null : cur.optJSONObject(type);
+                String[] names = {"WORLD", "CONTINENT", "COUNTRY"};
+                String[] keys = {"world_rank", "continent_rank", "country_rank"};
+                int[] colors = {0xFF5A9A10, 0xFF0B84BD, 0xFFD9730A};
+                for (int i = 0; i < 3; i++) {
+                    final int kind = i;
+                    final int rank = rec == null ? -1 : rec.optInt(keys[i], -1);
+                    LinearLayout tile = new LinearLayout(requireContext());
+                    tile.setOrientation(LinearLayout.VERTICAL);
+                    tile.setPadding(ui.dp(2), ui.dp(4), ui.dp(6), ui.dp(2));
+                    final TextView nm = ui.text(names[i], 10, true, 0.65f);
+                    final TextView big = ui.text("-", 20, true, 1f);
+                    big.setTextColor(colors[i]);
+                    final TextView small = ui.text(rank > 0 ? WcaStats.ordinal(rank) : "No ranking", 11, false, 0.7f);
+                    tile.addView(nm);
+                    tile.addView(big, ui.matchWrap(0, 4, 0, 2));
+                    tile.addView(small);
+                    tiles.addView(tile, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0));
+                    ((LinearLayout.LayoutParams) tile.getLayoutParams()).weight = 1f;
+                    if (rank <= 0) continue;
+                    if (kind == 2) nm.setText(iso == null || iso.isEmpty() ? "COUNTRY" : iso.toUpperCase(Locale.US));
+                    final WcaStats.Total gotTotal = new WcaStats.Total() {
+                        @Override
+                        public void got(long total) {
+                            if (!isAdded() || my != token[0] || total < rank) return;
+                            big.setText("Top " + WcaStats.topPercent(rank, total) + "%");
+                            small.setText(WcaStats.ordinal(rank) + " of " + WcaStats.abbr(total) + " cubers");
+                        }
+                    };
+                    final String evNow = pickEv[0];
+                    if (kind == 0) {
+                        WcaStats.fetchTotal("world", type, evNow, gotTotal);
+                    } else if (kind == 2) {
+                        if (iso != null && iso.length() == 2) {
+                            WcaStats.fetchTotal(iso.toUpperCase(Locale.US), type, evNow, gotTotal);
+                        }
+                    } else {
+                        WcaStats.continentOf(iso, new WcaStats.Str() {
+                            @Override
+                            public void got(String slug) {
+                                if (!isAdded() || my != token[0] || slug.isEmpty()) return;
+                                nm.setText(WcaStats.continentName(slug).toUpperCase(Locale.US));
+                                WcaStats.fetchTotal(slug, type, evNow, gotTotal);
+                            }
+                        });
+                    }
+                }
+            }
+        };
+        draw[0].run();
+        body.addView(card, ui.matchWrap(0, 4, 0, 4));
+    }
+
+    /** Progress in each event over the competitions. Lower times are lower on the graph, so getting faster goes down. */
+    private void addProgressCard(final List<WcaStats.Comp> comps) {
+        final List<String> evs = new ArrayList<>();
+        for (WcaStats.Comp c : comps) {
+            for (WcaStats.EvRow r : c.ev) {
+                if ((r.hs || r.ha) && !"333mbf".equals(r.ev) && !evs.contains(r.ev)) evs.add(r.ev);
+            }
+        }
+        if (evs.isEmpty()) return;
+        Collections.sort(evs, new Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                return WcaFormat.eventOrder(a) - WcaFormat.eventOrder(b);
+            }
+        });
+        if (progressEv == null || !evs.contains(progressEv)) progressEv = evs.contains("333") ? "333" : evs.get(0);
+
+        final LinearLayout card = ui.card(false);
+        card.addView(kicker("PROGRESS"));
+        final android.widget.HorizontalScrollView evScroll = new android.widget.HorizontalScrollView(requireContext());
+        evScroll.setHorizontalScrollBarEnabled(false);
+        final LinearLayout evRow = new LinearLayout(requireContext());
+        evRow.setOrientation(LinearLayout.HORIZONTAL);
+        evScroll.addView(evRow);
+        card.addView(evScroll, ui.matchWrap(0, 8, 0, 0));
+        final LinearLayout holder = new LinearLayout(requireContext());
+        holder.setOrientation(LinearLayout.VERTICAL);
+        card.addView(holder, ui.matchWrap(0, 8, 0, 0));
+
+        final Runnable[] draw = new Runnable[1];
+        draw[0] = new Runnable() {
+            @Override
+            public void run() {
+                evRow.removeAllViews();
+                holder.removeAllViews();
+                for (final String ev : evs) {
+                    TextView pill = eventPill(ev, ev.equals(progressEv));
+                    pill.setOnClickListener(v -> {
+                        progressEv = ev;
+                        draw[0].run();
+                    });
+                    evRow.addView(pill, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 6, 0));
+                }
+                List<WcaStats.Pt> pts = WcaStats.points(comps, progressEv);
+                if (pts.size() < 2) {
+                    holder.addView(ui.text("Two competitions with this event are needed to draw a graph.", 13, false, 0.8f));
+                    return;
+                }
+                boolean showAvg = !"333fm".equals(progressEv);
+                WcaProgressChart chart = new WcaProgressChart(requireContext());
+                chart.setData(pts, progressEv, showAvg, ui.safe);
+                holder.addView(chart, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(230)));
+                holder.addView(ui.text(showAvg ? "Green line: single.  Dashed grey line: average.  \u2605 new personal best"
+                        : "Green line: single.  \u2605 new personal best", 12, false, 0.75f), ui.matchWrap(0, 4, 0, 0));
+            }
+        };
+        draw[0].run();
+        body.addView(card, ui.matchWrap(0, 4, 0, 4));
     }
 
     /** Number of solves that were not DNF/DNS, from the person's results. */
@@ -1394,10 +1671,63 @@ public class WcaResultsFragment extends Fragment {
         }
     }
 
+    // ---------------------------------------------------------------- competitions home (starred and recent)
+
+    private static String compSignature(List<String[]> a, List<String[]> b) {
+        StringBuilder sb = new StringBuilder();
+        for (String[] c : a) sb.append(c[0]).append('|').append(c[1]).append(';');
+        sb.append('#');
+        for (String[] c : b) sb.append(c[0]).append('|').append(c[1]).append(';');
+        return sb.toString();
+    }
+
+    /** What the Competitions page shows when nothing is searched: starred competitions, then recent ones. */
+    private void showCompHome() {
+        if (body == null) return;
+        compHomeShown = true;
+        openId = null;
+        body.removeAllViews();
+        footer.setText("");
+        List<String[]> starred = store.getComps("fav_comps");
+        List<String[]> recent = store.getComps("recent_comps");
+        compHomeSig = compSignature(starred, recent);
+        if (starred.isEmpty() && recent.isEmpty()) {
+            status.setText("Search for a competition. Star one to keep it here.");
+            return;
+        }
+        status.setText("");
+        addCompList("STARRED", starred);
+        addCompList("RECENT", recent);
+    }
+
+    /** Redraws the home list when starred or recent competitions changed (for example after starring one in WCA Live). */
+    private void refreshCompHome() {
+        if (!compHomeShown || body == null || !isAdded()) return;
+        String sig = compSignature(store.getComps("fav_comps"), store.getComps("recent_comps"));
+        if (sig.equals(compHomeSig)) return;
+        showCompHome();
+    }
+
+    private void addCompList(String title, List<String[]> list) {
+        if (list.isEmpty()) return;
+        body.addView(ui.text(title, 12, true, 0.7f), ui.matchWrap(4, 10, 4, 4));
+        for (String[] c : list) {
+            Hit h = new Hit();
+            h.id = c[0];
+            h.title = c[1].isEmpty() ? c[0] : c[1];
+            h.sub = c[0];
+            LinearLayout card = ui.card(false);
+            card.addView(hitRow(h, true, true));
+            body.addView(card, ui.matchWrap(0, 3, 0, 3));
+        }
+    }
+
     // ---------------------------------------------------------------- competition page
 
     /** The competition page: details, competitors and psych sheets, events, schedule and podiums. */
     private void showCompetitionPage(final String cid, final String name) {
+        compHomeShown = false;
+        store.addRecentComp(cid, name);
         body.removeAllViews();
         status.setText("");
         footer.setText("");
@@ -1407,7 +1737,14 @@ public class WcaResultsFragment extends Fragment {
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView back = ui.text("\u2190", 26, true, 1f);
         back.setPadding(ui.dp(8), ui.dp(4), ui.dp(16), ui.dp(4));
-        back.setOnClickListener(v -> render());
+        back.setOnClickListener(v -> {
+            if (compsMode()) {
+                status.setText("Search for a competition. Star one to keep it here.");
+                showCompHome();
+            } else {
+                render();
+            }
+        });
         header.addView(back);
         TextView title = ui.text(name, 18, true, 1f);
         header.addView(title, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
@@ -1437,9 +1774,15 @@ public class WcaResultsFragment extends Fragment {
         modeRow.addView(ui.pill("Competition", true));
         body.addView(modeRow, ui.matchWrap(0, 0, 0, 6));
         WcaCompPage page = new WcaCompPage(requireContext(), cid, name, id -> {
-            setQuery(id);
-            loadPerson(id);
-            scroll.smoothScrollTo(0, 0);
+            if (compsMode()) {
+                // People live on the Competitors page
+                store.setPendingPerson(id);
+                WcaHostFragment.open(this, WcaHostFragment.SUB_COMPETITORS);
+            } else {
+                setQuery(id);
+                loadPerson(id);
+                scroll.smoothScrollTo(0, 0);
+            }
         }, null);
         holder[0] = page;
         body.addView(page.view(), ui.matchWrap(0, 0, 0, 0));
