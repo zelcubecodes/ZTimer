@@ -965,8 +965,9 @@ html.zt-dark .zsync-hint.ok,html.zt-dark .zsync-stat.ok{color:#9db4ff!important}
 /* colour scheme: the cube laid flat, and any colour */
 .zscheme-net2{display:grid;grid-template-columns:repeat(4,38px);grid-template-rows:repeat(3,38px);gap:4px;justify-content:center;margin:0 0 16px}
 .zscheme-net2 i{display:block;border-radius:7px;border:2px solid rgba(0,0,0,.55);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);transition:background .25s}
-.zsw-custom{position:relative;display:inline-block;overflow:hidden;background:conic-gradient(red,yellow,lime,aqua,blue,magenta,red)}
-.zsw-custom::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--c,#888);border:1px solid rgba(0,0,0,.3)}
+.zsw-custom{position:relative;display:inline-block;overflow:hidden;background:conic-gradient(from 90deg,#ff4d4d,#ffb02e,#f6e82b,#46dc5c,#2fe3d4,#4a86ff,#b24aff,#ff4acb,#ff4d4d);box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
+.zsw-custom::after{content:"+";position:absolute;inset:7px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;color:#444;font:700 16px/1 system-ui,sans-serif;box-shadow:0 0 0 2px rgba(255,255,255,.95),0 1px 4px rgba(0,0,0,.35)}
+.zsw-custom.on::after{content:"";background:var(--c,#888)}
 .zsw-custom input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
 .zsw-c{transition:transform .15s cubic-bezier(.3,1.6,.5,1)}
 .zsw-c:hover{transform:scale(1.12)}
@@ -1053,3 +1054,33 @@ html.zvt .zpage,html.zvt .zpage .zp-body>*{animation:none!important}
 .zflag.zflag-none{background:none;box-shadow:none;text-align:center;line-height:18px;font-size:16px}
 .zw-fl,.zw-flb{display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:inherit}
 .zw-pn .zflag{margin-right:2px}.zw-recn .zflag{margin-right:4px;position:relative;top:-1px}
+
+
+/* scramble picture: the box lets clicks through, the picture itself does not, so it can be clicked to see it big on desktop too */
+#toolsDiv>div:first-of-type img,#toolsDiv>div:first-of-type canvas,#toolsDiv>div:first-of-type svg{pointer-events:auto!important;cursor:zoom-in}
+
+/* WCA: three tabs in the top bar, comp header, streak, top %, progress */
+.zw-tab{font-size:14px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:520px){.zw-tab{font-size:12px}}
+.zw-comphd{cursor:default}
+.zw-kick{display:block;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#e8590c;margin:0 0 6px}
+.zw-big{font-size:17px;font-weight:700;margin:0 0 4px}.zw-big b{font-size:34px;margin-right:2px}
+.zw-streak .zw-sm{display:block}
+.zw-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.zw-tile{border-top:3px solid;padding:8px 6px 2px;min-width:0}
+.zw-tile small{display:block;font-size:10px;font-weight:800;letter-spacing:.08em;opacity:.65;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zw-tile b{display:block;font-size:20px;margin:4px 0 2px}
+.zw-tile span{display:block;font-size:11px;opacity:.7;font-weight:600}
+.zw-tile.tw{border-color:#8bd13a}.zw-tile.tw b{color:#5a9a10}
+.zw-tile.tc{border-color:#1ea7e8}.zw-tile.tc b{color:#0b84bd}
+.zw-tile.tn{border-color:#f5951f}.zw-tile.tn b{color:#d9730a}
+.zw-chart{margin:2px -4px 0}.zw-svg{display:block;width:100%;height:auto}
+.zw-gl{stroke:rgba(40,50,90,.14);stroke-dasharray:3 4}.zw-gt{font-size:11px;fill:rgba(30,35,70,.6);font-weight:600}
+.zw-ls{fill:none;stroke:#2ea043;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.zw-la{fill:none;stroke:#8a90a8;stroke-width:2;stroke-dasharray:5 4;stroke-linejoin:round}
+.zw-ps{fill:#2ea043}.zw-pa{fill:#8a90a8}.zw-pd{fill:#2ea043}.zw-pe2{fill:#fff;stroke:#2ea043;stroke-width:2.4}
+.zw-leg{display:flex;flex-wrap:wrap;align-items:center;gap:14px;font-size:12px;font-weight:700;margin-top:2px}
+.zw-l1,.zw-l2{display:inline-flex;align-items:center;gap:6px}
+.zw-l1::before,.zw-l2::before{content:"";width:18px;height:0;border-top:3px solid #2ea043;border-radius:2px}
+.zw-l2::before{border-top:2px dashed #8a90a8}
+html.zt-dark .zw-gt{fill:rgba(255,255,255,.65)}html.zt-dark .zw-gl{stroke:rgba(255,255,255,.14)}html.zt-dark .zw-pe2{fill:#222}

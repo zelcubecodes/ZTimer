@@ -1236,16 +1236,16 @@
   var APP_CUBE = { U: 'FFFFFF', L: 'FF8B24', F: '02D040', R: 'EC0000', B: '304FFE', D: 'FDD835' };
   var SCHEME_DEFAULT = ['D', 'L', 'B', 'U', 'R', 'F'].map(function (f) { return toRgb3(APP_CUBE[f]); }).join('');
   var SCHEME_OLD_DEFAULT = '#ff0#fa0#00f#fff#f00#0d0';
-  var SCHEME_PAL = ['#fff', '#fd3', '#f82', '#e00', '#0d4', '#35f', '#f0f', '#0ff', '#f8a', '#8f0', '#a0f', '#888', '#000'];
+  var SCHEME_PAL = ['#fff', '#fd3', '#f82', '#e00', '#0c4', '#35f', '#f0f', '#0ff', '#f8a', '#8f0', '#a0f', '#888', '#000'];
   /* the old default had a yellow and an orange that were hard to tell apart: move it to the app's colours */
-  function migrateScheme() { try { if ((kernel.getProp('colcube') || '').toLowerCase() === SCHEME_OLD_DEFAULT) kernel.setProp('colcube', SCHEME_DEFAULT); } catch (e) {} }
+  function migrateScheme() { try { var c = (kernel.getProp('colcube') || '').toLowerCase(); if (c === SCHEME_OLD_DEFAULT) kernel.setProp('colcube', SCHEME_DEFAULT); else if (c.indexOf('#0d4') >= 0) kernel.setProp('colcube', c.replace(/#0d4/g, '#0c4')); } catch (e) {} }
   function renderScheme(p) {
     var body = p.find('.zp-body').empty(), cols = (kernel.getProp('colcube') || SCHEME_DEFAULT).match(/#[0-9a-fA-F]{3}/g) || SCHEME_DEFAULT.match(/#[0-9a-fA-F]{3}/g);
     p.find('.zp-sub').text('Colours of the cube');
     /* the cube laid out flat, like the app's picture */
     var net = $('<div class="zscheme-net2"></div>').appendTo(body);
     [['U', 3, 1, 0], ['L', 1, 0, 1], ['F', 5, 1, 1], ['R', 4, 2, 1], ['B', 2, 3, 1], ['D', 0, 1, 2]].forEach(function (f) {
-      $('<i></i>').css({ background: cols[f[1]], gridColumn: f[2] + 1, gridRow: f[3] + 1 }).attr('title', f[0]).appendTo(net);
+      $('<i></i>').css({ background: cols[f[1]], gridColumn: String(f[2] + 1), gridRow: String(f[3] + 1) }).attr('title', f[0]).appendTo(net);
     });
     function set(idx, c3) { var n = cols.slice(); n[idx] = c3; kernel.setProp('colcube', n.join('')); }
     SCHEME_FACES.forEach(function (f) {
@@ -1260,7 +1260,7 @@
       body.append(row);
     });
     body.append($('<p class="zp-note"></p>').text('The picture of the scramble stores each colour in 4096 steps, so a picked colour is rounded a little.'));
-    body.append($('<button class="zshare"></button>').append(icon('retry'), $('<span>Reset to the default colours</span>')).on('click', function () { kernel.setProp('colcube', SCHEME_DEFAULT); renderScheme(p); }));
+    body.append($('<button class="zshare"></button>').append(icon('retry'), $('<span>Reset to the default colours</span>')).on('click', function () { kernel.setProp('colcube', SCHEME_DEFAULT); anim($(this), 'zpulse'); renderScheme(p); }));
   }
 
 
@@ -1828,7 +1828,7 @@
         }, function (e) { rest(); syncB.find('span').text('Try again'); anim(syncB, 'zshake'); status.addClass('err').text(e.message || 'Could not sync.'); });
       });
       s.append(appRow({ t: 'sw', title: 'Sync automatically', sum: 'When the site opens, after each solve, and when you come back to it', get: function () { return st.auto !== false; }, set: function (v) { S.setAuto(v); } }, p));
-      ibtn('x', 'Stop syncing on this browser', 'zsync-off').appendTo(s).on('click', function () { if (confirm('Stop syncing here? Your solves stay on this device and on the server.')) { S.signOut(); renderSync(p); } });
+      ibtn('x', 'Stop syncing on this device', 'zsync-off').appendTo(s).on('click', function () { if (confirm('Stop syncing here? Your solves stay on this device and on the server.')) { S.signOut(); renderSync(p); } });
     }
     var imp = $('<div class="zocard"></div>').append($('<h3>Import from other timers</h3>')).appendTo(body);
     imp.append($('<p class="zp-note"></p>').text('csTimer exports work from Export or import. For other timers, load a text or CSV file with one time per line (12.34, 1:02.45, DNF, 9.87+). The times go into the current category.'));
