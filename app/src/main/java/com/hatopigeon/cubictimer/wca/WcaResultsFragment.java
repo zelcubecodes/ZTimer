@@ -746,7 +746,6 @@ public class WcaResultsFragment extends Fragment {
 
             JSONArray allResults = new JSONArray(resultsJson);
             List<WcaStats.Comp> walked = WcaStats.walk(allResults, compInfo);
-            addStreakCard(walked);
             addTopCard(root.optJSONObject("personal_records"), country);
             addPersonalRecords(root.optJSONObject("personal_records"));
             addProgressCard(walked);
@@ -778,40 +777,6 @@ public class WcaResultsFragment extends Fragment {
         t.setPadding(ui.dp(12), 0, ui.dp(12), 0);
         t.setMinWidth(ui.dp(44));
         return t;
-    }
-
-    /** "7 comps, all PBs": the most recent run of competitions that each set a personal best. */
-    private void addStreakCard(List<WcaStats.Comp> comps) {
-        if (comps.isEmpty()) return;
-        WcaStats.Streak st = WcaStats.streak(comps);
-        LinearLayout card = ui.card(false);
-        card.addView(kicker("PERSONAL RECORD STREAK"));
-        if (st.cur == 0) {
-            card.addView(ui.text("No streak right now", 20, true, 1f), ui.matchWrap(0, 4, 0, 0));
-            card.addView(ui.text("The latest competition set no new personal bests. Longest streak: "
-                    + st.best + (st.best == 1 ? " comp" : " comps"), 12, false, 0.75f), ui.matchWrap(0, 2, 0, 0));
-        } else {
-            card.addView(ui.text(st.cur + (st.cur == 1 ? " comp, all PBs" : " comps, all PBs"), 22, true, 1f),
-                    ui.matchWrap(0, 4, 0, 0));
-            StringBuilder sub = new StringBuilder();
-            String[] a = compInfo == null ? null : compInfo.get(st.first);
-            String[] b = compInfo == null ? null : compInfo.get(st.last);
-            if (a != null && b != null && a.length > 1 && b.length > 1) {
-                String from = WcaStats.monYear(a[1]);
-                String to = WcaStats.monYear(b[1]);
-                if (!from.isEmpty() && !to.isEmpty()) {
-                    sub.append(from.equals(to) ? from : from + " \u2013 " + to).append("  \u00B7  ");
-                }
-            }
-            sub.append(st.pbs).append(st.pbs == 1 ? " personal best" : " personal bests");
-            if (a != null && b != null && a.length > 1 && b.length > 1) {
-                int wk = WcaStats.weeksBetween(a[1], b[1]);
-                if (wk > 0) sub.append("  \u00B7  ").append(wk).append(wk == 1 ? " week" : " weeks");
-            }
-            if (st.best > st.cur) sub.append("  \u00B7  longest ").append(st.best).append(" comps");
-            card.addView(ui.text(sub.toString(), 12, false, 0.75f), ui.matchWrap(0, 2, 0, 0));
-        }
-        body.addView(card, ui.matchWrap(0, 4, 0, 4));
     }
 
     /** Top % in the world, the continent and the country, for the event picked on the card. */

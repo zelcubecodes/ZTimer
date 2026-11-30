@@ -1,4 +1,4 @@
--- ZTimer sync (v4): run this in Supabase  (Dashboard -> SQL Editor -> New query -> paste -> Run).
+-- ZTimer sync (v5): run this in Supabase  (Dashboard -> SQL Editor -> New query -> paste -> Run).
 -- It is safe to run again on top of the old version: it keeps all your data and only replaces the function.
 --
 -- How it works
@@ -18,6 +18,9 @@
 --    so duplicates also disappear from the app and the website by themselves.
 --  * Deleted solves are first kept as small "deleted" markers so every device learns about the deletion. The server
 --    removes those markers for good once they are 60 days old.
+--  * A deleted solve can no longer come back. If a device that had not synced yet still held the solve and uploaded it
+--    again, the server used to turn the deletion back into a normal solve. Now the deletion wins and that device
+--    removes its copy on the spot.
 --  * New zt_settings(): the app and the website keep their settings (theme, colours, ...) in sync through it.
 --  * New zt_poll(): a tiny question ("did anything change?") the app and website ask every few seconds,
 --    so a solve shows up on the other device almost live without downloading everything each time.
@@ -168,14 +171,23 @@ begin
                            and q.puzzle = p.puzzle and q.category = p.category
                            and q.solved_at / 1000 = p.solved_at / 1000
                            and q.time_ms = p.time_ms and q.scramble = p.scramble) )
-        ) as dup
+        ) as dup,
+        -- A device that has not heard about a deletion yet (its last sync is older than the deletion) must not bring
+        -- the solve back to life. The deletion stays, and it is stamped just before this call so that device gets it
+        -- right away and removes its copy. A device that already knows about the deletion (for example because you
+        -- imported a backup on purpose) is not blocked.
+        ( not p.del
+          and exists (select 1 from zt_solves z
+                       where z.user_id = v_user and z.uid = p.uid and z.deleted
+                         and (p_since is null or z.updated_at > p_since))
+        ) as zombie
       from prep p
     ), ins as (
       insert into zt_solves (user_id, uid, puzzle, category, time_ms, penalty, solved_at, scramble, comment, history, deleted, updated_at)
       select v_user, uid, puzzle, category, time_ms, penalty, solved_at, scramble, comment, history,
-             (del or dup),
-             -- a duplicate is stamped just BEFORE this call, so the device that sent it gets the deletion back right away
-             case when dup then v_now - k * interval '1 microsecond' else v_now + k * interval '1 microsecond' end
+             (del or dup or zombie),
+             -- a duplicate (or a stale copy of a deleted solve) is stamped just BEFORE this call, so the device that sent it gets the deletion back right away
+             case when dup or zombie then v_now - k * interval '1 microsecond' else v_now + k * interval '1 microsecond' end
       from flagged
       on conflict (user_id, uid) do update set
         -- a deletion only flips the flag, the rest of the row stays so every device can find the solve it refers to
