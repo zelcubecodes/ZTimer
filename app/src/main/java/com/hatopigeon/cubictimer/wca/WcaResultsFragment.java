@@ -1741,7 +1741,7 @@ public class WcaResultsFragment extends Fragment {
     private LinearLayout historyBox;
     private JSONArray historyResults;
 
-    private void addHistory(JSONArray results) throws Exception {
+    private void addHistory(JSONArray results) {
         historyResults = results;
         historyBox = new LinearLayout(requireContext());
         historyBox.setOrientation(LinearLayout.VERTICAL);
