@@ -72,6 +72,9 @@ public class WcaResultsFragment extends Fragment {
 
     private WcaUi ui;
     private WcaStore store;
+    private WcaExtras extras;
+    /** True while the competitor's profile is what is on screen (not a competition summary or a comparison). */
+    private boolean onProfile = false;
     private EditText input;
     private LinearLayout suggestBox;
     private Runnable suggestRunnable = () -> { };
@@ -107,6 +110,7 @@ public class WcaResultsFragment extends Fragment {
                              @Nullable Bundle savedInstanceState) {
         ui = new WcaUi(requireContext());
         store = new WcaStore(requireContext());
+        extras = null;
         WcaNames.init(requireContext());
 
         scroll = new ScrollView(requireContext());
@@ -548,39 +552,123 @@ public class WcaResultsFragment extends Fragment {
 
     // ---------------------------------------------------------------- profile
 
+    private WcaExtras extras() {
+        if (extras == null) {
+            extras = new WcaExtras(requireContext(), ui, store, new WcaExtras.Host() {
+                @Override
+                public void back() {
+                    if (isAdded()) render();
+                }
+
+                @Override
+                public void openComp(String cid, String name) {
+                    if (isAdded()) showCompetitionPage(cid, name);
+                }
+
+                @Override
+                public String compName(String cid) {
+                    return WcaResultsFragment.this.compName(cid);
+                }
+
+                @Override
+                public boolean alive() {
+                    return isAdded();
+                }
+            });
+        }
+        return extras;
+    }
+
+    private void addCompareButton(final String id) {
+        LinearLayout row = new LinearLayout(requireContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        TextView pill = ui.pill("Compare with a friend", false);
+        pill.setOnClickListener(v -> {
+            onProfile = false;
+            status.setText("");
+            footer.setText("");
+            extras().showPicker(body, id);
+            scroll.post(() -> scroll.scrollTo(0, 0));
+        });
+        row.addView(pill);
+        body.addView(row, ui.matchWrap(0, 4, 0, 4));
+    }
+
+    /** How this competitor did at one competition. */
+    private void showSummary(String cid) {
+        if (profileJson == null || resultsJson == null) {
+            showCompetitionPage(cid, compName(cid));
+            return;
+        }
+        String name = openId == null ? "" : openId;
+        try {
+            JSONObject p = new JSONObject(profileJson).optJSONObject("person");
+            if (p != null && !p.optString("name").isEmpty()) name = p.optString("name");
+            onProfile = false;
+            body.removeAllViews();
+            status.setText("");
+            footer.setText("");
+            extras().showSummary(body, name, new JSONArray(resultsJson),
+                    compInfo == null ? new java.util.HashMap<String, String[]>() : compInfo, cid);
+            scroll.post(() -> scroll.scrollTo(0, 0));
+        } catch (Exception e) {
+            showCompetitionPage(cid, compName(cid));
+        }
+    }
+
     private void loadPerson(final String wcaId) {
+        loadPerson(wcaId, false);
+    }
+
+    /**
+     * Opens a competitor. A copy saved on the phone is shown at once; the WCA is only asked again when that copy is
+     * older than ten minutes (or {@code force} is set), and then both of its answers are asked for at the same time.
+     */
+    private void loadPerson(final String wcaId, boolean force) {
         status.setText("Loading " + wcaId + "...");
         footer.setText("");
-        body.removeAllViews();
-        // A profile-shaped skeleton while the competitor loads
-        body.addView(ui.loadingBlock(WcaUi.SK_PROFILE), ui.matchWrap(0, 0, 0, 0));
         openId = wcaId;
-        WcaHttp.get(WCA + "/persons/" + Uri.encode(wcaId), new WcaHttp.Callback() {
-            @Override
-            public void onSuccess(final String profile) {
-                if (!isAdded()) return;
-                WcaHttp.get(WCA + "/persons/" + Uri.encode(wcaId) + "/results", new WcaHttp.Callback() {
-                    @Override
-                    public void onSuccess(String results) {
-                        if (!isAdded()) return;
-                        store.cachePerson(wcaId, profile, results);
-                        show(wcaId, profile, results, false, System.currentTimeMillis());
-                    }
+        final String cp = store.cachedProfile(wcaId);
+        final String cr = store.cachedResults(wcaId);
+        final long at = store.cachedAt(wcaId);
+        final boolean have = cp != null && cr != null;
+        if (have) {
+            show(wcaId, cp, cr, false, at);
+            if (!force && System.currentTimeMillis() - at < 10 * 60 * 1000L) return;
+        } else {
+            body.removeAllViews();
+            body.addView(ui.loadingBlock(WcaUi.SK_PROFILE), ui.matchWrap(0, 0, 0, 0));
+        }
+        final String[] got = new String[2];
+        final int[] left = {2};
+        final boolean[] bad = {false};
+        for (int k = 0; k < 2; k++) {
+            final int slot = k;
+            String url = WCA + "/persons/" + Uri.encode(wcaId) + (k == 1 ? "/results" : "");
+            WcaHttp.get(url, new WcaHttp.Callback() {
+                @Override
+                public void onSuccess(String text) {
+                    got[slot] = text;
+                    if (--left[0] > 0 || bad[0] || !isAdded()) return;
+                    store.cachePerson(wcaId, got[0], got[1]);
+                    if (have && got[0].equals(cp) && got[1].equals(cr)) return;
+                    if (!wcaId.equals(openId)) return;
+                    if (!have || onProfile) show(wcaId, got[0], got[1], false, System.currentTimeMillis());
+                }
 
-                    @Override
-                    public void onError(String message) {
-                        if (!isAdded()) return;
+                @Override
+                public void onError(String message) {
+                    if (bad[0] || !isAdded()) return;
+                    bad[0] = true;
+                    if (!have) {
                         useCache(wcaId, message);
+                    } else if (onProfile && wcaId.equals(openId)) {
+                        status.setText(WcaHttp.describe(requireContext(), message) + ". Showing a saved copy from "
+                                + dateTime(at) + ".");
                     }
-                });
-            }
-
-            @Override
-            public void onError(String message) {
-                if (!isAdded()) return;
-                useCache(wcaId, message);
-            }
-        });
+                }
+            });
+        }
     }
 
     private void useCache(String wcaId, String error) {
@@ -638,6 +726,7 @@ public class WcaResultsFragment extends Fragment {
     // ---------------------------------------------------------------- rendering
 
     private void render() {
+        onProfile = true;
         body.removeAllViews();
         try {
             JSONObject root = new JSONObject(profileJson);
@@ -689,7 +778,7 @@ public class WcaResultsFragment extends Fragment {
             refreshIcon.setContentDescription("Refresh");
             refreshIcon.setOnClickListener(v -> {
                 ui.spinOnce(refreshIcon);
-                loadPerson(pinId);
+                loadPerson(pinId, true);
             });
             actions.addView(refreshIcon);
             top.addView(actions);
@@ -746,7 +835,10 @@ public class WcaResultsFragment extends Fragment {
 
             JSONArray allResults = new JSONArray(resultsJson);
             List<WcaStats.Comp> walked = WcaStats.walk(allResults, compInfo);
+            addCompareButton(id);
             addTopCard(root.optJSONObject("personal_records"), country);
+            extras().addKinchCard(body, root.optJSONObject("personal_records"));
+            extras().addSumRanksCard(body, person, root.optJSONObject("personal_records"));
             addPersonalRecords(root.optJSONObject("personal_records"));
             addProgressCard(walked);
             addUpcomingCard(id, country);
@@ -885,7 +977,12 @@ public class WcaResultsFragment extends Fragment {
                     final WcaStats.Total gotTotal = new WcaStats.Total() {
                         @Override
                         public void got(long total) {
-                            if (!isAdded() || my != token[0] || total < rank) return;
+                            if (!isAdded() || my != token[0]) return;
+                            if (total < rank) {
+                                small.setText("No % yet \u00B7 tap to retry");
+                                small.setOnClickListener(v -> draw[0].run());
+                                return;
+                            }
                             big.setText("Top " + WcaStats.topPercent(rank, total) + "%");
                             small.setText(WcaStats.ordinal(rank) + " of " + WcaStats.abbr(total) + " cubers");
                         }
@@ -1092,7 +1189,11 @@ public class WcaResultsFragment extends Fragment {
         return row;
     }
 
-    /** Upcoming competitions the competitor is registered for (found by checking the next competitions in their country). */
+    /**
+     * Upcoming competitions the competitor is registered for. The WCA has no public list of that, so this checks the
+     * registrations of the next competitions in their own country, in the countries they competed in lately, and in
+     * any other country picked with the button.
+     */
     private void addUpcomingCard(final String wcaId, final String iso) {
         if (wcaId == null || wcaId.isEmpty() || iso == null || iso.length() != 2) return;
         final LinearLayout card = ui.card(false);
@@ -1102,30 +1203,104 @@ public class WcaResultsFragment extends Fragment {
         final TextView status = ui.text("Checking registrations\u2026", 13, false, 0.8f);
         list.addView(status);
         card.addView(list, ui.matchWrap(0, 6, 0, 0));
+        final TextView other = ui.pill("Check another country", false);
+        card.addView(other, ui.matchWrap(0, 8, 0, 0));
         body.addView(card, ui.matchWrap(0, 4, 0, 4));
         final String shownFor = wcaId;
-        WcaStats.upcoming(wcaId, iso, (found, checked, total, done) -> {
-            if (!isAdded() || !shownFor.equals(lastShownId) || list.getParent() == null) return;
-            list.removeAllViews();
-            if (found.isEmpty()) {
-                list.addView(ui.text(done
-                        ? "Not registered for any upcoming competition in " + countryLabel(iso).toLowerCase(Locale.US)
-                                + " (the next " + total + " were checked)."
-                        : "Checking registrations\u2026 " + checked + " of " + total, 13, false, 0.8f));
-                return;
+        final List<String> countries = new ArrayList<>();
+        countries.add(iso.toUpperCase(Locale.US));
+        final Runnable run = new Runnable() {
+            @Override
+            public void run() {
+                WcaStats.upcoming(wcaId, new ArrayList<>(countries), (found, checked, total, done) -> {
+                    if (!isAdded() || !shownFor.equals(lastShownId) || list.getParent() == null) return;
+                    list.removeAllViews();
+                    if (found.isEmpty()) {
+                        StringBuilder where = new StringBuilder();
+                        for (String c : countries) {
+                            if (where.length() > 0) where.append(", ");
+                            where.append(countryLabel(c).toLowerCase(Locale.US));
+                        }
+                        list.addView(ui.text(done
+                                ? "Not registered for any upcoming competition in " + where
+                                        + " (the next " + total + " were checked)."
+                                : "Checking registrations\u2026 " + checked + " of " + total, 13, false, 0.8f));
+                        return;
+                    }
+                    for (final String[] c : found) {
+                        LinearLayout row = new LinearLayout(requireContext());
+                        row.setOrientation(LinearLayout.VERTICAL);
+                        row.setPadding(0, ui.dp(6), 0, ui.dp(6));
+                        String f = WcaFlags.emoji(c[4]);
+                        row.addView(ui.text((f.isEmpty() ? "" : f + " ") + c[1], 15, true, 1f));
+                        row.addView(ui.text(c[2] + (c[3].equals(c[2]) || c[3].isEmpty() ? "" : " \u2013 " + c[3]), 12, false, 0.75f));
+                        // A competition that has not started has no live results, so this opens its own page
+                        row.setOnClickListener(v -> showCompetitionPage(c[0], c[1]));
+                        list.addView(row);
+                    }
+                    if (!done) list.addView(ui.text("Still checking\u2026 " + checked + " of " + total, 12, false, 0.7f));
+                });
             }
-            for (final String[] c : found) {
-                LinearLayout row = new LinearLayout(requireContext());
-                row.setOrientation(LinearLayout.VERTICAL);
-                row.setPadding(0, ui.dp(6), 0, ui.dp(6));
-                String f = WcaFlags.emoji(c[4]);
-                row.addView(ui.text((f.isEmpty() ? "" : f + " ") + c[1], 15, true, 1f));
-                row.addView(ui.text(c[2] + (c[3].equals(c[2]) || c[3].isEmpty() ? "" : " \u2013 " + c[3]), 12, false, 0.75f));
-                row.setOnClickListener(v -> openCompetition(c[0], c[1]));
-                list.addView(row);
+        };
+        other.setOnClickListener(v -> {
+            final List<String[]> pairs = new ArrayList<>();
+            for (String code : Locale.getISOCountries()) {
+                String n = new Locale("", code).getDisplayCountry(Locale.ENGLISH);
+                if (n != null && !n.isEmpty()) pairs.add(new String[]{n, code});
             }
-            if (!done) list.addView(ui.text("Still checking\u2026 " + checked + " of " + total, 12, false, 0.7f));
+            Collections.sort(pairs, new Comparator<String[]>() {
+                @Override
+                public int compare(String[] x, String[] y) {
+                    return x[0].compareToIgnoreCase(y[0]);
+                }
+            });
+            String[] names = new String[pairs.size()];
+            for (int i = 0; i < names.length; i++) names[i] = pairs.get(i)[0];
+            new android.app.AlertDialog.Builder(requireContext())
+                    .setTitle("Check another country")
+                    .setItems(names, (d, which) -> {
+                        String code = pairs.get(which)[1];
+                        if (countries.contains(code)) return;
+                        countries.add(code);
+                        list.removeAllViews();
+                        list.addView(ui.text("Checking registrations\u2026", 13, false, 0.8f));
+                        run.run();
+                    })
+                    .show();
         });
+        // Countries this competitor competed in lately are checked too (found from their latest competitions)
+        final List<String> recent = new ArrayList<>();
+        try {
+            JSONArray all = new JSONArray(resultsJson);
+            for (int i = 0; i < all.length() && recent.size() < 6; i++) {
+                JSONObject o = all.optJSONObject(i);
+                String cid = o == null ? "" : o.optString("competition_id");
+                if (!cid.isEmpty() && !recent.contains(cid)) recent.add(cid);
+            }
+        } catch (Exception ignored) {
+        }
+        final boolean[] started = {false};
+        final Runnable go = () -> {
+            if (started[0]) return;
+            started[0] = true;
+            run.run();
+        };
+        if (recent.isEmpty()) {
+            go.run();
+            return;
+        }
+        final int[] left = {recent.size()};
+        for (String cid : recent) {
+            WcaNames.lookupCompCountry(cid, (c, cIso) -> {
+                if (started[0]) return;
+                if (cIso != null && cIso.length() == 2 && !countries.contains(cIso.toUpperCase(Locale.US)) && countries.size() < 5) {
+                    countries.add(cIso.toUpperCase(Locale.US));
+                }
+                if (--left[0] <= 0) go.run();
+            });
+        }
+        // Do not wait for lookups that never answer
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(go, 2500);
     }
 
     /** Number of solves that were not DNF/DNS, from the person's results. */
@@ -1286,7 +1461,7 @@ public class WcaResultsFragment extends Fragment {
         TextView link = cell(cname, widthDp, false);
         link.setTextColor(0xFFE8531F);
         link.setPaintFlags(link.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
-        link.setOnClickListener(v -> showCompetitionPage(cid, cname));
+        link.setOnClickListener(v -> showSummary(cid));
         return link;
     }
 
@@ -1863,6 +2038,7 @@ public class WcaResultsFragment extends Fragment {
 
     /** The competition page: details, competitors and psych sheets, events, schedule and podiums. */
     private void showCompetitionPage(final String cid, final String name) {
+        onProfile = false;
         compHomeShown = false;
         store.addRecentComp(cid, name);
         body.removeAllViews();

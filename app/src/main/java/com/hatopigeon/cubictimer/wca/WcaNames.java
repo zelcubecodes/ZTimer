@@ -79,7 +79,7 @@ public final class WcaNames {
             waiting.add(l);
             COMP_WAITING.put(compId, waiting);
         }
-        WcaHttp.get(WCA + "/competitions/" + compId, new WcaHttp.Callback() {
+        WcaHttp.getCached(WCA + "/competitions/" + compId, 7 * 24 * 3600 * 1000L, new WcaHttp.Callback() {
             @Override
             public void onSuccess(String body) {
                 String iso = "";

@@ -24,7 +24,7 @@ public final class WcaHttp {
         void onError(String message);
     }
 
-    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2);
+    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(6);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final String USER_AGENT = "Ztimer/1.0 (Android; open-source speedcubing timer)";
 
@@ -38,6 +38,74 @@ public final class WcaHttp {
 
     public static void get(String url, Callback cb) {
         request("GET", url, null, cb);
+    }
+
+    /**
+     * Like {@link #get} but the answer is also kept on the phone, so the next visit (even after the app was closed)
+     * is instant for as long as it is younger than {@code maxAgeMillis}. For things that rarely change.
+     */
+    public static void getCached(final String url, final long maxAgeMillis, final Callback cb) {
+        EXECUTOR.execute(() -> {
+            final String disk = readDisk(url, maxAgeMillis);
+            if (disk != null) {
+                MAIN.post(() -> cb.onSuccess(disk));
+                return;
+            }
+            request("GET", url, null, new Callback() {
+                @Override
+                public void onSuccess(String body) {
+                    writeDisk(url, body);
+                    cb.onSuccess(body);
+                }
+
+                @Override
+                public void onError(String message) {
+                    cb.onError(message);
+                }
+            });
+        });
+    }
+
+    private static java.io.File diskFile(String url) {
+        try {
+            android.content.Context c = com.hatopigeon.cubictimer.CubicTimer.getAppContext();
+            if (c == null) return null;
+            java.io.File dir = new java.io.File(c.getCacheDir(), "wca_http");
+            if (!dir.exists() && !dir.mkdirs()) return null;
+            return new java.io.File(dir, Integer.toHexString(url.hashCode()) + "_" + url.length());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** File format: first line = time saved, second line = the address, then the answer. */
+    private static String readDisk(String url, long maxAgeMillis) {
+        try {
+            java.io.File f = diskFile(url);
+            if (f == null || !f.exists()) return null;
+            String all = read(new java.io.FileInputStream(f));
+            int a = all.indexOf('\n');
+            int b = a < 0 ? -1 : all.indexOf('\n', a + 1);
+            if (a < 0 || b < 0) return null;
+            long saved = Long.parseLong(all.substring(0, a).trim());
+            if (System.currentTimeMillis() - saved > maxAgeMillis) return null;
+            if (!all.substring(a + 1, b).equals(url)) return null;
+            return all.substring(b + 1);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static void writeDisk(String url, String body) {
+        if (body == null || body.length() > 2000000) return;
+        try {
+            java.io.File f = diskFile(url);
+            if (f == null) return;
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                out.write((System.currentTimeMillis() + "\n" + url + "\n" + body).getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     public static void postJson(String url, String json, Callback cb) {
@@ -103,8 +171,8 @@ public final class WcaHttp {
                 try {
                     conn = (HttpURLConnection) new URL(url).openConnection();
                     conn.setRequestMethod(method);
-                    conn.setConnectTimeout(15000);
-                    conn.setReadTimeout(20000);
+                    conn.setConnectTimeout(8000);
+                    conn.setReadTimeout(15000);
                     conn.setRequestProperty("User-Agent", USER_AGENT);
                     conn.setRequestProperty("Accept", "application/json");
                     if (body != null) {

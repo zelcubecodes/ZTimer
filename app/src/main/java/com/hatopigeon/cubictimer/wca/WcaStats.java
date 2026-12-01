@@ -278,50 +278,80 @@ public final class WcaStats {
 
     private static final Map<String, Boolean> REGISTERED = new HashMap<>();
 
-    /**
-     * Upcoming competitions a competitor is registered for. The WCA has no public list of that, so this looks at
-     * the next competitions in the competitor's country and checks each one's public registration list. Competitions
-     * in other countries are not found.
-     */
+    /** Upcoming competitions in the competitor's own country. */
     public static void upcoming(final String wcaId, final String iso, final Upcoming cb) {
-        if (wcaId == null || wcaId.isEmpty() || iso == null || iso.length() != 2) {
+        List<String> c = new ArrayList<>();
+        if (iso != null && iso.length() == 2) c.add(iso.toUpperCase(Locale.US));
+        upcoming(wcaId, c, cb);
+    }
+
+    /**
+     * Upcoming competitions a competitor is registered for. The WCA has no public list of that, so this looks at the
+     * next competitions in each country given (the first one is the competitor's home country: up to 30
+     * competitions; every other country: up to 15) and checks each one's public registration list, a few at a time.
+     */
+    public static void upcoming(final String wcaId, final List<String> countries, final Upcoming cb) {
+        if (wcaId == null || wcaId.isEmpty() || countries == null || countries.isEmpty()) {
             cb.update(new ArrayList<String[]>(), 0, 0, true);
             return;
         }
-        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
-        String url = WCA + "/competitions?country_iso2=" + Uri.encode(iso.toUpperCase(Locale.US))
-                + "&start=" + today + "&sort=start_date";
-        WcaHttp.get(url, new WcaHttp.Callback() {
-            @Override
-            public void onSuccess(String body) {
-                final List<String[]> comps = new ArrayList<>();
-                try {
-                    JSONArray a = new JSONArray(body.trim());
-                    for (int i = 0; i < a.length() && comps.size() < 30; i++) {
-                        JSONObject o = a.optJSONObject(i);
-                        if (o == null) continue;
-                        comps.add(new String[]{o.optString("id"), o.optString("name"),
-                                o.optString("start_date"), o.optString("end_date"), o.optString("country_iso2")});
+        final String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
+        final List<List<String[]>> lists = new ArrayList<>();
+        for (int i = 0; i < countries.size(); i++) lists.add(new ArrayList<String[]>());
+        final int[] left = {countries.size()};
+        for (int ci = 0; ci < countries.size(); ci++) {
+            final int idx = ci;
+            final int limit = ci == 0 ? 30 : 15;
+            String url = WCA + "/competitions?country_iso2=" + Uri.encode(countries.get(ci).toUpperCase(Locale.US))
+                    + "&start=" + today + "&sort=start_date";
+            WcaHttp.getCached(url, 30 * 60 * 1000L, new WcaHttp.Callback() {
+                @Override
+                public void onSuccess(String body) {
+                    try {
+                        JSONArray a = new JSONArray(body.trim());
+                        for (int i = 0; i < a.length() && lists.get(idx).size() < limit; i++) {
+                            JSONObject o = a.optJSONObject(i);
+                            if (o == null) continue;
+                            lists.get(idx).add(new String[]{o.optString("id"), o.optString("name"),
+                                    o.optString("start_date"), o.optString("end_date"), o.optString("country_iso2")});
+                        }
+                    } catch (Exception ignored) {
                     }
-                } catch (Exception ignored) {
+                    one();
                 }
-                new UpcomingRun(wcaId, comps, cb).next();
-            }
 
-            @Override
-            public void onError(String message) {
-                cb.update(new ArrayList<String[]>(), 0, 0, true);
-            }
-        });
+                @Override
+                public void onError(String message) {
+                    one();
+                }
+
+                private void one() {
+                    if (--left[0] > 0) return;
+                    List<String[]> all = new ArrayList<>();
+                    java.util.Set<String> seen = new java.util.HashSet<>();
+                    for (List<String[]> l : lists) {
+                        for (String[] c : l) if (seen.add(c[0])) all.add(c);
+                    }
+                    Collections.sort(all, new Comparator<String[]>() {
+                        @Override
+                        public int compare(String[] x, String[] y) {
+                            return x[2].compareTo(y[2]);
+                        }
+                    });
+                    new UpcomingRun(wcaId, all, cb).start();
+                }
+            });
+        }
     }
 
-    /** Checks the competitions one after another (small steps, so a slow phone is never swamped). */
+    /** Checks the competitions three at a time (quick, but never swamping a slow phone or the WCA server). */
     private static final class UpcomingRun {
         private final String wcaId;
         private final List<String[]> comps;
         private final Upcoming cb;
         private final List<String[]> found = new ArrayList<>();
-        private int i = 0;
+        private int next = 0;
+        private int finished = 0;
 
         UpcomingRun(String wcaId, List<String[]> comps, Upcoming cb) {
             this.wcaId = wcaId;
@@ -329,19 +359,24 @@ public final class WcaStats {
             this.cb = cb;
         }
 
-        void next() {
-            if (i >= comps.size()) {
-                cb.update(found, comps.size(), comps.size(), true);
+        void start() {
+            if (comps.isEmpty()) {
+                cb.update(found, 0, 0, true);
                 return;
             }
-            final String[] c = comps.get(i);
+            for (int k = 0; k < 3; k++) launch();
+        }
+
+        private void launch() {
+            if (next >= comps.size()) return;
+            final String[] c = comps.get(next++);
             final String key = wcaId + "|" + c[0];
             Boolean known = REGISTERED.get(key);
             if (known != null) {
                 done(c, known);
                 return;
             }
-            WcaHttp.get(WCA + "/competitions/" + Uri.encode(c[0]) + "/wcif/public", new WcaHttp.Callback() {
+            WcaHttp.getCached(WCA + "/competitions/" + Uri.encode(c[0]) + "/wcif/public", 20 * 60 * 1000L, new WcaHttp.Callback() {
                 @Override
                 public void onSuccess(String body) {
                     boolean reg = false;
@@ -368,10 +403,18 @@ public final class WcaStats {
         }
 
         private void done(String[] c, boolean reg) {
-            if (reg) found.add(c);
-            i++;
-            cb.update(found, i, comps.size(), i >= comps.size());
-            if (i < comps.size()) next();
+            if (reg) {
+                found.add(c);
+                Collections.sort(found, new Comparator<String[]>() {
+                    @Override
+                    public int compare(String[] x, String[] y) {
+                        return x[2].compareTo(y[2]);
+                    }
+                });
+            }
+            finished++;
+            cb.update(found, finished, comps.size(), finished >= comps.size());
+            launch();
         }
     }
 
@@ -388,7 +431,7 @@ public final class WcaStats {
             cb.got(c == null ? "" : c);
             return;
         }
-        WcaHttp.get(WCA + "/countries", new WcaHttp.Callback() {
+        WcaHttp.getCached(WCA + "/countries", 7 * 24 * 3600 * 1000L, new WcaHttp.Callback() {
             @Override
             public void onSuccess(String body) {
                 Map<String, String> m = new HashMap<>();
@@ -441,40 +484,117 @@ public final class WcaStats {
             cb.got(cached);
             return;
         }
+        // Remembered on the phone for three days, so most of the time there is nothing to wait for.
+        final android.content.SharedPreferences sp = totalsPrefs();
+        if (sp != null) {
+            String v = sp.getString(key, null);
+            if (v != null) {
+                try {
+                    String[] x = v.split(",");
+                    if (System.currentTimeMillis() - Long.parseLong(x[1]) < 3 * 24 * 3600 * 1000L) {
+                        long n = Long.parseLong(x[0]);
+                        if (n > 0) {
+                            TOTALS.put(key, n);
+                            cb.got(n);
+                            return;
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
         List<String> regions = new ArrayList<>();
         regions.add(region);
         if (region.length() == 2) regions.add(region.toLowerCase(Locale.US));
-        List<String> urls = new ArrayList<>();
+        final List<String> small = new ArrayList<>();
+        final List<String> big = new ArrayList<>();
         for (String r : regions) {
             String base = RANK_API + "/rank/" + Uri.encode(r) + "/" + type + "/" + ev;
-            urls.add(base + ".json");
-            urls.add(base + "-page-1.json");
+            small.add(base + "-page-1.json");
+            big.add(base + ".json");
         }
-        tryUrls(urls, 0, key, cb);
+        new TotalRace(key, small, big, sp, cb).start();
     }
 
-    private static void tryUrls(final List<String> urls, final int i, final String key, final Total cb) {
-        if (i >= urls.size()) {
-            cb.got(0);
-            return;
+    private static android.content.SharedPreferences totalsPrefs() {
+        try {
+            android.content.Context c = com.hatopigeon.cubictimer.CubicTimer.getAppContext();
+            return c == null ? null : c.getSharedPreferences("wca_totals", android.content.Context.MODE_PRIVATE);
+        } catch (Exception e) {
+            return null;
         }
-        WcaHttp.get(urls.get(i), new WcaHttp.Callback() {
-            @Override
-            public void onSuccess(String body) {
-                long n = totalOf(body);
-                if (n > 0) {
-                    TOTALS.put(key, n);
-                    cb.got(n);
-                } else {
-                    tryUrls(urls, i + 1, key, cb);
-                }
-            }
+    }
 
-            @Override
-            public void onError(String message) {
-                tryUrls(urls, i + 1, key, cb);
+    /**
+     * Asks for the small first-page file and the (very large) full file at the same time-ish and takes whichever
+     * answers with a count first. The full file only starts when the small ones fail or are slow.
+     */
+    private static final class TotalRace {
+        private final String key;
+        private final List<String> small, big;
+        private final android.content.SharedPreferences sp;
+        private final Total cb;
+        private boolean done = false, bigStarted = false;
+        private int pending;
+        private int smallLeft;
+
+        TotalRace(String key, List<String> small, List<String> big, android.content.SharedPreferences sp, Total cb) {
+            this.key = key;
+            this.small = small;
+            this.big = big;
+            this.sp = sp;
+            this.cb = cb;
+            this.pending = small.size() + big.size();
+            this.smallLeft = small.size();
+        }
+
+        void start() {
+            for (String u : small) fire(u, true);
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    startBig();
+                }
+            }, 2500);
+        }
+
+        private void startBig() {
+            if (done || bigStarted) return;
+            bigStarted = true;
+            for (String u : big) fire(u, false);
+        }
+
+        private void fire(String url, final boolean isSmall) {
+            WcaHttp.getCached(url, 3 * 24 * 3600 * 1000L, new WcaHttp.Callback() {
+                @Override
+                public void onSuccess(String body) {
+                    long n = done ? 0 : totalOf(body);
+                    if (n > 0) {
+                        done = true;
+                        TOTALS.put(key, n);
+                        if (sp != null) sp.edit().putString(key, n + "," + System.currentTimeMillis()).apply();
+                        cb.got(n);
+                    } else {
+                        fail(isSmall);
+                    }
+                }
+
+                @Override
+                public void onError(String message) {
+                    fail(isSmall);
+                }
+            });
+        }
+
+        private void fail(boolean isSmall) {
+            if (done) return;
+            pending--;
+            if (isSmall && --smallLeft == 0) startBig();
+            if (pending <= 0) {
+                done = true;
+                cb.got(0);
             }
-        });
+        }
     }
 
     private static long totalOf(String body) {

@@ -384,7 +384,7 @@
       return get(WCA + '/records').then(function (r) { var w = r.world_records || {}; Object.keys(w).forEach(function (k) { b[k] = b[k] || {}; if (w[k].single) b[k].single = w[k].single; if (w[k].average) b[k].average = w[k].average; }); return b; }).catch(function () { return b; });
     }).then(function (b) { WRC = b; return b; });
   }
-  function mbfPts(v) { var s = String(v); return s.length < 9 ? 0 : 99 - (+s.slice(0, 2)); }
+  function mbfPts(v) { var dd = Math.floor(v / 1e7); return dd <= 0 ? 0 : 99 - dd; }
   /* one event: average against the world record average; blindfold events use whichever of single and average is closer; multi-blind uses points */
   function evScore(ev, pr, wr) {
     var w = wr[ev] || {}, p = pr[ev] || {}, s = p.single && p.single.best > 0 ? p.single.best : 0, a = p.average && p.average.best > 0 ? p.average.best : 0, rs = s && w.single ? w.single / s : 0, ra = a && w.average ? w.average / a : 0;
@@ -453,37 +453,63 @@
   }
 
   /* upcoming competitions a competitor is registered for. The WCA has no public list of that, so the next competitions in their country are checked one by one. */
-  function drawUpcoming(box, wcaId, iso, openFn) {
+  function drawUpcoming(box, wcaId, iso, openFn, R) {
     if (!wcaId || !iso || iso.length !== 2) return;
-    var card = $('<div class="zw-card zw-up"></div>').appendTo(box), list = $('<div></div>').appendTo(card), found = [];
+    var card = $('<div class="zw-card zw-up"></div>').appendTo(box), list = $('<div></div>').appendTo(card), found = [], countries = [iso.toUpperCase()], gen = 0;
     card.prepend($('<span class="zw-kick"></span>').text('Upcoming competitions'));
-    var msg = $('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text('Checking registrations\u2026').appendTo(list);
-    var today = iso8(new Date()), reg = ls('ztWcaReg', {});
+    var reg = ls('ztWcaReg', {});
+    function note(t) { return $('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text(t); }
     function show(done, i, total) {
       list.empty();
       found.forEach(function (c) {
         var fl = $('<span class="zw-fl"></span>').append(flagEl(c.country_iso2 || iso));
+        /* a competition that has not started has no live results, so this opens its own page */
         list.append($('<div class="zw-uprow"></div>').append(fl, $('<div class="zw-grow"></div>').append($('<b></b>').text(c.name), $('<span class="zw-sm"></span>').text(dates(c.start_date, c.end_date))))
           .on('click', function () { openFn({ id: c.id, wcaId: c.id, name: c.name, startDate: c.start_date, endDate: c.end_date, iso: c.country_iso2 || iso }); }));
       });
-      if (!found.length) list.append($('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text(done ? 'Not registered for any upcoming competition in ' + regionName(iso) + ' (the next ' + total + ' were checked).' : 'Checking registrations\u2026 ' + i + ' of ' + total));
-      else if (!done) list.append($('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text('Still checking\u2026 ' + i + ' of ' + total));
+      if (!found.length) list.append(note(done ? 'Not registered for any upcoming competition in ' + countries.map(regionName).join(', ') + ' (the next ' + total + ' were checked).' : 'Checking registrations\u2026 ' + i + ' of ' + total));
+      else if (!done) list.append(note('Still checking\u2026 ' + i + ' of ' + total));
     }
-    get(WCA + '/competitions?country_iso2=' + encodeURIComponent(iso.toUpperCase()) + '&start=' + today + '&sort=start_date').then(function (arr) {
-      var comps = (Array.isArray(arr) ? arr : []).slice(0, 30), i = 0;
-      function next() {
-        if (!card.closest('body').length) return;
-        if (i >= comps.length) { show(true, i, comps.length); return; }
-        var c = comps[i], key = wcaId + '|' + c.id, hit = reg[key];
-        function done(r) { reg[key] = r ? 1 : 0; if (r) found.push(c); i++; show(i >= comps.length, i, comps.length); next(); }
-        if (hit !== undefined && reg[key + '|t'] > Date.now() - 18e5) { done(hit); return; }
-        get(WCA + '/competitions/' + encodeURIComponent(c.id) + '/wcif/public').then(function (w) {
-          var r = (w.persons || []).some(function (p) { return String(p.wcaId).toUpperCase() === wcaId.toUpperCase() && p.registration && p.registration.status === 'accepted'; });
-          reg[key + '|t'] = Date.now(); lsSet('ztWcaReg', reg); done(r);
-        }).catch(function () { done(false); });
-      }
-      next();
-    }).catch(function () { list.empty().append($('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text('Could not check upcoming competitions.')); });
+    function run() {
+      var my = ++gen, today = iso8(new Date()); found = []; list.empty().append(note('Checking registrations\u2026'));
+      Promise.all(countries.map(function (cc, k) {
+        return get(WCA + '/competitions?country_iso2=' + encodeURIComponent(cc) + '&start=' + today + '&sort=start_date').then(function (a) { return (Array.isArray(a) ? a : []).slice(0, k ? 15 : 30); }).catch(function () { return []; });
+      })).then(function (lists) {
+        var seen = {}, comps = []; lists.forEach(function (l) { l.forEach(function (c) { if (!seen[c.id]) { seen[c.id] = 1; comps.push(c); } }); });
+        comps.sort(function (x, y) { return String(x.start_date).localeCompare(String(y.start_date)); });
+        if (!comps.length) { show(true, 0, 0); return; }
+        var next = 0, fin = 0;
+        function launch() {
+          if (my !== gen || !card.closest('body').length || next >= comps.length) return;
+          var c = comps[next++], key = wcaId + '|' + c.id, hit = reg[key];
+          function done(r) {
+            if (my !== gen) return;
+            reg[key] = r ? 1 : 0; if (r) { found.push(c); found.sort(function (x, y) { return String(x.start_date).localeCompare(String(y.start_date)); }); }
+            fin++; show(fin >= comps.length, fin, comps.length); launch();
+          }
+          if (hit !== undefined && reg[key + '|t'] > Date.now() - 18e5) { done(hit); return; }
+          get(WCA + '/competitions/' + encodeURIComponent(c.id) + '/wcif/public').then(function (w) {
+            var r = (w.persons || []).some(function (p) { return String(p.wcaId).toUpperCase() === wcaId.toUpperCase() && p.registration && p.registration.status === 'accepted'; });
+            reg[key + '|t'] = Date.now(); lsSet('ztWcaReg', reg); done(r);
+          }).catch(function () { done(false); });
+        }
+        for (var k = 0; k < 3; k++) launch();
+      });
+    }
+    /* any other country can be added; the countries this person competed in lately are checked too */
+    var sel = $('<select class="zw-btn zw-sel"></select>').append($('<option value=""></option>').text('Check another country\u2026')).appendTo(card);
+    get(WCA + '/countries').then(function (a) {
+      (Array.isArray(a) ? a : []).slice().sort(function (x, y) { return String(x.name).localeCompare(String(y.name)); }).forEach(function (c) { if (c.iso2) sel.append($('<option></option>').val(c.iso2).text(c.name)); });
+    }).catch(function () { sel.hide(); });
+    sel.on('change', function () { var v = sel.val(); sel.val(''); if (v && countries.indexOf(v) < 0) { countries.push(v); run(); } });
+    var recent = [], started = false;
+    (R || []).forEach(function (x) { if (recent.length < 6 && recent.indexOf(x.competition_id) < 0) recent.push(x.competition_id); });
+    function go() { if (started) return; started = true; run(); }
+    if (!recent.length) { go(); return; }
+    var pending = recent.length;
+    list.append(note('Checking registrations\u2026'));
+    recent.forEach(function (cid) { compMeta(cid, function (m) { if (m && m.i && countries.indexOf(m.i) < 0 && countries.length < 5) countries.push(m.i); if (--pending <= 0) go(); }); });
+    setTimeout(go, 2500);
   }
   function iso8(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 
@@ -567,7 +593,7 @@
         });
         box.append(tbl);
         drawProgress($('<div></div>').appendTo(box), comps);
-        drawUpcoming($('<div></div>').appendTo(box), id, person.country_iso2, function (c) { sub = c; setView('comps', c); });
+        drawUpcoming($('<div></div>').appendTo(box), id, person.country_iso2, function (c) { sub = c; setView('comps', c); }, R);
         drawHistory($('<div></div>').appendTo(box), R, function (cid) { summary(id, cid); });
       }).catch(function (e) { box.empty(); err(box, offline(e), function () { profile(id); }); });
     }
