@@ -1151,3 +1151,60 @@ html.zt-dark .zw-hh,html.zt-dark .zw-sr,html.zt-dark .zw-cr{border-color:rgba(25
 html.zt-dark .zw-he,html.zt-dark .zw-ha,html.zt-dark .zw-stat,html.zt-dark .zw-duel{background:rgba(255,255,255,.08)}
 html.zt-dark .zw-kbar{background:rgba(255,255,255,.14)}
 html.zt-dark .zw-chip{background:#143d24;color:#7be0a0}
+
+/* record colours and the little tag at the top right of a time, like the app: WR red, NR green, CR amber, PR blue */
+.zw-rv{display:inline-flex;align-items:flex-start;gap:2px}
+.zw-rv b{font-weight:700}
+.zw-rv.k-wr b{color:#e53935}.zw-rv.k-nr b{color:#00c853}.zw-rv.k-cr b{color:#f9a825}.zw-rv.k-pr b{color:#2196f3}
+.zw-bdg{font-style:normal;font-size:9px;font-weight:800;line-height:1;padding:2px 3px;border-radius:4px;background:#bdbdbd;color:#000;margin-top:-4px}
+.zw-rv.k-wr .zw-bdg{background:#ff5252}.zw-rv.k-nr .zw-bdg{background:#00e676}.zw-rv.k-cr .zw-bdg{background:#ffeb3b}.zw-rv.k-pr .zw-bdg{background:#bdbdbd}
+.zw-bdg.b-pb{margin:0 0 0 5px;vertical-align:middle;display:inline-block}
+/* personal records table (event, NR CR WR, single, average, WR CR NR) */
+.zw-pr2{min-width:740px}
+.zw-pc{flex:none;box-sizing:border-box;padding-right:10px;text-align:right;font-size:14px}
+.zw-pc.l{text-align:left}.zw-pc.b{font-weight:700}.zw-pc.rk{opacity:.65}.zw-pc.one{color:#e53935;opacity:1;font-weight:700}
+/* customize panel */
+.zw-cu{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid rgba(40,50,90,.1)}
+.zw-cu label{display:flex;align-items:center;gap:6px;font-weight:700;cursor:pointer}
+.zw-mv{width:36px;height:32px;border:0;border-radius:8px;background:rgba(40,50,90,.1);color:inherit;cursor:pointer;font-size:12px}
+.zw-mv:disabled{opacity:.3;cursor:default}
+html.zt-dark .zw-cu{border-color:rgba(255,255,255,.14)}html.zt-dark .zw-mv{background:rgba(255,255,255,.12)}
+/* progress graph: PB tags and the floating box next to the chosen point */
+.zw-chart{position:relative}
+.zw-tip{position:absolute;z-index:3;margin:0;min-width:150px;max-width:62%;background:#12161c;color:#fff;border:1px solid #2a3038;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.5;box-shadow:0 6px 18px rgba(0,0,0,.4);pointer-events:none;text-align:left}
+.zw-tip .zw-tn{display:block;font-size:13px;color:#fff}.zw-tip .zw-td{opacity:.6;font-size:11px;margin-bottom:6px}
+.zw-tip .zw-tr{display:flex;align-items:center;gap:10px;justify-content:space-between}.zw-tip .zw-tr b{display:inline;font-size:13px;color:#fff}
+.zw-ps rect{fill:#2ea043}.zw-pa rect{fill:#8a90a8}.zw-ps text,.zw-pa text{fill:#fff;font-size:10px;font-weight:800;font-family:inherit}
+.zw-ps .zw-pbdot{fill:#2ea043}.zw-pa .zw-pbdot{fill:#8a90a8}
+/* dark themes: the scramble bar and the side menu stay white, so their text must stay dark */
+html.zt-dark #scrambleDiv,html.zt-dark #zdrawer .zd-panel{--zt-ink:#1b1d2a}
+html.zt-dark #scrambleDiv,html.zt-dark #scrambleDiv *,html.zt-dark #scrambleTxt{color:#1b1d2a!important}
+html.zt-dark #scrambleDiv .click,html.zt-dark #scrambleDiv a{color:#1959ff!important}
+html.zt-dark #scrambleDiv select,html.zt-dark #scrambleDiv input[type=text]{background:#f2f4fb!important;color:#1b1d2a!important;border:1px solid #d6dbee!important}
+html.zt-dark #scrambleDiv input.icon{color:#1b1d2a!important;background:transparent!important;border:0!important}
+html.zt-dark #zdrawer .zd-panel{background:#fff!important;color:#1b1d2a!important;border-color:transparent!important}
+html.zt-dark .zd-item{color:#1b1d2a!important}
+html.zt-dark .zd-item:active{background:#e4e9ff!important;color:#1b1d2a!important}
+
+/* ---- the new WCA website look: badges, rank colours, profile card, collections, tabs ---- */
+.zw-rv.k-wr .zw-bdg{background:#d32f2f;color:#fff}.zw-rv.k-nr .zw-bdg{background:#1b9e3e;color:#fff}.zw-rv.k-cr .zw-bdg{background:#ffc400;color:#000}
+.zw-pc.one{color:#ff9e80;opacity:1;font-weight:700}.zw-pc.top{color:#2fae5b;opacity:1;font-weight:700}
+html.zt-dark .zw-pc.top{color:#8be28b}
+.zw-wtabs{display:flex;gap:0;margin:0 0 10px;border-radius:10px;overflow:hidden;background:rgba(40,50,90,.1)}
+.zw-wtab{flex:1;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;padding:11px 6px;cursor:pointer;opacity:.75}
+.zw-wtab.on{background:#0a4fc2;color:#fff;opacity:1}
+html.zt-dark .zw-wtabs{background:rgba(255,255,255,.08)}
+.zw-evh{display:flex;align-items:center;gap:8px;margin:12px 0 6px}
+.zw-prof2 .zw-ph{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.zw-prof2 .zw-av{width:120px;height:120px;border-radius:14px;object-fit:cover;background:#ccd}
+.zw-prof2 h3{margin:0;font-size:24px;display:flex;align-items:center;justify-content:center;gap:6px}
+.zw-flin{display:inline-flex;transform:scale(.85)}
+.zw-kvs{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:14px 0}
+.zw-kv b{display:block;font-size:13px}.zw-kv span{font-size:14px;opacity:.7}
+.zw-ach{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.zw-ach small{display:block;font-size:12px;opacity:.75}.zw-ach b{font-size:20px}
+.zw-coll{border-radius:14px;padding:16px 18px;margin:0 0 10px;position:relative;overflow:hidden}
+.zw-coll .zw-kick{color:inherit!important;opacity:.9;letter-spacing:.08em}
+.zw-coll .zw-nums{display:flex;gap:22px;margin-top:8px;align-items:flex-end}
+.zw-coll .zw-nums b{font-size:34px;line-height:1;margin-right:4px}.zw-coll .zw-nums small{font-size:12px;opacity:.85}
+.zw-medals{background:#ffd21a;color:#161616}.zw-recs{background:#009b4d;color:#fff}

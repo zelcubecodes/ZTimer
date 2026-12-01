@@ -292,8 +292,16 @@ public class WcaLiveFragment extends Fragment {
             }
             return false;
         });
-        searchRow.addView(searchInput, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0));
+        searchRow.addView(searchInput, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
         ((LinearLayout.LayoutParams) searchInput.getLayoutParams()).weight = 1f;
+        TextView searchGo = ui.pill("Search", true);
+        searchGo.setMinHeight(ui.dp(48)); // as tall as the box next to it
+        searchGo.setOnClickListener(v -> {
+            handler.removeCallbacks(suggestRunnable);
+            hideKeyboard();
+            runSuggest(searchInput.getText().toString().trim());
+        });
+        searchRow.addView(searchGo);
         page.addView(searchRow, ui.matchWrap(0, 0, 0, 6));
 
         suggestBox = new LinearLayout(requireContext());
@@ -926,8 +934,7 @@ public class WcaLiveFragment extends Fragment {
         LinearLayout header = new LinearLayout(requireContext());
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = ui.text("\u2190", 26, true, 1f);
-        back.setPadding(ui.dp(8), ui.dp(4), ui.dp(16), ui.dp(4));
+        android.widget.ImageView back = ui.backArrow();
         back.setOnClickListener(v -> closeDetail());
         header.addView(back);
         detailTitle = ui.text("", 18, true, 1f);

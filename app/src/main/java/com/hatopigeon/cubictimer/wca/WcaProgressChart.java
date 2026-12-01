@@ -22,6 +22,15 @@ public class WcaProgressChart extends View {
     private static final int GREEN = 0xFF2EA043;
     private static final int GREY = 0xFF8A90A8;
 
+    /** Gives the competition's name and date for the popup. */
+    public interface Namer {
+        String[] lookup(String competitionId);
+    }
+
+    public void setNamer(Namer n) {
+        namer = n;
+    }
+
     /** Told which point is selected (-1 for none). */
     public interface OnSelect {
         void onSelect(int index);
@@ -42,6 +51,8 @@ public class WcaProgressChart extends View {
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint cross = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.text.TextPaint tipPaint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private Namer namer;
     private final float d;
     private final ScaleGestureDetector scaler;
     private final GestureDetector gestures;
@@ -192,19 +203,19 @@ public class WcaProgressChart extends View {
         setMeasuredDimension(MeasureSpec.getSize(widthSpec), (int) (250 * d));
     }
 
-    private void star(Canvas c, float cx, float cy, float r, int color) {
-        Path s = new Path();
-        for (int i = 0; i < 10; i++) {
-            double a = -Math.PI / 2 + i * Math.PI / 5;
-            float rr = i % 2 == 1 ? r * 0.45f : r;
-            float x = cx + (float) (rr * Math.cos(a));
-            float y = cy + (float) (rr * Math.sin(a));
-            if (i == 0) s.moveTo(x, y);
-            else s.lineTo(x, y);
-        }
-        s.close();
+    /** The little rounded "PB" tag the rest of the app uses for a personal best, above its point. */
+    private void pbMark(Canvas c, float cx, float cy, int color) {
         fill.setColor(color);
-        c.drawPath(s, fill);
+        c.drawCircle(cx, cy, 2.8f * d, fill);
+        float w = 26 * d, h = 14 * d, bottom = cy - 9 * d;
+        android.graphics.RectF r = new android.graphics.RectF(cx - w / 2, bottom - h, cx + w / 2, bottom);
+        c.drawRoundRect(r, 4.5f * d, 4.5f * d, fill);
+        tipPaint.setStyle(Paint.Style.FILL);
+        tipPaint.setFakeBoldText(true);
+        tipPaint.setTextSize(9.5f * d);
+        tipPaint.setTextAlign(Paint.Align.CENTER);
+        tipPaint.setColor(0xFFFFFFFF);
+        c.drawText("PB", cx, bottom - h / 2 + 3.4f * d, tipPaint);
     }
 
     /** A smooth line through the points that never swings past them (monotone cubic curve). */
@@ -347,7 +358,7 @@ public class WcaProgressChart extends View {
             if (x < pLeft - 12 * d || x > pRight + 12 * d) continue;
             if (p.s > 0) {
                 float y = (float) (pTop + (hi - p.s) / (hi - lo) * ph);
-                if (p.ns) star(canvas, x, y, 6.5f * d, GREEN);
+                if (p.ns) pbMark(canvas, x, y, GREEN);
                 else {
                     fill.setColor(GREEN);
                     canvas.drawCircle(x, y, 2.6f * d, fill);
@@ -355,7 +366,7 @@ public class WcaProgressChart extends View {
             }
             if (showAvg && p.a > 0) {
                 float y = (float) (pTop + (hi - p.a) / (hi - lo) * ph);
-                if (p.na) star(canvas, x, y, 5.5f * d, GREY);
+                if (p.na) pbMark(canvas, x, y, GREY);
                 else {
                     fill.setColor(GREY);
                     canvas.drawCircle(x, y, 2.2f * d, fill);
@@ -371,8 +382,79 @@ public class WcaProgressChart extends View {
             canvas.drawLine(x, pTop, x, pBottom, cross);
             ring(canvas, x, p.s, hi, lo, ph, GREEN);
             if (showAvg) ring(canvas, x, p.a, hi, lo, ph, GREY);
+            tooltip(canvas, p, x);
         }
         canvas.restore();
+    }
+
+    /** A dark box next to the chosen point: the competition, its date, and the best single and average there. */
+    private void tooltip(Canvas canvas, WcaStats.Pt p, float px) {
+        String[] nd = namer == null ? null : namer.lookup(p.id);
+        String title = nd != null && nd[0] != null && !nd[0].isEmpty() ? nd[0] : p.id;
+        String date = nd != null && nd.length > 1 && nd[1] != null ? nd[1] : "";
+        float pad = 10 * d, lineH = 18 * d;
+        float w = Math.min(200 * d, (pRight - pLeft) * 0.85f);
+        int rows = 1 + (date.isEmpty() ? 0 : 1) + 1 + (showAvg ? 1 : 0);
+        float h = pad * 2 + rows * lineH + 4 * d;
+        float left = px + 14 * d;
+        if (left + w > pRight) left = px - 14 * d - w;
+        if (left < pLeft) left = pLeft;
+        float top = pTop + 6 * d;
+        android.graphics.RectF box = new android.graphics.RectF(left, top, left + w, top + h);
+        tipPaint.setTextAlign(Paint.Align.LEFT);
+        tipPaint.setStyle(Paint.Style.FILL);
+        tipPaint.setColor(0xFF12161C);
+        canvas.drawRoundRect(box, 10 * d, 10 * d, tipPaint);
+        tipPaint.setStyle(Paint.Style.STROKE);
+        tipPaint.setStrokeWidth(1f * d);
+        tipPaint.setColor(0xFF2A3038);
+        canvas.drawRoundRect(box, 10 * d, 10 * d, tipPaint);
+        tipPaint.setStyle(Paint.Style.FILL);
+        float y = top + pad + 12 * d;
+        tipPaint.setFakeBoldText(true);
+        tipPaint.setTextSize(13 * d);
+        tipPaint.setColor(0xFFFFFFFF);
+        canvas.drawText(android.text.TextUtils.ellipsize(title, tipPaint, w - 2 * pad, android.text.TextUtils.TruncateAt.END).toString(), left + pad, y, tipPaint);
+        if (!date.isEmpty()) {
+            y += lineH - 2 * d;
+            tipPaint.setFakeBoldText(false);
+            tipPaint.setTextSize(11 * d);
+            tipPaint.setColor(0x99FFFFFF);
+            canvas.drawText(date, left + pad, y, tipPaint);
+        }
+        y += lineH + 4 * d;
+        tipRow(canvas, left, w, pad, y, "Best single", p.cs > 0 ? WcaFormat.formatResult(p.cs, ev, false) : "-", p.ns);
+        if (showAvg) {
+            y += lineH;
+            tipRow(canvas, left, w, pad, y, "Best average", p.ca > 0 ? WcaFormat.formatResult(p.ca, ev, true) : "-", p.na);
+        }
+    }
+
+    private void tipRow(Canvas canvas, float left, float w, float pad, float y, String label, String value, boolean pb) {
+        tipPaint.setTextAlign(Paint.Align.LEFT);
+        tipPaint.setFakeBoldText(false);
+        tipPaint.setTextSize(12 * d);
+        tipPaint.setColor(0xFFFFFFFF);
+        canvas.drawText(label, left + pad, y, tipPaint);
+        float right = left + w - pad;
+        if (pb) {
+            float bw = 22 * d, bh = 12 * d;
+            android.graphics.RectF r = new android.graphics.RectF(right - bw, y - bh + 2 * d, right, y + 2 * d);
+            fill.setColor(0xFFBDBDBD);
+            canvas.drawRoundRect(r, 4 * d, 4 * d, fill);
+            tipPaint.setFakeBoldText(true);
+            tipPaint.setTextSize(8.5f * d);
+            tipPaint.setTextAlign(Paint.Align.CENTER);
+            tipPaint.setColor(0xFF000000);
+            canvas.drawText("PB", right - bw / 2, y - 1.5f * d, tipPaint);
+            right -= bw + 6 * d;
+        }
+        tipPaint.setTextAlign(Paint.Align.RIGHT);
+        tipPaint.setFakeBoldText(true);
+        tipPaint.setTextSize(13 * d);
+        tipPaint.setColor(0xFFFFFFFF);
+        canvas.drawText(value, right, y, tipPaint);
+        tipPaint.setTextAlign(Paint.Align.LEFT);
     }
 
     private void ring(Canvas canvas, float x, long v, double hi, double lo, float ph, int color) {

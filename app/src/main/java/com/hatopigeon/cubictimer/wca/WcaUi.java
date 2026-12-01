@@ -669,10 +669,10 @@ public final class WcaUi {
 
     public static int badgeColor(String tag) {
         switch (tag) {
-            case "WR": return 0xFFFF5252;
-            case "NR": return 0xFF00E676;
+            case "WR": return 0xFFD32F2F;
+            case "NR": return 0xFF1B9E3E;
             case "PR": return 0xFFBDBDBD;
-            default: return 0xFFFFEB3B; // CR and the named continents (AsR, ER, ...)
+            default: return 0xFFFFC400; // CR and the named continents (AsR, ER, ...): same colours as the WCA website
         }
     }
 
@@ -680,7 +680,8 @@ public final class WcaUi {
         TextView b = new com.hatopigeon.cubictimer.wca.FlagTextView(ctx);
         b.setText(tag);
         b.setTextSize(10);
-        b.setTextColor(Color.BLACK);
+        String up = tag == null ? "" : tag.toUpperCase(java.util.Locale.US);
+        b.setTextColor("WR".equals(up) || "NR".equals(up) ? Color.WHITE : Color.BLACK);
         b.setTag("badge");
         b.setTypeface(b.getTypeface(), Typeface.BOLD);
         b.setPadding(dp(4), dp(1), dp(4), dp(1));
@@ -738,6 +739,15 @@ public final class WcaUi {
         f.addView(slot, new LinearLayout.LayoutParams(wide ? ViewGroup.LayoutParams.WRAP_CONTENT : dp(28),
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         return f;
+    }
+
+    /** The same back arrow as the settings screen (not a text arrow, which looks too long and thick). */
+    public ImageView backArrow() {
+        ImageView b = new ImageView(ctx);
+        b.setImageResource(R.drawable.ic_arrow_back_black_24dp);
+        b.setColorFilter(text);
+        b.setPadding(dp(8), dp(8), dp(16), dp(8));
+        return b;
     }
 
     /** A heading or note with a solid, themed background (never transparent). */

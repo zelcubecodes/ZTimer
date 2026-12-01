@@ -579,6 +579,101 @@ public class WcaResultsFragment extends Fragment {
         return extras;
     }
 
+    /** The parts of the competitor page, in their default order. */
+    private static final String[][] SECTIONS = {
+            {"card", "Competitor card"}, {"top", "Where you stand"}, {"upcoming", "Upcoming competitions"},
+            {"history", "Previous results"}, {"pr", "Personal records"}, {"progress", "Progress graph"},
+            {"records", "Records"}, {"podiums", "Championship podiums"}, {"kinch", "Kinch score"}, {"sor", "Sum of ranks"}};
+
+    private android.content.SharedPreferences layoutPrefs() {
+        return requireContext().getSharedPreferences("wca_layout", android.content.Context.MODE_PRIVATE);
+    }
+
+    private List<String> layoutOrder() {
+        List<String> out = new ArrayList<>();
+        String saved = layoutPrefs().getString("order", "");
+        for (String k : saved.split(",")) {
+            for (String[] sec : SECTIONS) if (sec[0].equals(k) && !out.contains(k)) out.add(k);
+        }
+        for (String[] sec : SECTIONS) if (!out.contains(sec[0])) out.add(sec[0]);
+        return out;
+    }
+
+    private java.util.Set<String> layoutHidden() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        String saved = layoutPrefs().getString("hidden", "");
+        for (String k : saved.split(",")) if (!k.isEmpty()) out.add(k);
+        return out;
+    }
+
+    private void saveLayout(List<String> order, java.util.Set<String> hidden) {
+        layoutPrefs().edit().putString("order", android.text.TextUtils.join(",", order))
+                .putString("hidden", android.text.TextUtils.join(",", hidden)).apply();
+    }
+
+    /** Choose what shows on the competitor page and in which order. Changes apply when the window closes. */
+    private void showCustomizeDialog() {
+        final List<String> order = layoutOrder();
+        final java.util.Set<String> hidden = layoutHidden();
+        final LinearLayout list = new LinearLayout(requireContext());
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
+        final Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            list.removeAllViews();
+            for (int i = 0; i < order.size(); i++) {
+                final int pos = i;
+                final String sid = order.get(i);
+                String label = sid;
+                for (String[] sec : SECTIONS) if (sec[0].equals(sid)) label = sec[1];
+                LinearLayout row = new LinearLayout(requireContext());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                android.widget.CheckBox cb = new android.widget.CheckBox(requireContext());
+                cb.setText(label);
+                cb.setChecked(!hidden.contains(sid));
+                cb.setOnCheckedChangeListener((b, on) -> {
+                    if (on) hidden.remove(sid); else hidden.add(sid);
+                    saveLayout(order, hidden);
+                });
+                row.addView(cb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                TextView up = ui.text("\u25B2", 18, true, pos == 0 ? 0.3f : 1f);
+                up.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
+                up.setOnClickListener(v -> {
+                    if (pos == 0) return;
+                    order.add(pos - 1, order.remove(pos));
+                    saveLayout(order, hidden);
+                    fill[0].run();
+                });
+                TextView down = ui.text("\u25BC", 18, true, pos == order.size() - 1 ? 0.3f : 1f);
+                down.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
+                down.setOnClickListener(v -> {
+                    if (pos >= order.size() - 1) return;
+                    order.add(pos + 1, order.remove(pos));
+                    saveLayout(order, hidden);
+                    fill[0].run();
+                });
+                row.addView(up);
+                row.addView(down);
+                list.addView(row);
+            }
+        };
+        fill[0].run();
+        ScrollView sv = new ScrollView(requireContext());
+        sv.addView(list);
+        new android.app.AlertDialog.Builder(requireContext())
+                .setTitle("Customize this page")
+                .setView(sv)
+                .setPositiveButton("Done", null)
+                .setNeutralButton("Reset", (d, w) -> {
+                    layoutPrefs().edit().clear().apply();
+                })
+                .setOnDismissListener(d -> {
+                    if (isAdded() && profileJson != null && onProfile) render();
+                })
+                .show();
+    }
+
     private void addCompareButton(final String id) {
         LinearLayout row = new LinearLayout(requireContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -590,7 +685,10 @@ public class WcaResultsFragment extends Fragment {
             extras().showPicker(body, id);
             scroll.post(() -> scroll.scrollTo(0, 0));
         });
-        row.addView(pill);
+        row.addView(pill, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
+        TextView custom = ui.pill("Customize", false);
+        custom.setOnClickListener(v -> showCustomizeDialog());
+        row.addView(custom);
         body.addView(row, ui.matchWrap(0, 4, 0, 4));
     }
 
@@ -823,7 +921,7 @@ public class WcaResultsFragment extends Fragment {
                 }
                 head.addView(row2, ui.matchWrap(0, 6, 0, 0));
             }
-            body.addView(head, ui.matchWrap(0, 4, 0, 4));
+            final LinearLayout headCard = head;
 
             if (fromCache) {
                 status.setText("");
@@ -835,16 +933,27 @@ public class WcaResultsFragment extends Fragment {
 
             JSONArray allResults = new JSONArray(resultsJson);
             List<WcaStats.Comp> walked = WcaStats.walk(allResults, compInfo);
-            addCompareButton(id);
-            addTopCard(root.optJSONObject("personal_records"), country);
-            extras().addKinchCard(body, root.optJSONObject("personal_records"));
-            extras().addSumRanksCard(body, person, root.optJSONObject("personal_records"));
-            addPersonalRecords(root.optJSONObject("personal_records"));
-            addProgressCard(walked);
-            addUpcomingCard(id, country);
-            addRecordsList(allResults);
-            addChampionshipPodiums(allResults, country);
-            addHistory(allResults);
+            final String idF = id;
+            final JSONObject prJson = root.optJSONObject("personal_records");
+            final JSONObject personF = person;
+            addCompareButton(idF);
+            // Every part of this page can be moved and switched off (see "Customize"), so each one is a small block of its own.
+            java.util.Map<String, Runnable> parts = new java.util.HashMap<>();
+            parts.put("card", () -> body.addView(headCard, ui.matchWrap(0, 4, 0, 4)));
+            parts.put("top", () -> addTopCard(prJson, country));
+            parts.put("upcoming", () -> addUpcomingCard(idF, country));
+            parts.put("history", () -> addHistory(allResults));
+            parts.put("pr", () -> addPersonalRecords(prJson));
+            parts.put("progress", () -> addProgressCard(walked));
+            parts.put("records", () -> addRecordsList(allResults));
+            parts.put("podiums", () -> addChampionshipPodiums(allResults, country));
+            parts.put("kinch", () -> extras().addKinchCard(body, prJson));
+            parts.put("sor", () -> extras().addSumRanksCard(body, personF, prJson));
+            java.util.Set<String> hidden = layoutHidden();
+            for (String sid : layoutOrder()) {
+                Runnable r = parts.get(sid);
+                if (r != null && !hidden.contains(sid)) r.run();
+            }
         } catch (Exception e) {
             e.printStackTrace();
             status.setText("Couldn't read data for " + openId + ".");
@@ -1113,7 +1222,7 @@ public class WcaResultsFragment extends Fragment {
             key.append("- - - Average");
             key.setSpan(new android.text.style.ForegroundColorSpan(0xFF8A90A8), a1, key.length(), 0);
         }
-        key.append("     \u2605 new personal best");
+        key.append("     PB = new personal best");
         TextView legend = ui.text("", 12, true, 0.9f);
         legend.setText(key);
         holder.addView(legend, ui.matchWrap(0, 0, 0, 6));
@@ -1122,37 +1231,10 @@ public class WcaResultsFragment extends Fragment {
         chart.setData(pts, progressEv, showAvg, ui.safe);
         final TextView detail = ui.text("Tap a point to see that competition. Pinch or double tap to zoom, drag to move.",
                 13, false, 0.85f);
-        chart.setOnSelect(index -> {
-            if (index < 0 || index >= pts.size()) return;
-            WcaStats.Pt p = pts.get(index);
-            StringBuilder sb = new StringBuilder();
-            sb.append(compLabel(p.id));
-            String date = compInfoDate(p.id);
-            if (!date.isEmpty()) sb.append("  \u00B7  ").append(date);
-            sb.append("\nSingle: ").append(p.cs > 0 ? WcaFormat.formatResult(p.cs, progressEv, false) : "-");
-            if (p.ns) sb.append("  \u2605 new PB");
-            if (showAvg) {
-                sb.append("\nAverage: ").append(p.ca > 0 ? WcaFormat.formatResult(p.ca, progressEv, true) : "-");
-                if (p.na) sb.append("  \u2605 new PB");
-            }
-            sb.append("\nBest single so far: ").append(p.s > 0 ? WcaFormat.formatResult(p.s, progressEv, false) : "-");
-            if (showAvg) sb.append("   Best average so far: ").append(p.a > 0 ? WcaFormat.formatResult(p.a, progressEv, true) : "-");
-            detail.setText(sb.toString());
-        });
+        chart.setNamer(id -> new String[]{compLabel(id), compInfoDate(id)});
+        chart.setOnSelect(index -> detail.setText(index < 0 ? "Tap a point to see that competition. Pinch to zoom, drag to move." : ""));
         holder.addView(chart, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(250)));
 
-        LinearLayout zoom = new LinearLayout(requireContext());
-        zoom.setOrientation(LinearLayout.HORIZONTAL);
-        TextView in = ui.pill("+", false);
-        in.setOnClickListener(v -> chart.zoomBy(0.6f));
-        TextView out = ui.pill("\u2212", false);
-        out.setOnClickListener(v -> chart.zoomBy(1.6f));
-        TextView reset = ui.pill("Reset zoom", false);
-        reset.setOnClickListener(v -> chart.resetZoom());
-        zoom.addView(in, ui.lp(ui.dp(48), ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
-        zoom.addView(out, ui.lp(ui.dp(48), ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
-        zoom.addView(reset, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0));
-        holder.addView(zoom, ui.matchWrap(0, 6, 0, 6));
         holder.addView(detail, ui.matchWrap(0, 2, 0, 0));
     }
 
@@ -1165,11 +1247,11 @@ public class WcaResultsFragment extends Fragment {
         for (int i = pts.size() - 1; i >= 0; i--) {
             WcaStats.Pt p = pts.get(i);
             holder.addView(tableRow(compLabel(p.id),
-                    (p.cs > 0 ? WcaFormat.formatResult(p.cs, progressEv, false) : "-") + (p.ns ? " \u2605" : ""),
-                    showAvg ? (p.ca > 0 ? WcaFormat.formatResult(p.ca, progressEv, true) : "-") + (p.na ? " \u2605" : "") : "",
+                    (p.cs > 0 ? WcaFormat.formatResult(p.cs, progressEv, false) : "-") + (p.ns ? "  PB" : ""),
+                    showAvg ? (p.ca > 0 ? WcaFormat.formatResult(p.ca, progressEv, true) : "-") + (p.na ? "  PB" : "") : "",
                     false));
         }
-        holder.addView(ui.text("\u2605 = a new personal best at that competition", 12, false, 0.75f), ui.matchWrap(0, 6, 0, 0));
+        holder.addView(ui.text("PB = a new personal best at that competition", 12, false, 0.75f), ui.matchWrap(0, 6, 0, 0));
     }
 
     private View tableRow(String a, String b, String c, boolean head) {
@@ -1432,16 +1514,22 @@ public class WcaResultsFragment extends Fragment {
         return o != null && o.optInt(key, -1) == 1;
     }
 
-    /** A cell of the personal records table. Ranks are grey, and red when the person holds the record. */
+    /** A cell of the personal records table. Ranks are grey; 1st is orange and the rest of the top ten green. */
     private TextView prCell(String s, int widthDp, boolean bold, boolean left, boolean record) {
         TextView t = ui.text(s, 14, bold, 1f);
         t.setGravity(left ? Gravity.START : Gravity.END);
         t.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT));
         t.setPadding(0, 0, ui.dp(10), 0);
-        if (record) {
-            t.setTextColor(0xFFE53935);
-        } else if (!bold && !left) {
-            t.setAlpha(0.65f);
+        if (!bold && !left && !s.isEmpty()) {
+            int v = -1;
+            try {
+                v = Integer.parseInt(s.trim());
+            } catch (Exception ignored) {
+            }
+            // Like the WCA website: 1st is orange, the rest of the top ten green, anything else plain grey
+            if (v == 1) t.setTextColor(0xFFFF9E80);
+            else if (v > 1 && v <= 10) t.setTextColor(0xFF4CAF50);
+            else t.setAlpha(0.65f);
         }
         return t;
     }
@@ -1994,6 +2082,9 @@ public class WcaResultsFragment extends Fragment {
     }
 
     /** What the Competitions page shows when nothing is searched: starred competitions, then recent ones. */
+    /** Which list the Competitions home shows: 0 = starred, 1 = recent (-1 = choose when first shown). */
+    private int compHomeTab = -1;
+
     private void showCompHome() {
         if (body == null) return;
         compHomeShown = true;
@@ -2008,8 +2099,90 @@ public class WcaResultsFragment extends Fragment {
             return;
         }
         status.setText("");
-        addCompList("STARRED", starred);
-        addCompList("RECENT", recent);
+        if (compHomeTab < 0) compHomeTab = starred.isEmpty() ? 1 : 0;
+        body.addView(compHomeTabs(), ui.matchWrap(0, 0, 0, 8));
+        List<String[]> shown = compHomeTab == 0 ? starred : recent;
+        if (shown.isEmpty()) {
+            body.addView(ui.text(compHomeTab == 0 ? "Nothing starred yet. Tap the star on a competition to keep it here."
+                    : "No recent competitions yet.", 13, false, 0.8f), ui.matchWrap(4, 6, 4, 6));
+        }
+        for (String[] c : shown) {
+            body.addView(compCard(c[0], c[1].isEmpty() ? c[0] : c[1]), ui.matchWrap(0, 3, 0, 3));
+        }
+    }
+
+    /** Starred / Recent bar, styled like the tabs in WCA Live. */
+    private View compHomeTabs() {
+        LinearLayout bar = new LinearLayout(requireContext());
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setBackground(ui.rounded(ui.itemBg, ui.dp(8)));
+        String[] names = {"Starred", "Recent"};
+        for (int i = 0; i < names.length; i++) {
+            final int mode = i;
+            LinearLayout col = new LinearLayout(requireContext());
+            col.setOrientation(LinearLayout.VERTICAL);
+            TextView t = ui.text(names[i], 13, true, 1f);
+            t.setTextColor(ui.itemText);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setPadding(ui.dp(2), ui.dp(12), ui.dp(2), ui.dp(10));
+            t.setAlpha(i == compHomeTab ? 1f : 0.6f);
+            View line = new View(requireContext());
+            line.setBackgroundColor(i == compHomeTab ? 0xFFE91E63 : 0x00000000);
+            col.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            col.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(3)));
+            col.setOnClickListener(v -> {
+                compHomeTab = mode;
+                showCompHome();
+            });
+            bar.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        return bar;
+    }
+
+    /** A competition card the same size and layout as the ones in WCA Live: flag, name, dates, star. */
+    private View compCard(final String id, final String name) {
+        LinearLayout card = ui.card(false);
+        LinearLayout top = new LinearLayout(requireContext());
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView flag = ui.text("", 26, false, 1f);
+        flag.setGravity(Gravity.CENTER);
+        top.addView(flag, ui.lp(ui.dp(44), ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
+        WcaNames.lookupCompCountry(id, (cid, iso) -> {
+            if (isAdded()) flag.setText(WcaFlags.emoji(iso));
+        });
+        LinearLayout mid = new LinearLayout(requireContext());
+        mid.setOrientation(LinearLayout.VERTICAL);
+        mid.addView(ui.text(name, 16, true, 1f));
+        String when = prettyDate(compDate(id));
+        if (!when.isEmpty()) mid.addView(ui.text(when, 13, false, 0.8f));
+        top.addView(mid, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
+        ((LinearLayout.LayoutParams) mid.getLayoutParams()).weight = 1f;
+        final android.widget.ImageView star = ui.iconButton(store.isFavoriteComp(id)
+                ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, ui.safe);
+        star.setOnClickListener(v -> {
+            store.toggleFavoriteComp(id, name);
+            star.setImageDrawable(ui.tinted(store.isFavoriteComp(id)
+                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, ui.safe));
+            ui.pop(star);
+            if (compHomeTab == 0) showCompHome();
+        });
+        top.addView(star);
+        card.addView(top);
+        card.setOnClickListener(v -> showCompetitionPage(id, name));
+        return card;
+    }
+
+    /** 2026-12-04 -> Dec 4, 2026 (empty when the date is not known). */
+    private static String prettyDate(String iso) {
+        if (iso == null || iso.length() < 10) return "";
+        try {
+            java.util.Date d = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso.substring(0, 10));
+            return new java.text.SimpleDateFormat("MMM d, yyyy", Locale.US).format(d);
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     /** Redraws the home list when starred or recent competitions changed (for example after starring one in WCA Live). */
@@ -2018,20 +2191,6 @@ public class WcaResultsFragment extends Fragment {
         String sig = compSignature(store.getComps("fav_comps"), store.getComps("recent_comps"));
         if (sig.equals(compHomeSig)) return;
         showCompHome();
-    }
-
-    private void addCompList(String title, List<String[]> list) {
-        if (list.isEmpty()) return;
-        body.addView(ui.text(title, 12, true, 0.7f), ui.matchWrap(4, 10, 4, 4));
-        for (String[] c : list) {
-            Hit h = new Hit();
-            h.id = c[0];
-            h.title = c[1].isEmpty() ? c[0] : c[1];
-            h.sub = c[0];
-            LinearLayout card = ui.card(false);
-            card.addView(hitRow(h, true, true));
-            body.addView(card, ui.matchWrap(0, 3, 0, 3));
-        }
     }
 
     // ---------------------------------------------------------------- competition page
@@ -2048,8 +2207,7 @@ public class WcaResultsFragment extends Fragment {
         LinearLayout header = new LinearLayout(requireContext());
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = ui.text("\u2190", 26, true, 1f);
-        back.setPadding(ui.dp(8), ui.dp(4), ui.dp(16), ui.dp(4));
+        android.widget.ImageView back = ui.backArrow();
         back.setOnClickListener(v -> {
             if (compsMode()) {
                 status.setText("Search for a competition. Star one to keep it here.");

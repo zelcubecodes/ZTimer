@@ -206,9 +206,8 @@ public final class WcaExtras {
         return sb.toString();
     }
 
-    private TextView backArrow() {
-        TextView back = ui.text("\u2190", 26, true, 1f);
-        back.setPadding(ui.dp(8), ui.dp(4), ui.dp(16), ui.dp(4));
+    private View backArrow() {
+        android.widget.ImageView back = ui.backArrow();
         back.setOnClickListener(v -> host.back());
         return back;
     }
