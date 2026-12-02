@@ -1,0 +1,29 @@
+name: WCA upcoming registrations sync
+on:
+  schedule:
+    - cron: '17 */3 * * *'      # every 3 hours
+  workflow_dispatch:
+    inputs:
+      force_full:
+        description: 'Re-read every competition now (ignore how recently it was read)'
+        required: false
+        default: 'false'
+permissions:
+  contents: read
+concurrency:
+  group: wca-upcoming-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/wca-upcoming-sync.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FORCE_FULL: ${{ github.event.inputs.force_full == 'true' && '1' || '0' }}
