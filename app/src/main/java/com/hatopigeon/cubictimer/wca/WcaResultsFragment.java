@@ -439,6 +439,21 @@ public class WcaResultsFragment extends Fragment {
         if (!h.sub.isEmpty()) col.addView(ui.text(h.sub, 12, false, 0.75f));
         row.addView(col, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 0, 0));
         ((LinearLayout.LayoutParams) col.getLayoutParams()).weight = 1f;
+        if (!comp) {
+            // Star a competitor right from the search list
+            final android.widget.ImageView starIv = ui.iconButton(store.isPinned(h.id)
+                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, ui.safe);
+            starIv.setContentDescription("Star this competitor");
+            starIv.setOnClickListener(v -> {
+                boolean now = store.togglePinned(h.id, h.title);
+                if (store.isFavoritePerson(h.id) != now) store.toggleFavoritePerson(h.id);
+                starIv.setImageDrawable(ui.tinted(now ? R.drawable.ic_wca_star_filled
+                        : R.drawable.ic_wca_star_outline, 24, ui.safe));
+                ui.pop(starIv);
+                renderPinned();
+            });
+            row.addView(starIv);
+        }
         row.setOnClickListener(v -> {
             hideKeyboard();
             hideSuggestions();
@@ -583,7 +598,7 @@ public class WcaResultsFragment extends Fragment {
     private static final String[][] SECTIONS = {
             {"card", "Competitor card"}, {"top", "Where you stand"}, {"upcoming", "Upcoming competitions"},
             {"history", "Previous results"}, {"pr", "Personal records"}, {"progress", "Past results"},
-            {"records", "Records"}, {"podiums", "Championship podiums"}, {"kinch", "Kinch score"}, {"sor", "Sum of ranks"}};
+            {"kinch", "Kinch score"}, {"sor", "Sum of ranks"}};   // Records and Championship podiums are tabs of Previous results
 
     private android.content.SharedPreferences layoutPrefs() {
         return requireContext().getSharedPreferences("wca_layout", android.content.Context.MODE_PRIVATE);
@@ -956,11 +971,9 @@ public class WcaResultsFragment extends Fragment {
             parts.put("card", () -> body.addView(headCard, ui.matchWrap(0, 4, 0, 4)));
             parts.put("top", () -> addTopCard(prJson, country));
             parts.put("upcoming", () -> addUpcomingCard(idF, country));
-            parts.put("history", () -> addHistory(allResults));
+            parts.put("history", () -> addHistory(allResults, country));
             parts.put("pr", () -> addPersonalRecords(prJson));
             parts.put("progress", () -> addProgressCard(walked));
-            parts.put("records", () -> addRecordsList(allResults));
-            parts.put("podiums", () -> addChampionshipPodiums(allResults, country));
             parts.put("kinch", () -> extras().addKinchCard(body, prJson));
             parts.put("sor", () -> extras().addSumRanksCard(body, personF, prJson));
             java.util.Set<String> hidden = layoutHidden();
@@ -1507,7 +1520,10 @@ public class WcaResultsFragment extends Fragment {
     private boolean showRecordsTable = false, showPodiumsTable = false;
 
     /** A heading that shows or hides its table when tapped. */
+    private boolean tabMode = false;   // true while Records / Championship podiums are drawn as a tab (no collapsible heading)
+
     private void addToggleSection(String title, final View content, final boolean podiums) {
+        if (tabMode) { body.addView(content, ui.matchWrap(0, 4, 0, 0)); return; }
         final TextView head = ui.label("", 18, true);
         final String t = title;
         final Runnable apply = () -> {
@@ -1683,8 +1699,12 @@ public class WcaResultsFragment extends Fragment {
     private LinearLayout historyBox;
     private JSONArray historyResults;
 
-    private void addHistory(JSONArray results) {
+    private String historyTab = "results";
+    private String historyIso = "";
+
+    private void addHistory(JSONArray results, String personIso) {
         historyResults = results;
+        historyIso = personIso == null ? "" : personIso;
         historyBox = new LinearLayout(requireContext());
         historyBox.setOrientation(LinearLayout.VERTICAL);
         body.addView(historyBox, ui.matchWrap(0, 0, 0, 0));
@@ -1726,6 +1746,42 @@ public class WcaResultsFragment extends Fragment {
         }
 
         body.addView(ui.label("Previous results", 18, true), ui.matchWrap(0, 14, 0, 6));
+
+        // Tabs, like the WCA website: Results | Records | Championship podiums
+        boolean hasRecs = false, hasPods = false;
+        for (JSONObject r : all) {
+            if (!regionTag(r, "regional_single_record").isEmpty() || !regionTag(r, "regional_average_record").isEmpty()) hasRecs = true;
+            String rt = r.optString("round_type_id");
+            int pos = r.optInt("pos", 0);
+            if ((rt.equals("f") || rt.equals("c")) && pos >= 1 && pos <= 3 && r.optLong("best") > 0
+                    && championshipLevel(compName(r.optString("competition_id")), historyIso) != 0) hasPods = true;
+        }
+        if ((historyTab.equals("records") && !hasRecs) || (historyTab.equals("podiums") && !hasPods)) historyTab = "results";
+        if (hasRecs || hasPods) {
+            LinearLayout tabs = new LinearLayout(requireContext());
+            tabs.setOrientation(LinearLayout.HORIZONTAL);
+            String[][] defs = {{"results", "Results"}, {"records", "Records"}, {"podiums", "Championship podiums"}};
+            for (final String[] d : defs) {
+                if (d[0].equals("records") && !hasRecs) continue;
+                if (d[0].equals("podiums") && !hasPods) continue;
+                TextView t = ui.pill(d[1], d[0].equals(historyTab));
+                t.setOnClickListener(v -> { historyTab = d[0]; shown = PAGE_SIZE; refillHistory(); });
+                tabs.addView(t, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(40), 0, 0, 6, 0));
+            }
+            android.widget.HorizontalScrollView tabScroll = new android.widget.HorizontalScrollView(requireContext());
+            tabScroll.setHorizontalScrollBarEnabled(false);
+            tabScroll.addView(tabs);
+            body.addView(tabScroll, ui.matchWrap(0, 0, 0, 6));
+        }
+        if (historyTab.equals("records") || historyTab.equals("podiums")) {
+            tabMode = true;
+            try {
+                if (historyTab.equals("records")) addRecordsList(results); else addChampionshipPodiums(results, historyIso);
+            } finally {
+                tabMode = false;
+            }
+            return;
+        }
 
         // Event picker: one icon per event the person has results in.
         android.widget.HorizontalScrollView pickScroll = new android.widget.HorizontalScrollView(requireContext());

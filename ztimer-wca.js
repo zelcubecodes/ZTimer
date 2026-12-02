@@ -369,13 +369,13 @@
   /* the competitor's picture: tries every address the WCA gives (v0 profile, then v1 profile); a flag shows only when none loads */
   function avatarBox(host, person, id) {
     var holder = $('<span class="zw-avh"></span>').appendTo(host), queue = [], tried = {}, busy = false, v1Done = false;
-    function add(a) { if (a) [a.url, a.thumb_url].forEach(function (u) { if (u && !tried[u] && queue.indexOf(u) < 0) queue.push(u); }); }
+    function add(a) { if (a && !a.is_default) [a.url, a.thumb_url].forEach(function (u) { if (u && !tried[u] && queue.indexOf(u) < 0) queue.push(u); }); }
     function flagBox() { holder.empty().append($('<span class="zw-flb"></span>').append(flagEl(person.country_iso2, true))); }
     function next() {
       var u = queue.shift();
       if (!u) { busy = false; if (!holder.find('img').length) { flagBox(); if (v1Done) extra(); } return; }
       tried[u] = 1; busy = true;
-      var im = $('<img class="zw-av" alt="" referrerpolicy="no-referrer">').on('error', function () { im.remove(); next(); }).on('load', function () { holder.find('.zw-flb').remove(); });
+      var im = $('<img class="zw-av" alt="" referrerpolicy="no-referrer">').on('error', function () { im.remove(); next(); }).on('load', function () { if (im[0].naturalWidth < 2) { im.remove(); next(); return; } holder.find('.zw-flb').remove(); });
       holder.append(im); im.attr('src', String(u).replace(/^http:/, 'https:'));
     }
     var extraTried = false;
@@ -709,8 +709,11 @@
         s.forEach(function (p) { list.append(personRow(p.id, p.name, p.iso, '')); });
       }
       function personRow(id, name, isoc, extra) {
+        var sb = $('<button class="zw-star" title="Star this competitor" aria-label="Star this competitor"></button>').toggleClass('on', pstarOn(id)).html(STAR_SVG).on('click', function (e) {
+          e.stopPropagation(); sb.toggleClass('on', togglePStar({ id: id, name: name, iso: isoc })); if (lastQ.length < 2) showSaved();
+        });
         return $('<div class="zw-card zw-row"></div>').append($('<span class="zw-fl"></span>').append(flagEl(isoc)),
-          $('<div class="zw-grow"></div>').append($('<b></b>').text(name), $('<span class="zw-sm"></span>').text(id + (extra ? '  \u00B7  ' + extra : ''))), $('<i class="zw-chev"></i>'))
+          $('<div class="zw-grow"></div>').append($('<b></b>').text(name), $('<span class="zw-sm"></span>').text(id + (extra ? '  \u00B7  ' + extra : ''))), sb, $('<i class="zw-chev"></i>'))
           .on('click', function () { profile(id); });
       }
       function search(q) {
