@@ -490,11 +490,7 @@
 
   /* the cards */
   function solveSpec(x, d, a, i, img) {
-    var badges = [], ex = a && i != null ? i : null;
-    if (ex != null) {
-      var pb = x.t !== Infinity && ex > 0; for (var k = 0; k < ex && pb; k++) if (a[k].t <= x.t) pb = false;
-      if (pb) badges.unshift('PB');
-    }
+    var badges = [], ex = a && i != null ? i : null;   /* no PB badge on the card, even for a personal best (the app's card has none either) */
     if (x.pen > 0 && x.t !== Infinity) badges.push('+2');
     return { big: timeText(x.t), side: [[eventName(), '700', 50, 1], [d ? fmtDate(x.ts) : '', '600', 42, 0.9]].concat(ex != null ? [['Solve #' + (ex + 1), '600', 36, 0.9]] : []), body: bodySolve(x, img, badges.slice(0, 4)) };
   }

@@ -533,12 +533,7 @@ public final class SolveCard {
         List<String> badges = new ArrayList<>();
         if (t != null && t.length > 0) {
             s.side.add(new Side("Solve #" + t.length, false, 36f, 230));
-            long mine = t[t.length - 1];
-            boolean pb = mine >= 0 && t.length > 1;
-            for (int k = 0; k < t.length - 1 && pb; k++) {
-                if (t[k] >= 0 && t[k] <= mine) pb = false;
-            }
-            if (pb) badges.add("PB");
+            // no PB badge on the card, even for a personal best (the website's card has none either)
         }
         if (plus2) badges.add("+2");
         s.body = solveBody(solve, scrambleImage, badges.size() > 4 ? badges.subList(0, 4) : badges);

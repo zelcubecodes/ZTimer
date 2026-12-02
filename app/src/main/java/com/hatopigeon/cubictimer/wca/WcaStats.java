@@ -271,6 +271,82 @@ public final class WcaStats {
 
     // ---------------------------------------------------------------- upcoming registered competitions
 
+    public interface ServerUpcoming {
+        /** found rows: {id, name, start, end, iso, city, events}; syncedAt may be empty; error is null on success. */
+        void done(List<String[]> found, String syncedAt, String error);
+    }
+
+    private static String eventLabel(String id) {
+        switch (id) {
+            case "333": return "3x3x3"; case "222": return "2x2x2"; case "444": return "4x4x4"; case "555": return "5x5x5";
+            case "666": return "6x6x6"; case "777": return "7x7x7"; case "333bf": return "3x3x3 Blindfolded";
+            case "333fm": return "3x3x3 Fewest Moves"; case "333oh": return "3x3x3 One-Handed"; case "clock": return "Clock";
+            case "minx": return "Megaminx"; case "pyram": return "Pyraminx"; case "skewb": return "Skewb"; case "sq1": return "Square-1";
+            case "444bf": return "4x4x4 Blindfolded"; case "555bf": return "5x5x5 Blindfolded"; case "333mbf": return "3x3x3 Multi-Blind";
+            case "fto": return "Face-Turning Octahedron"; default: return id;
+        }
+    }
+
+    /**
+     * The upcoming competitions a competitor is registered for, in every country. A scheduled job (GitHub Actions) reads the
+     * public registration lists of all upcoming WCA competitions into the ZTimer database (supabase/ztimer_wca_upcoming.sql);
+     * this only asks that database for one WCA ID.
+     */
+    public static void upcomingFromServer(final android.content.Context ctx, final String wcaId, final ServerUpcoming cb) {
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> {
+            final List<String[]> out = new ArrayList<>();
+            String synced = "";
+            String error = null;
+            java.net.HttpURLConnection con = null;
+            try {
+                String base = ctx.getString(com.hatopigeon.cubicify.R.string.sync_supabase_url).trim();
+                String key = ctx.getString(com.hatopigeon.cubicify.R.string.sync_supabase_key).trim();
+                if (base.isEmpty() || key.isEmpty()) throw new Exception("not set up");
+                if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+                con = (java.net.HttpURLConnection) new java.net.URL(base + "/rest/v1/rpc/zt_wca_upcoming").openConnection();
+                con.setConnectTimeout(15000);
+                con.setReadTimeout(30000);
+                con.setRequestMethod("POST");
+                con.setRequestProperty("Content-Type", "application/json");
+                con.setRequestProperty("apikey", key);
+                con.setRequestProperty("Authorization", "Bearer " + key);
+                con.setDoOutput(true);
+                try (java.io.OutputStream os = con.getOutputStream()) {
+                    os.write(new JSONObject().put("p_wca_id", wcaId).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                int code = con.getResponseCode();
+                if (code < 200 || code >= 300) throw new Exception("Server answered " + code);
+                StringBuilder sb = new StringBuilder();
+                try (java.io.BufferedReader br = new java.io.BufferedReader(new java.io.InputStreamReader(con.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) sb.append(line);
+                }
+                JSONObject j = new JSONObject(sb.toString());
+                synced = j.isNull("synced_at") ? "" : j.optString("synced_at", "");
+                JSONArray a = j.optJSONArray("comps");
+                for (int i = 0; a != null && i < a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    StringBuilder ev = new StringBuilder();
+                    JSONArray ea = o.optJSONArray("event_ids");
+                    for (int k = 0; ea != null && k < ea.length(); k++) {
+                        if (ev.length() > 0) ev.append(", ");
+                        ev.append(eventLabel(ea.optString(k)));
+                    }
+                    out.add(new String[]{o.optString("id"), o.optString("name"), o.optString("start_date"), o.optString("end_date"),
+                            o.optString("country_iso2"), o.isNull("city") ? "" : o.optString("city"), ev.toString()});
+                }
+            } catch (Exception e) {
+                error = "not set up".equals(e.getMessage()) ? "Upcoming competitions are not set up yet." : "Could not load the upcoming competitions.";
+            } finally {
+                if (con != null) con.disconnect();
+            }
+            final String fs = synced, fe = error;
+            main.post(() -> cb.done(out, fs, fe));
+        }).start();
+    }
+
+
     public interface Upcoming {
         /** Called with the competitions found so far ({id, name, start, end, iso}) and whether the search is done. */
         void update(List<String[]> found, int checked, int total, boolean done);

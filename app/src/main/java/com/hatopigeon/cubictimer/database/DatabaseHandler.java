@@ -418,7 +418,7 @@ public class DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = this.getReadableDatabase();
         Cursor cursor = db.rawQuery("SELECT " + KEY_ID + ", " + KEY_TIME + ", " + KEY_PENALTY
                 + " FROM " + TABLE_TIMES + " WHERE " + KEY_TYPE + "=? AND " + KEY_SUBTYPE + "=? AND COALESCE("
-                + KEY_HISTORY + ",0)=? AND " + KEY_PENALTY + "!=" + PuzzleUtils.PENALTY_HIDETIME
+                + KEY_HISTORY + ",0)=CAST(? AS INTEGER) AND " + KEY_PENALTY + "!=" + PuzzleUtils.PENALTY_HIDETIME
                 + " ORDER BY " + KEY_DATE + ", " + KEY_ID,
                 new String[] { solve.getPuzzle(), solve.getSubtype(), solve.isHistory() ? "1" : "0" });
         try {

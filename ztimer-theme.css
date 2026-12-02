@@ -1208,3 +1208,33 @@ html.zt-dark .zw-wtabs{background:rgba(255,255,255,.08)}
 .zw-coll .zw-nums{display:flex;gap:22px;margin-top:8px;align-items:flex-end}
 .zw-coll .zw-nums b{font-size:34px;line-height:1;margin-right:4px}.zw-coll .zw-nums small{font-size:12px;opacity:.85}
 .zw-medals{background:#ffd21a;color:#161616}.zw-recs{background:#009b4d;color:#fff}
+
+/* ---- WCA competition page: left menu, info cards, upcoming events, map (ZTimer web) ---- */
+.zw-cp{display:flex;gap:14px;align-items:flex-start}
+.zw-cmenu{flex:none;width:200px;position:sticky;top:8px;display:flex;flex-direction:column;gap:4px;background:#fff;color:var(--zt-ink);border-radius:16px;padding:8px;box-shadow:0 3px 10px rgba(0,0,70,.15)}
+.zw-cmi{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:inherit;font:inherit;font-weight:700;font-size:14px;padding:10px 12px;border-radius:10px;cursor:pointer;text-align:left}
+.zw-cmi:hover{background:rgba(40,50,90,.08)}
+.zw-cmi.on{background:#0a4fc2;color:#fff}
+.zw-cmi.ext .zw-mi:last-child{margin-left:auto;opacity:.5}
+.zw-mi{display:inline-flex;flex:none}
+.zw-cpage{flex:1;min-width:0}
+@media(max-width:760px){.zw-cp{flex-direction:column;gap:8px}.zw-cmenu{width:100%;flex-direction:row;overflow-x:auto;position:static;padding:6px;scrollbar-width:none}.zw-cmi{width:auto;flex:none;white-space:nowrap;padding:8px 12px}}
+.zw-cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;align-items:start;margin-bottom:8px}
+.zw-stat2{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid #f0f2fa}
+.zw-stat2 small{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;opacity:.65}
+.zw-stat2 b{font-size:15px;word-break:break-word}
+.zw-stat2 a,.zw-md a{color:var(--zt-link)}
+.zw-md{font-size:14px;line-height:1.45;word-break:break-word}.zw-md p{margin:0 0 8px}.zw-md ul{margin:0 0 8px;padding-left:20px}
+.zw-evgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+.zw-evc{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;background:#f2f4fb;font-size:13px;font-weight:700}
+.zw-evc.main{outline:2px solid #0a4fc2}
+.zw-team{padding:8px 0}.zw-tav{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#ccd;flex:none}
+.zw-upev{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.zw-upe{display:inline-flex;font-size:18px}
+.zw-rdrow{align-items:flex-start}.zw-rdrow b{text-align:left;min-width:80px}
+.zw-click{cursor:pointer}
+.zw-chev.zw-down{transform:rotate(135deg)}
+.zw-avh{display:inline-flex;align-items:center;justify-content:center}
+.zw-hcompline{background:rgba(40,50,90,.06);font-weight:800}
+.zw-map{height:420px;border-radius:14px;overflow:hidden}
+.zw-pin{width:30px;height:30px;cursor:pointer}
+.zw-pop{display:flex;flex-direction:column;gap:4px;color:#161616;max-width:220px}.zw-pop .zw-btn{padding:6px 10px;margin-top:4px}

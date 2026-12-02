@@ -1272,117 +1272,45 @@ public class WcaResultsFragment extends Fragment {
     }
 
     /**
-     * Upcoming competitions the competitor is registered for. The WCA has no public list of that, so this checks the
-     * registrations of the next competitions in their own country, in the countries they competed in lately, and in
-     * any other country picked with the button.
+     * Upcoming competitions the competitor is registered for, in every country. A scheduled job reads the public
+     * registration lists of all upcoming WCA competitions into the ZTimer database; this asks it for one WCA ID.
      */
     private void addUpcomingCard(final String wcaId, final String iso) {
-        if (wcaId == null || wcaId.isEmpty() || iso == null || iso.length() != 2) return;
+        if (wcaId == null || wcaId.isEmpty()) return;
         final LinearLayout card = ui.card(false);
         card.addView(kicker("UPCOMING COMPETITIONS"));
         final LinearLayout list = new LinearLayout(requireContext());
         list.setOrientation(LinearLayout.VERTICAL);
-        final TextView status = ui.text("Checking registrations\u2026", 13, false, 0.8f);
-        list.addView(status);
+        list.addView(ui.text("Loading\u2026", 13, false, 0.8f));
         card.addView(list, ui.matchWrap(0, 6, 0, 0));
-        final TextView other = ui.pill("Check another country", false);
-        card.addView(other, ui.matchWrap(0, 8, 0, 0));
         body.addView(card, ui.matchWrap(0, 4, 0, 4));
         final String shownFor = wcaId;
-        final List<String> countries = new ArrayList<>();
-        countries.add(iso.toUpperCase(Locale.US));
-        final Runnable run = new Runnable() {
-            @Override
-            public void run() {
-                WcaStats.upcoming(wcaId, new ArrayList<>(countries), (found, checked, total, done) -> {
-                    if (!isAdded() || !shownFor.equals(lastShownId) || list.getParent() == null) return;
-                    list.removeAllViews();
-                    if (found.isEmpty()) {
-                        StringBuilder where = new StringBuilder();
-                        for (String c : countries) {
-                            if (where.length() > 0) where.append(", ");
-                            where.append(countryLabel(c).toLowerCase(Locale.US));
-                        }
-                        list.addView(ui.text(done
-                                ? "Not registered for any upcoming competition in " + where
-                                        + " (the next " + total + " were checked)."
-                                : "Checking registrations\u2026 " + checked + " of " + total, 13, false, 0.8f));
-                        return;
-                    }
-                    for (final String[] c : found) {
-                        LinearLayout row = new LinearLayout(requireContext());
-                        row.setOrientation(LinearLayout.VERTICAL);
-                        row.setPadding(0, ui.dp(6), 0, ui.dp(6));
-                        String f = WcaFlags.emoji(c[4]);
-                        row.addView(ui.text((f.isEmpty() ? "" : f + " ") + c[1], 15, true, 1f));
-                        row.addView(ui.text(c[2] + (c[3].equals(c[2]) || c[3].isEmpty() ? "" : " \u2013 " + c[3]), 12, false, 0.75f));
-                        // A competition that has not started has no live results, so this opens its own page
-                        row.setOnClickListener(v -> showCompetitionPage(c[0], c[1]));
-                        list.addView(row);
-                    }
-                    if (!done) list.addView(ui.text("Still checking\u2026 " + checked + " of " + total, 12, false, 0.7f));
-                });
+        WcaStats.upcomingFromServer(requireContext().getApplicationContext(), wcaId, (found, syncedAt, error) -> {
+            if (!isAdded() || !shownFor.equals(lastShownId) || list.getParent() == null) return;
+            list.removeAllViews();
+            if (error != null) {
+                list.addView(ui.text(error, 13, false, 0.8f));
+                return;
             }
-        };
-        other.setOnClickListener(v -> {
-            final List<String[]> pairs = new ArrayList<>();
-            for (String code : Locale.getISOCountries()) {
-                String n = new Locale("", code).getDisplayCountry(Locale.ENGLISH);
-                if (n != null && !n.isEmpty()) pairs.add(new String[]{n, code});
+            if (found.isEmpty()) {
+                list.addView(ui.text("Not registered for any upcoming competition.", 13, false, 0.8f));
+                return;
             }
-            Collections.sort(pairs, new Comparator<String[]>() {
-                @Override
-                public int compare(String[] x, String[] y) {
-                    return x[0].compareToIgnoreCase(y[0]);
-                }
-            });
-            String[] names = new String[pairs.size()];
-            for (int i = 0; i < names.length; i++) names[i] = pairs.get(i)[0];
-            new android.app.AlertDialog.Builder(requireContext())
-                    .setTitle("Check another country")
-                    .setItems(names, (d, which) -> {
-                        String code = pairs.get(which)[1];
-                        if (countries.contains(code)) return;
-                        countries.add(code);
-                        list.removeAllViews();
-                        list.addView(ui.text("Checking registrations\u2026", 13, false, 0.8f));
-                        run.run();
-                    })
-                    .show();
+            for (final String[] c : found) {
+                LinearLayout row = new LinearLayout(requireContext());
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(0, ui.dp(6), 0, ui.dp(6));
+                String f = WcaFlags.emoji(c[4]);
+                row.addView(ui.text((f.isEmpty() ? "" : f + " ") + c[1], 15, true, 1f));
+                row.addView(ui.text(c[2] + (c[3].equals(c[2]) || c[3].isEmpty() ? "" : " \u2013 " + c[3])
+                        + (c[5].isEmpty() ? "" : "  \u00B7  " + c[5]), 12, false, 0.75f));
+                if (!c[6].isEmpty()) row.addView(ui.text(c[6], 12, false, 0.65f));
+                // A competition that has not started has no live results, so this opens its own page
+                row.setOnClickListener(v -> showCompetitionPage(c[0], c[1]));
+                list.addView(row);
+            }
+            list.addView(ui.text("Registrations are read from the WCA a few times a day.", 11, false, 0.6f));
         });
-        // Countries this competitor competed in lately are checked too (found from their latest competitions)
-        final List<String> recent = new ArrayList<>();
-        try {
-            JSONArray all = new JSONArray(resultsJson);
-            for (int i = 0; i < all.length() && recent.size() < 6; i++) {
-                JSONObject o = all.optJSONObject(i);
-                String cid = o == null ? "" : o.optString("competition_id");
-                if (!cid.isEmpty() && !recent.contains(cid)) recent.add(cid);
-            }
-        } catch (Exception ignored) {
-        }
-        final boolean[] started = {false};
-        final Runnable go = () -> {
-            if (started[0]) return;
-            started[0] = true;
-            run.run();
-        };
-        if (recent.isEmpty()) {
-            go.run();
-            return;
-        }
-        final int[] left = {recent.size()};
-        for (String cid : recent) {
-            WcaNames.lookupCompCountry(cid, (c, cIso) -> {
-                if (started[0]) return;
-                if (cIso != null && cIso.length() == 2 && !countries.contains(cIso.toUpperCase(Locale.US)) && countries.size() < 5) {
-                    countries.add(cIso.toUpperCase(Locale.US));
-                }
-                if (--left[0] <= 0) go.run();
-            });
-        }
-        // Do not wait for lookups that never answer
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(go, 2500);
     }
 
     /** Number of solves that were not DNF/DNS, from the person's results. */
