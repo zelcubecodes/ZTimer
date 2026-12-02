@@ -44,6 +44,7 @@ create or replace function public.zt_wca_upcoming(p_wca_id text)
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
     'synced_at', (select last_run from public.zt_wca_sync_state where id = 1),
+    'known', (select count(*) from public.zt_wca_comps),
     'comps', coalesce((
       select jsonb_agg(jsonb_build_object(
                'id', c.id, 'name', c.name, 'city', c.city, 'country_iso2', c.country_iso2,

@@ -1238,3 +1238,25 @@ html.zt-dark .zw-wtabs{background:rgba(255,255,255,.08)}
 .zw-map{height:420px;border-radius:14px;overflow:hidden}
 .zw-pin{width:30px;height:30px;cursor:pointer}
 .zw-pop{display:flex;flex-direction:column;gap:4px;color:#161616;max-width:220px}.zw-pop .zw-btn{padding:6px 10px;margin-top:4px}
+
+/* ---- competitor page, laid out like the WCA site: the card on the left, everything else beside it; the card's boxes match the app ---- */
+.zw-pp{display:flex;gap:14px;align-items:flex-start}
+.zw-pleft{flex:none;width:320px;position:sticky;top:8px}
+.zw-pright{flex:1;min-width:0}
+@media(max-width:900px){.zw-pp{flex-direction:column;gap:0}.zw-pleft{width:100%;position:static}.zw-pright{width:100%}}
+.zw-prof2 .zw-ptop{display:flex;align-items:center;gap:14px}
+.zw-prof2 .zw-pav{flex:none;width:76px;height:76px;display:flex;align-items:center;justify-content:center}
+.zw-prof2 .zw-av{width:76px;height:76px;border-radius:50%;object-fit:cover;background:#ccd}
+.zw-prof2 .zw-flb{font-size:44px}
+.zw-pinfo{display:flex;flex-direction:column;gap:2px;min-width:0;text-align:left}
+.zw-prof2 .zw-pinfo h3{margin:0;font-size:20px;display:block;text-align:left;word-break:break-word}
+.zw-pctry{display:flex;align-items:center;gap:6px;font-size:14px}
+.zw-pacts{display:flex;flex-direction:column;gap:2px;align-self:flex-start}
+.zw-rf{font-size:20px}
+.zw-pboxes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.zw-pbox{border-radius:12px;background:#f2f4fb;padding:10px 8px;text-align:center;display:flex;flex-direction:column;gap:2px;justify-content:center;min-height:62px}
+html.zt-dark .zw-pbox{background:rgba(40,50,90,.12)}
+.zw-pbox b{font-size:20px}.zw-pbox small{font-size:12px;opacity:.7}
+.zw-mrow{display:inline-flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:17px}
+.zw-mrow i{font-style:normal}
+.zw-mrow .zw-bdg{font-size:12px;padding:4px 6px;margin:0;color:#fff;background:#d32f2f}.zw-mrow .zw-bdg.b-cr{background:#ffc400;color:#000}.zw-mrow .zw-bdg.b-nr{background:#1b9e3e}

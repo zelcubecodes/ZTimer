@@ -582,7 +582,7 @@ public class WcaResultsFragment extends Fragment {
     /** The parts of the competitor page, in their default order. */
     private static final String[][] SECTIONS = {
             {"card", "Competitor card"}, {"top", "Where you stand"}, {"upcoming", "Upcoming competitions"},
-            {"history", "Previous results"}, {"pr", "Personal records"}, {"progress", "Progress graph"},
+            {"history", "Previous results"}, {"pr", "Personal records"}, {"progress", "Past results"},
             {"records", "Records"}, {"podiums", "Championship podiums"}, {"kinch", "Kinch score"}, {"sor", "Sum of ranks"}};
 
     private android.content.SharedPreferences layoutPrefs() {
@@ -603,12 +603,14 @@ public class WcaResultsFragment extends Fragment {
         java.util.Set<String> out = new java.util.HashSet<>();
         String saved = layoutPrefs().getString("hidden", "");
         for (String k : saved.split(",")) if (!k.isEmpty()) out.add(k);
+        // Kinch score and Sum of ranks are off unless you switch them on (also for layouts saved before this)
+        if (layoutPrefs().getInt("hidden_v", 0) < 2) { out.add("kinch"); out.add("sor"); }
         return out;
     }
 
     private void saveLayout(List<String> order, java.util.Set<String> hidden) {
         layoutPrefs().edit().putString("order", android.text.TextUtils.join(",", order))
-                .putString("hidden", android.text.TextUtils.join(",", hidden)).apply();
+                .putString("hidden", android.text.TextUtils.join(",", hidden)).putInt("hidden_v", 2).apply();
     }
 
     /** Choose what shows on the competitor page and in which order. Changes apply when the window closes. */
@@ -921,6 +923,18 @@ public class WcaResultsFragment extends Fragment {
                 }
                 head.addView(row2, ui.matchWrap(0, 6, 0, 0));
             }
+            // Career (like the WCA site: this year minus the year in the WCA ID) and gender, which the website shows too
+            LinearLayout row3 = new LinearLayout(requireContext());
+            row3.setOrientation(LinearLayout.HORIZONTAL);
+            int startYear = 0;
+            try { startYear = Integer.parseInt(id.substring(0, 4)); } catch (Exception ignored) { }
+            int career = startYear > 1900 ? Math.max(0, java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - startYear) : 0;
+            row3.addView(statBox(career + (career == 1 ? " year" : " years"), "career", ""), statLp());
+            String genderRaw = person != null ? person.optString("gender", "") : "";
+            String genderTxt = "m".equalsIgnoreCase(genderRaw) ? "Male" : "f".equalsIgnoreCase(genderRaw) ? "Female" : "o".equalsIgnoreCase(genderRaw) ? "Other" : "";
+            if (!genderTxt.isEmpty()) row3.addView(statBox(genderTxt, "gender", ""), statLp());
+            else row3.addView(new View(requireContext()), statLp());
+            head.addView(row3, ui.matchWrap(0, 6, 0, 0));
             final LinearLayout headCard = head;
 
             if (fromCache) {
@@ -1155,7 +1169,7 @@ public class WcaResultsFragment extends Fragment {
         if (progressEv == null || !evs.contains(progressEv)) progressEv = evs.contains("333") ? "333" : evs.get(0);
 
         final LinearLayout card = ui.card(false);
-        card.addView(kicker("PROGRESS"));
+        card.addView(kicker("PAST RESULTS"));
         final android.widget.HorizontalScrollView evScroll = new android.widget.HorizontalScrollView(requireContext());
         evScroll.setHorizontalScrollBarEnabled(false);
         final LinearLayout evRow = new LinearLayout(requireContext());
