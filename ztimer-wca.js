@@ -310,7 +310,7 @@
       function paint() {
         clamp();
         function X(i) { return L + (i - st.start) / st.span * pw; }
-        var lo = Infinity, hi = 0; pts.forEach(function (p, i) { if (i < st.start - 1.01 || i > st.start + st.span + 1.01) return; if (p.s) { lo = Math.min(lo, p.s); hi = Math.max(hi, p.s); } if (!noAvg && p.a) { lo = Math.min(lo, p.a); hi = Math.max(hi, p.a); } });
+        var lo = Infinity, hi = 0; pts.forEach(function (p, i) { if (i < st.start - 1.01 || i > st.start + st.span + 1.01) return; if (p.cs) { lo = Math.min(lo, p.cs); hi = Math.max(hi, p.cs); } if (!noAvg && p.ca) { lo = Math.min(lo, p.ca); hi = Math.max(hi, p.ca); } });
         if (lo === Infinity) { lo = 0; hi = 1; } if (hi === lo) { hi += 1; lo -= 1; } var pd = (hi - lo) * 0.12; lo -= pd; hi += pd;
         function Y(v) { return T + (hi - v) / (hi - lo) * ph; }
         var g = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="zw-svg" role="img" aria-label="Progress"><defs><clipPath id="zwcp"><rect x="' + (L - 6) + '" y="' + (T - 8) + '" width="' + (pw + 14) + '" height="' + (ph + 14) + '"/></clipPath></defs>';
@@ -318,14 +318,14 @@
         var lastYear = 0, shownX = -99;
         pts.forEach(function (p, i) { var x = X(i); if (x < L - 1 || x > W - Rr + 1) return; var yr = compYear(p.id); if (yr && yr !== lastYear) { lastYear = yr; if (x - shownX > 44) { shownX = x; g += '<text x="' + x.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" class="zw-gt">' + yr + '</text>'; } } });
         g += '<g clip-path="url(#zwcp)">';
-        function line(key, cls) { var xs = [], ys = []; pts.forEach(function (p, i) { if (p[key]) { xs.push(X(i)); ys.push(Y(p[key])); } }); return xs.length > 1 ? '<path d="' + smoothPath(xs, ys) + '" class="' + cls + '"/>' : ''; }
-        if (!noAvg) g += line('a', 'zw-la'); g += line('s', 'zw-ls');
+        function line(key, cls) { var xs = [], ys = []; pts.forEach(function (p, i) { if (p[key]) { xs.push(X(i)); ys.push(Y(p[key])); } }); if (xs.length < 2) return ''; var d = 'M' + xs[0].toFixed(1) + ' ' + ys[0].toFixed(1); for (var q = 1; q < xs.length; q++) d += 'L' + xs[q].toFixed(1) + ' ' + ys[q].toFixed(1); return '<path d="' + d + '" class="' + cls + '"/>'; }
+        if (!noAvg) g += line('ca', 'zw-la'); g += line('cs', 'zw-ls');
         pts.forEach(function (p, i) {
           var x = X(i); if (x < L - 12 || x > W - Rr + 12) return;
-          if (p.s) g += p.ns ? pbMark(x, Y(p.s), 'zw-ps') : '<circle cx="' + x.toFixed(1) + '" cy="' + Y(p.s).toFixed(1) + '" r="2.6" class="zw-pd"/>';
-          if (!noAvg && p.a) g += p.na ? pbMark(x, Y(p.a), 'zw-pa') : '<circle cx="' + x.toFixed(1) + '" cy="' + Y(p.a).toFixed(1) + '" r="2.2" class="zw-pad"/>';
+          if (p.cs) g += p.ns ? pbMark(x, Y(p.cs), 'zw-ps') : '<circle cx="' + x.toFixed(1) + '" cy="' + Y(p.cs).toFixed(1) + '" r="2.6" class="zw-pd"/>';
+          if (!noAvg && p.ca) g += p.na ? pbMark(x, Y(p.ca), 'zw-pa') : '<circle cx="' + x.toFixed(1) + '" cy="' + Y(p.ca).toFixed(1) + '" r="2.2" class="zw-pad"/>';
         });
-        if (st.sel >= 0) { var sp = pts[st.sel], sx = X(st.sel); g += '<line x1="' + sx.toFixed(1) + '" x2="' + sx.toFixed(1) + '" y1="' + T + '" y2="' + (T + ph) + '" class="zw-cross"/>'; if (sp.s) g += '<circle cx="' + sx.toFixed(1) + '" cy="' + Y(sp.s).toFixed(1) + '" r="5" class="zw-sel1"/>'; if (!noAvg && sp.a) g += '<circle cx="' + sx.toFixed(1) + '" cy="' + Y(sp.a).toFixed(1) + '" r="5" class="zw-sel2"/>'; }
+        if (st.sel >= 0) { var sp = pts[st.sel], sx = X(st.sel); g += '<line x1="' + sx.toFixed(1) + '" x2="' + sx.toFixed(1) + '" y1="' + T + '" y2="' + (T + ph) + '" class="zw-cross"/>'; if (sp.cs) g += '<circle cx="' + sx.toFixed(1) + '" cy="' + Y(sp.cs).toFixed(1) + '" r="5" class="zw-sel1"/>'; if (!noAvg && sp.ca) g += '<circle cx="' + sx.toFixed(1) + '" cy="' + Y(sp.ca).toFixed(1) + '" r="5" class="zw-sel2"/>'; }
         g += '</g>';
         svgBox.html(g + '</svg>'); chart.css('touch-action', zoomed() ? 'none' : 'pan-y');
         showTip();
@@ -366,28 +366,36 @@
   var V1C = {}, CMC = {};
   function v1Person(id) { return V1C[id] || (V1C[id] = get(V1 + '/persons/' + id).catch(function () { delete V1C[id]; return null; })); }
   function personComps(id) { return CMC[id] || (CMC[id] = get(WCA + '/persons/' + id + '/competitions').catch(function () { delete CMC[id]; return null; })); }
-  /* the competitor's picture: tries every address the WCA gives (v0 profile, then v1 profile); a flag shows only when none loads */
-  function avatarBox(host, person, id) {
-    var holder = $('<span class="zw-avh"></span>').appendTo(host), queue = [], tried = {}, busy = false, v1Done = false;
-    function add(a) { if (a && !a.is_default) [a.url, a.thumb_url].forEach(function (u) { if (u && !tried[u] && queue.indexOf(u) < 0) queue.push(u); }); }
-    function flagBox() { holder.empty().append($('<span class="zw-flb"></span>').append(flagEl(person.country_iso2, true))); }
-    function next() {
-      var u = queue.shift();
-      if (!u) { busy = false; if (!holder.find('img').length) { flagBox(); if (v1Done) extra(); } return; }
-      tried[u] = 1; busy = true;
-      var im = $('<img class="zw-av" alt="" referrerpolicy="no-referrer">').on('error', function () { im.remove(); next(); }).on('load', function () { if (im[0].naturalWidth < 2) { im.remove(); next(); return; } holder.find('.zw-flb').remove(); });
-      holder.append(im); im.attr('src', String(u).replace(/^http:/, 'https:'));
+  /* ---- competitor pictures ----
+     The WCA gives a picture as person.avatar { url, thumb_url, is_default } (v0 profile, v1 profile, user and search lists).
+     A round chip with the competitor's initials is drawn first; a picture is only put on top once the browser has really loaded it,
+     so a picture that is missing, blocked or still loading can never leave an empty box. */
+  var AVMAP = ls('ztWcaAv', {}) || {};
+  function avSave(id, u) { AVMAP[id] = u; var k = Object.keys(AVMAP); if (k.length > 200) delete AVMAP[k[0]]; lsSet('ztWcaAv', AVMAP); }
+  function avFix(u) { u = String(u || '').trim(); if (!u) return ''; if (u.indexOf('//') === 0) return 'https:' + u; if (u.charAt(0) === '/') return WCA_SITE + u; return u.replace(/^http:/, 'https:'); }
+  function avUrls(a) { var out = []; if (a && !a.is_default) [a.thumb_url, a.url].forEach(function (u) { u = avFix(u); if (u && out.indexOf(u) < 0) out.push(u); }); return out; }
+  function initials(n) { var p = String(n || '?').replace(/\(.*?\)/g, '').trim().split(/\s+/); return ((p[0] || '?').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase(); }
+  function avLoad(url, ok, fail) {
+    var im = new Image(); im.referrerPolicy = 'no-referrer'; im.alt = ''; im.className = 'zw-avp';
+    im.onload = function () { if (im.naturalWidth > 1) ok(im); else fail(); }; im.onerror = fail; im.src = url;
+  }
+  function avChip(url, name, size, cls) {
+    var el = $('<span class="zw-avc ' + (cls || '') + '"></span>').css({ width: size, height: size, fontSize: Math.round(size * 0.38) }).append($('<span class="zw-avi"></span>').text(initials(name)));
+    url = avFix(url); if (url) avLoad(url, function (im) { el.append(im); }, function () {});
+    return el;
+  }
+  function avatarBox(host, person, id, size) {
+    var chip = avChip(null, person.name || id, size || 88, 'zw-avbig').appendTo(host), queue = [], tried = {}, busy = false, got = false;
+    function add(a) { avUrls(a).forEach(function (u) { if (!tried[u] && queue.indexOf(u) < 0) queue.push(u); }); }
+    function load() {
+      if (got || busy) return; var u = queue.shift(); if (!u) return; busy = true; tried[u] = 1;
+      avLoad(u, function (im) { busy = false; got = true; chip.append(im); avSave(id, u); }, function () { busy = false; load(); });
     }
-    var extraTried = false;
-    /* last resorts: the WCA user profile and the search list (the app's list shows pictures from there) */
-    function extra() {
-      if (extraTried) return; extraTried = true;
-      get(WCA + '/users/' + id).then(function (d) { add(d && (d.user || d).avatar); }).catch(function () {})
-        .then(function () { return get(WCA + '/search/users?persons_table=true&q=' + encodeURIComponent(id)).then(function (d) { var r = (d.result || [])[0]; if (r) add(r.avatar); }).catch(function () {}); })
-        .then(function () { if (!busy && queue.length) next(); });
-    }
-    flagBox(); add(person.avatar); if (queue.length) next();
-    v1Person(id).then(function (v) { v1Done = true; add(v && v.avatar); if (!busy && queue.length) next(); else if (!busy && !holder.find('img').length) extra(); });
+    if (AVMAP[id]) { queue.push(AVMAP[id]); tried[AVMAP[id]] = 1; }
+    add(person.avatar); load();
+    /* more addresses: the v1 profile, then the user profile and the search list (the lists show pictures from there) */
+    v1Person(id).then(function (v) { add(v && v.avatar); load(); if (got) return; return get(WCA + '/users/' + id).then(function (d) { add(d && (d.user || d).avatar); }).catch(function () {})
+      .then(function () { load(); if (got) return; return get(WCA + '/search/users?persons_table=true&q=' + encodeURIComponent(id)).then(function (d) { var r = (d.result || [])[0]; if (r) add(r.avatar); }).catch(function () {}); }).then(load); });
   }
   var ROUND_NAMES = { '0': 'Qualification round', h: 'Qualification round', '1': 'First round', d: 'First round', '2': 'Second round', e: 'Second round', '3': 'Semi final', g: 'Semi final', b: 'B final', c: 'Final', f: 'Final' };
   var ROUND_RANK = { h: 10, '0': 19, d: 20, '1': 29, b: 39, '2': 50, e: 59, g: 70, '3': 79, c: 90, f: 99 };
@@ -672,7 +680,7 @@
   window.zWcaApp = function (body, ctx) {
     var zs = ctx.zs, icon = ctx.icon, view = 'results', sub = null;
     var root = $('<div class="zw"></div>').appendTo(body);
-    var bar = $('<div class="zw-bar"></div>').appendTo(root), main = $('<div class="zw-main"></div>').appendTo(root);
+    var bar = ctx.host ? ctx.host.empty().addClass('zw-bar zw-bar-top') : $('<div class="zw-bar"></div>').appendTo(root), main = $('<div class="zw-main"></div>').appendTo(root);
     var timer = null;
     function stopTimer() { clearInterval(timer); timer = null; }
 
@@ -708,12 +716,12 @@
         list.append($('<h4 class="zw-h"></h4>').text('Recent'));
         s.forEach(function (p) { list.append(personRow(p.id, p.name, p.iso, '')); });
       }
-      function personRow(id, name, isoc, extra) {
+      function personRow(id, name, isoc, extra, av) {
         var sb = $('<button class="zw-star" title="Star this competitor" aria-label="Star this competitor"></button>').toggleClass('on', pstarOn(id)).html(STAR_SVG).on('click', function (e) {
           e.stopPropagation(); sb.toggleClass('on', togglePStar({ id: id, name: name, iso: isoc })); if (lastQ.length < 2) showSaved();
         });
-        return $('<div class="zw-card zw-row"></div>').append($('<span class="zw-fl"></span>').append(flagEl(isoc)),
-          $('<div class="zw-grow"></div>').append($('<b></b>').text(name), $('<span class="zw-sm"></span>').text(id + (extra ? '  \u00B7  ' + extra : ''))), sb, $('<i class="zw-chev"></i>'))
+        return $('<div class="zw-card zw-row zw-prow"></div>').append(avChip(av || AVMAP[id], name, 44),
+          $('<div class="zw-grow"></div>').append($('<b></b>').text(name), $('<span class="zw-sm zw-sub"></span>').append(flagEl(isoc), document.createTextNode(' ' + id + (extra ? '  \u00B7  ' + extra : '')))), sb, $('<i class="zw-chev"></i>'))
           .on('click', function () { profile(id); });
       }
       function search(q) {
@@ -721,7 +729,7 @@
         get(WCA + '/search/users?persons_table=true&q=' + encodeURIComponent(q)).then(function (d) {
           if (my !== tok) return; list.empty(); var res = (d.result || []).slice(0, 25);
           if (!res.length) { list.append($('<p class="zw-note"></p>').text('No competitors found.')); return; }
-          res.forEach(function (p) { list.append(personRow(p.wca_id, p.name, p.country_iso2, p.country_iso2)); });
+          res.forEach(function (p) { list.append(personRow(p.wca_id, p.name, p.country_iso2, regionName(p.country_iso2) || p.country_iso2, avUrls(p.avatar)[0])); });
         }).catch(function (e) { if (my === tok) err(list, offline(e), function () { search(q); }); });
       }
       inp.on('input', function () {
@@ -791,11 +799,11 @@
             var gender = { m: 'Male', f: 'Female', o: 'Other' }[String(person.gender || '').toLowerCase()] || '';
             var startYr = parseInt(String(id).slice(0, 4), 10), career = startYr > 1900 ? Math.max(0, new Date().getFullYear() - startYr) : 0;   /* like the WCA: this year minus the year in the WCA ID */
             var card = $('<div class="zw-card zw-prof2"></div>').appendTo(h), top = $('<div class="zw-ptop"></div>').appendTo(card);
-            avatarBox($('<div class="zw-pav"></div>').appendTo(top), person, id);
+            avatarBox($('<div class="zw-pav"></div>').appendTo(top), person, id, 80);
             $('<div class="zw-grow zw-pinfo"></div>').appendTo(top).append($('<h3></h3>').text(person.name || id), $('<span class="zw-pctry"></span>').append(flagEl(person.country_iso2), document.createTextNode(' ' + regionName(person.country_iso2))), $('<span class="zw-sm"></span>').text(id));
             var acts = $('<div class="zw-pacts"></div>').appendTo(top), me = { id: id, name: person.name || id, iso: person.country_iso2 };
             var sb = $('<button class="zw-star" title="Star this competitor" aria-label="Star this competitor"></button>').toggleClass('on', pstarOn(id)).html(STAR_SVG).on('click', function () { sb.toggleClass('on', togglePStar(me)); }).appendTo(acts);
-            $('<button class="zw-star zw-rf" title="Refresh" aria-label="Refresh"></button>').text('\u21BB').on('click', function () { delete PCACHE[id]; delete V1C[id]; delete CMC[id]; profile(id); }).appendTo(acts);
+            $('<button class="zw-star zw-rf" title="Refresh" aria-label="Refresh"></button>').html(REFRESH_SVG).on('click', function () { delete PCACHE[id]; delete V1C[id]; delete CMC[id]; profile(id); }).appendTo(acts);
             function box2(v, label) { return $('<div class="zw-pbox"></div>').append($('<b></b>').append(v), $('<small></small>').text(label)); }
             var g = $('<div class="zw-pboxes"></div>').appendTo(card);
             g.append(box2(P.competition_count || 0, 'competitions'), box2(solved.toLocaleString(), 'completed solves'));
@@ -813,8 +821,9 @@
           kinch: function (h) { drawKinch(h, person, pr); },
           sor: function (h) { drawSumRanks(h, person, pr); }
         };
-        var pp = $('<div class="zw-pp"></div>').appendTo(box), colL = $('<div class="zw-pleft"></div>').appendTo(pp), colR = $('<div class="zw-pright"></div>').appendTo(pp);
-        lay.order.forEach(function (sid) { if (!lay.hide[sid] && build[sid]) build[sid]($('<div></div>').appendTo(sid === 'card' ? colL : colR)); });
+        var pp = $('<div class="zw-pp"></div>').appendTo(box), colL = $('<div class="zw-pleft"></div>').appendTo(pp), colM = $('<div class="zw-pmid"></div>').appendTo(pp), colR = $('<div class="zw-pright"></div>').appendTo(pp);
+        var MID = { top: 1, upcoming: 1, kinch: 1, sor: 1 };   /* summary cards beside the profile on wide screens; tables get the wide column */
+        lay.order.forEach(function (sid) { if (!lay.hide[sid] && build[sid]) build[sid]($('<div></div>').appendTo(sid === 'card' ? colL : MID[sid] ? colM : colR)); });
       }).catch(function (e) { box.empty(); err(box, offline(e), function () { profile(id); }); });
     }
     function rankTxt(o) { return 'WR ' + (o.world_rank || '-') + (o.continent_rank ? '  CR ' + o.continent_rank : '') + (o.country_rank ? '  NR ' + o.country_rank : ''); }
@@ -995,6 +1004,7 @@
     function recentComps() { return ls('ztWcaRecent', []); }
     function pushRecent(c) { var a = recentComps().filter(function (x) { return x.id !== c.id; }); a.unshift(plain(c)); lsSet('ztWcaRecent', a.slice(0, 15)); }
     function status(c) { var today = iso(new Date()); return c.endDate < today ? 'Finished' : c.startDate > today ? 'Upcoming' : 'Live'; }
+    var REFRESH_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';
     var STAR_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>';
     /* the country of a competition (its flag): looked up once, 4 at a time, and remembered */
     var ISO_Q = [], ISO_RUN = 0;

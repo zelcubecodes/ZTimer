@@ -51,24 +51,39 @@
   var TEXT_STYLES = [['Default', null], ['Pessoa', '#FF1744'], ['Lou', '#FF2A9F'], ['Burgess', '#FF4500'], ['Bowie', '#E86E60'], ['Brie', '#FFD4F9'], ['Matsson', '#651FFF'],
     ['Isakov', '#2962FF'], ['Adams', '#54FFFF'], ['Irwin', '#006B21'], ['Tarkovsky', '#00E676'], ['Ebert', '#82FFB3'], ['Tolkien', '#FFFF4C'], ['Asimov', '#FFFDBB'], ['Kubrick', '#BDBDBD']];
   var textStyle = 'Default', DEFAULT_THEME = 'Pixie Falls';
+  /* ---- colour helpers: every surface (cards, settings, pop-ups) gets its own text, muted, line and field colours, so text is readable on light and dark themes ---- */
+  function lumOf(hex) {
+    hex = String(hex).replace('#', ''); if (hex.length === 3) hex = hex.replace(/(.)/g, '$1$1');
+    var c = [0, 2, 4].map(function (i) { var v = parseInt(hex.substr(i, 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function contrastOf(a, b) { var x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function styleColor() {
+    for (var k = 0; k < TEXT_STYLES.length; k++) if (TEXT_STYLES[k][0] === textStyle && TEXT_STYLES[k][1]) return TEXT_STYLES[k][1];
+    return null;
+  }
+  /* a theme is dark when its bar is nearly black (Simply Black, Spotty Guy): its cards are dark too */
+  function isDarkTheme(t) { return lumOf(t[3]) < 0.05; }
   function themeVars(t) {
-    var light = !!t[6];
-    return { light: light, bar: '#' + t[3], vars: {
+    var light = !!t[6], dark = isDarkTheme(t), sc = styleColor(), surface = dark ? '#1f1f1f' : '#ffffff', ink = dark ? '#ececec' : '#1b1b2f';
+    /* the chosen text colour is used on cards as well, as long as it stays readable there */
+    if (sc && contrastOf(sc, surface) >= 4.5) ink = sc;
+    return { light: light, dark: dark, bar: '#' + t[3], vars: {
       '--zt-a': '#' + t[1], '--zt-b': '#' + t[2], '--zt-bar': '#' + t[3], '--zt-tab': '#' + t[4], '--zt-amber': '#' + t[5],
-      '--zt-fg': textColor(t, light), '--zt-onlink': '#ffffff', '--zt-link': '#2962ff',
-      '--zt-glass': light ? 'rgba(0,0,0,.07)' : (t[0] === 'Simply Black' || t[0] === 'Spotty Guy' ? 'rgba(255,255,255,.08)' : 'rgba(10,12,90,.30)'),
+      '--zt-fg': textColor(t, light), '--zt-onlink': '#ffffff', '--zt-link': dark ? '#5b8cff' : '#2962ff',
+      '--zt-surface': surface, '--zt-surface2': dark ? '#2b2b2b' : '#f2f4fb', '--zt-line': dark ? '#333333' : '#e6e9f5', '--zt-ink': ink,
+      '--zt-glass': light ? 'rgba(0,0,0,.07)' : (dark ? 'rgba(255,255,255,.08)' : 'rgba(10,12,90,.30)'),
       '--zt-shadow': light ? 'none' : '0 4px 24px rgba(0,0,40,.35)', '--zt-shadow2': light ? 'none' : '0 1px 6px rgba(0,0,40,.35)' } };
   }
   function textColor(t, light) {
-    for (var k = 0; k < TEXT_STYLES.length; k++) if (TEXT_STYLES[k][0] === textStyle && TEXT_STYLES[k][1]) return TEXT_STYLES[k][1];
-    return light ? '#161616' : '#ffffff';
+    return styleColor() || (light ? '#161616' : '#ffffff');
   }
   function applyTheme(i, save) {
     var t = THEMES[i] || THEMES[0], v = themeVars(t), root = document.documentElement;
     for (var k in v.vars) root.style.setProperty(k, v.vars[k]);
-    $('html').toggleClass('zt-light', v.light).toggleClass('zt-dark', t[0] === 'Simply Black' || t[0] === 'Spotty Guy');
+    $('html').toggleClass('zt-light', v.light).toggleClass('zt-dark', v.dark);
     $('meta[name=theme-color]').attr('content', v.bar);
-    if (save) { try { document.cookie = 'ztimerTheme=' + encodeURIComponent(JSON.stringify({ i: i, n: t[0], tx: textStyle, light: v.light, vars: v.vars })) + ';max-age=31536000;path=/;SameSite=Lax'; } catch (e) {} }
+    if (save) { try { document.cookie = 'ztimerTheme=' + encodeURIComponent(JSON.stringify({ i: i, n: t[0], tx: textStyle, light: v.light, dark: v.dark, vars: v.vars })) + ';max-age=31536000;path=/;SameSite=Lax'; } catch (e) {} }
     lastSig = '';
   }
   /* themes used to be saved by position with the old short names; this maps them to the app's names */
@@ -962,7 +977,7 @@
     var body = p.find('.zp-body').empty();
     p.find('.zp-sub').text('Results and live');
     if (wcaHandle) wcaHandle.stop();
-    if (window.zWcaApp) wcaHandle = window.zWcaApp(body, { icon: icon, zs: zs, toast: toast }); else body.text('WCA data is not available.');
+    if (window.zWcaApp) wcaHandle = window.zWcaApp(body, { icon: icon, zs: zs, toast: toast, host: actionbar.find('.za-wca') }); else body.text('WCA data is not available.');
   }
 
   /* ---- Puzzle chooser page (like the app's puzzle dialog) ---- */
@@ -1051,6 +1066,7 @@
   function updateBar() {
     var c = currentPuzzle();
     actionbar.find('.za-name').text(mode === 'trainer' ? 'Training ' + c.name : c.name); actionbar.find('.za-cat').text(c.cat);
+    actionbar.find('.za-input').toggleClass('on', String(kernel.getProp('input')) !== 't');
     var cs = findSet(kernel.getProp('scrType')); actionbar.find('.za-cases').toggleClass('on', !!(cs && caseData(cs[1])));
     actionbar.find('.za-scope .zi').removeClass('zi-trainer zi-timer').addClass(mode === 'trainer' ? 'zi-timer' : 'zi-trainer');
   }
@@ -1204,22 +1220,45 @@
   /* ---- Theme page: the app's colour themes ---- */
   function renderThemes(p) {
     var body = p.find('.zp-body').empty(), cur = savedTheme();
-    p.find('.zp-sub').text('Colours from the ZTimer app');
-    var grid = $('<div class="zthemes"></div>').appendTo(body);
+    p.data('rr', renderThemes);
+    p.find('.zp-sub').text('Colours, text and background');
+    var wrap = $('<div class="zthemepage"></div>').appendTo(body);
+    /* --- colour themes: each tile previews the theme together with the chosen text colour, exactly as it will look --- */
+    var c1 = $('<div class="zocard zthemecard"></div>').append($('<h3></h3>').text('Colour theme')).appendTo(wrap);
+    $('<p class="zo-lead"></p>').text('Pick the colours of the bars, cards and background.').appendTo(c1);
+    var grid = $('<div class="zthemes"></div>').appendTo(c1);
     THEMES.forEach(function (t, i) {
-      var v = themeVars(t), c = v.light ? '#161616' : '#ffffff';
-      $('<button class="ztheme"></button>').css({ background: 'linear-gradient(160deg,#' + t[1] + ',#' + t[2] + ')', color: c }).toggleClass('on', i === cur)
-        .append(i === cur ? icon('settings').removeClass('zi-settings').addClass('zi-check') : '', $('<span></span>').text(t[0]), $('<i></i>').css('background', '#' + t[3]))
-        .on('click', function () { textStyle = 'Default'; applyTheme(i, true); renderThemes(p); }).appendTo(grid);
+      var v = themeVars(t), fgc = v.vars['--zt-fg'];
+      var tile = $('<button class="ztheme"></button>').css({ background: 'linear-gradient(160deg,#' + t[1] + ',#' + t[2] + ')', color: fgc }).toggleClass('on', i === cur).attr('aria-pressed', i === cur);
+      tile.append($('<i class="zt-bar"></i>').css({ background: '#' + t[3], color: fgc }).append($('<em></em>').text(t[0])),
+        $('<span class="zt-card"></span>').css({ background: v.vars['--zt-surface'], color: v.vars['--zt-ink'] }).append($('<b></b>').text('Aa'), i === cur ? icon('check') : ''),
+        $('<i class="zt-tab"></i>').css('background', '#' + t[4]));
+      tile.on('click', function () { applyTheme(i, true); renderThemes(p); }).appendTo(grid);
     });
-    /* text styles, like the second row of the app's theme pop-up */
-    body.append($('<h3 class="zp-h">Text style</h3>'));
-    var tg = $('<div class="ztextgrid"></div>').appendTo(body);
+    /* --- text colour: changes the text on bars, labels, buttons and (when readable) cards --- */
+    var c2 = $('<div class="zocard"></div>').append($('<h3></h3>').text('Text colour')).appendTo(wrap);
+    $('<p class="zo-lead"></p>').text('Used for the timer, bars, labels, menus and settings. Colours that would be hard to read on a card are kept to the bars.').appendTo(c2);
+    var tg = $('<div class="ztextgrid"></div>').appendTo(c2), tt = THEMES[cur], tv = themeVars(tt);
     TEXT_STYLES.forEach(function (ts) {
-      var on = ts[0] === textStyle, col = ts[1] || (THEMES[cur][6] ? '#161616' : '#ffffff');
-      $('<button class="ztext"></button>').toggleClass('on', on).append($('<span class="ztx-a"></span>').text('Aa').css('color', col), $('<span class="ztx-n"></span>').text(ts[0]))
+      var on = ts[0] === textStyle, col = ts[1] || (tt[6] ? '#161616' : '#ffffff'), low = contrastOf(col, '#' + tt[3]) < 3;
+      $('<button class="ztext"></button>').toggleClass('on', on).toggleClass('low', low).attr('title', low ? 'Hard to read on this theme' : ts[0])
+        .append($('<span class="ztx-a"></span>').text('Aa').css({ color: col, background: '#' + tt[3] }), $('<span class="ztx-n"></span>').text(ts[0]))
         .on('click', function () { textStyle = ts[0]; applyTheme(cur, true); renderThemes(p); }).appendTo(tg);
     });
+    /* --- bars --- */
+    var bars = $('<div class="zocard"></div>').append($('<h3></h3>').text('Bars')).appendTo(wrap);
+    [zSw('noMenuBg', 'Hide top bar background', 'Removes the tinted background behind the top menu bar'), zSw('noTabBg', 'Hide tab bar background', 'Removes the tinted background behind the bottom tab bar')].forEach(function (r) { bars.append(appRow(r, p)); });
+    /* --- custom background (website and app share this) --- */
+    var bg = $('<div class="zocard"></div>').append($('<h3></h3>').text('Background image')).appendTo(wrap), img = ''; try { img = localStorage.ztBgImg || ''; } catch (e) {}
+    var pv = $('<div class="zbgprev"></div>').appendTo(bg);
+    if (img) { var a = Math.max(0, Math.min(100, +zs('bgOpacity'))) / 100;
+      pv.css('background-image', 'linear-gradient(160deg,color-mix(in srgb,var(--zt-a) ' + Math.round(a * 100) + '%,transparent),color-mix(in srgb,var(--zt-b) ' + Math.round(a * 100) + '%,transparent)),url(' + img + ')').append($('<span></span>').text(zs('bgOn') ? 'Preview: this is how the background looks' : 'Preview (switched off)')); }
+    else pv.addClass('empty').append($('<span></span>').text('No image chosen yet'));
+    [zSw('bgOn', 'Show background image', 'Display the chosen image behind every page'),
+     goRow(img ? 'Change image' : 'Choose image', 'Pick a picture from your device', pickBgImage),
+     { t: 'num', title: 'Theme colour overlay', sum: 'How much of the theme colour covers the image (0% = image only)', min: 0, max: 100, get: function () { return +zs('bgOpacity'); }, set: function (v) { zsSet('bgOpacity', v); } }
+    ].forEach(function (r) { bg.append(appRow(r, p)); });
+    if (img) bg.append(appRow(goRow('Remove image', 'Go back to the plain theme background', function () { try { localStorage.removeItem('ztBgImg'); } catch (e) {} zsSet('bgOn', false); toast('Background image removed'); renderThemes(p); }), p));
   }
 
   /* ---- Colour scheme page: the cube's colours (the app's "Color scheme") ---- */
@@ -1293,136 +1332,73 @@
         var im = new Image(); im.onload = function () {
           var k = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k;
           cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-          try { localStorage.ztBgImg = cv.toDataURL('image/jpeg', 0.82); zsSet('bgOn', true); toast('Background image saved'); renderOptions(pages.options); } catch (e) { toast('That picture is too big to keep here.'); }
+          try { localStorage.ztBgImg = cv.toDataURL('image/jpeg', 0.82); zsSet('bgOn', true); toast('Background image saved'); if (current === 'themes') renderThemes(pages.themes); } catch (e) { toast('That picture is too big to keep here.'); }
         }; im.src = r.result;
       }; r.readAsDataURL(file);
     });
     f[0].click();
   }
-  /* the app's settings screen: three sections of links, then WCA settings; every link opens its own page */
-  var APP_SETTINGS = [
-    ['Trainer', [{ t: 'sel', title: 'Case probability', sum: 'Actual / Equal / Random order', opts: [['actual', 'Actual'], ['equal', 'Equal'], ['order', 'Random order']], get: function () { return zs('caseProb'); }, set: function (v) { zsSet('caseProb', v); probOrder = []; applyProb(); } }]],
-    ['Timer', [goRow('Inspection behavior', '', 'inspection'), goRow('Timer behavior', '', 'behavior'), goRow('Timer appearance', '', 'appearance')]],
-    ['WCA settings', [zSw('wcaAuto', 'Auto-refresh WCA Live', 'Refresh results every 30 seconds while viewing a round'), zSw('wcaAttempts', 'Show attempts in WCA Live results', 'Show every solve under each competitor in a round')]],
-    ['Other', [goRow('General', '', 'general'), goRow('Background image settings', '', 'bgimage'), goRow('Statistics', '', 'stats'), goRow('List', '', 'list')]]
-  ];
-  var APP_SUB = {
-    inspection: ['Inspection behavior', [['Inspection', [
-      cSw('Inspection', 'Count down 15 seconds before the solve starts', function () { return kernel.getProp('useIns') !== 'n'; }, function (v) { kernel.setProp('useIns', v ? 'a' : 'n'); }),
-      kSw('showIns', 'Inspection icon', 'Show an icon when inspection is switched on')]],
-      ['Alerts', [cSw('Alert time left', 'Says 8 seconds and 12 seconds during inspection', function () { return kernel.getProp('voiceIns') !== 'n'; }, function (v) { kernel.setProp('voiceIns', v ? '1' : 'n'); }),
+  var optPath = [], navStack = [], skipPop = 0, optStart = null;
+  /* ---- Settings: one list of sections, the same on the website (desktop and phone) and arranged like the app ---- */
+  var INPUT_OPTS = [['t', 'Timer'], ['i', 'Typing'], ['s', 'Stackmat'], ['m', 'MoYu timer'], ['v', 'Virtual cube'], ['g', 'Bluetooth cube'], ['q', 'qCube'], ['b', 'Bluetooth timer'], ['l', 'Last layer training']];
+  var TRIM_OPTS = [['0', 'None'], ['1', 'One each side'], ['p1', '1%'], ['p5', '5%'], ['p10', '10%'], ['p20', '20%'], ['m', 'Median']];
+  /* entry: [id, title, icon, description, groups]; a group is [title, rows] */
+  var SECTIONS = [
+    ['timer', 'Timer', 'timer', 'Starting, stopping and entering times', [
+      ['Starting and stopping', [
+        kSel('preTime', 'Hold to start', 'How long to hold before the timer is ready', [[0, 'No wait'], [300, '0.3 s'], [550, '0.55 s'], [1000, '1 s']]),
+        kSel('stopKey', 'Stop the timer with', 'Which keys stop a running solve', [['a', 'Any key'], ['l', 'Space or letters'], ['s', 'Space only']]),
+        kSw('useMouse', 'Touch or mouse timer', 'Tap the timer to start and stop')]],
+      ['Entering times', [kSel('input', 'Input method', 'How times are entered (also on the pencil button in the top bar)', INPUT_OPTS)]],
+      ['Precision', [kSw('useMilli', 'Thousandths', 'Calculate and show times to the thousandth of a second')]],
+      ['Multi-phase', [kNum('phases', 'Number of phases', 'Lap times within one solve (1 turns multi-phase off)', 1, 10), kSw('phaseBeep', 'Phase beep', 'Beep when a phase time is recorded')]],
+      ['Alerts', [zSw('bestSingle', 'Best time alert', 'Celebrate a personal best'), zSw('bestAvg', 'Best average alert', 'Alert and highlight stats on a new best average'), zSw('worstSingle', 'Worst time alert', 'Alert when you get a personal worst')]]]],
+    ['inspection', 'Inspection', 'alarm', 'The 15 seconds before a solve', [
+      ['Inspection', [
+        kSel('useIns', 'WCA inspection', 'Count down 15 seconds before the solve starts', [['a', 'Always (hold to start)'], ['ap', 'Always (release to start)'], ['b', 'Except blindfolded (hold)'], ['bp', 'Except blindfolded (release)'], ['n', 'Never']]),
+        kSw('showIns', 'Inspection icon', 'Show an icon when inspection is switched on')]],
+      ['Alerts', [kSel('voiceIns', 'Spoken alerts', 'Says 8 seconds and 12 seconds during inspection', [['n', 'Off'], ['1', 'Male voice'], ['2', 'Female voice']]),
         kNum('voiceVol', 'Alert volume', 'Volume of the spoken alerts', 1, 100)]]]],
-    behavior: ['Timer behavior', [['General', [kSw('useMilli', 'Use three decimal places', 'Calculate and display times to the thousandth of a second')]],
-      ['Control', [cSw('Manual mode', 'Adds a button on the timer screen for easier manual time entry', function () { return kernel.getProp('input') === 'i'; }, function (v) { kernel.setProp('input', v ? 'i' : 't'); }),
-        cSw('Hold to start', 'Hold the timer for 0.5 seconds to start', function () { return +kernel.getProp('preTime') > 0; }, function (v) { kernel.setProp('preTime', v ? 550 : 0); }),
-        kSw('useMouse', 'Touch timer', 'Tap the timer to start and stop')]],
-      ['Multi Phase', [cSw('Multi-Phase', 'Enable multi-phase for measuring lap times', function () { return +kernel.getProp('phases') > 1; }, function (v) { kernel.setProp('phases', v ? 2 : 1); }),
-        kNum('phases', 'Number of phases', 'The number of phases (2 - 10)', 2, 10), kSw('phaseBeep', 'Phase beep', 'Beep when a phase time is recorded')]],
-      ['Alerts', [zSw('bestSingle', 'Best time alert', 'Alert when you get a personal best'), zSw('bestAvg', 'Best average alert', 'Alert and highlight stats when you get a new best average'),
-        zSw('worstSingle', 'Worst time alert', 'Alert when you get a personal worst')]]]],
-    appearance: ['Timer appearance', [['Features', [zSw('showImg', 'Scramble image', 'Show an image of the scramble on the timer'), zSw('cStats', 'Session stats', 'Show current session statistics on the timer'),
-        zSw('cMo3', 'Session stats : Mo3', 'Show Mo3 on current session statistics'), zSw('cAo1000', 'Session stats : Ao1000', 'Show Ao1000 on current session statistics'),
-        zSw('cBpa5', 'BPA Ao5', 'Show the best possible Ao5 on the timer'), zSw('cBpa12', 'BPA Ao12', 'Show the best possible Ao12 on the timer'),
-        zSw('cRecent', 'Recent results', 'Show current session recent results on the timer'), kSw('zQuick', 'Quick action buttons', 'Show the buttons that appear under the timer after a solve'),
-        zSw('bigQuick', 'Enlarge quick action buttons', 'Enlarge the buttons under the timer after a solve')]],
-      ['Other', [cSw('Hide time while solving', 'The timer will display your time when you finish', function () { return kernel.getProp('timeU') === 'n'; }, function (v) { kernel.setProp('timeU', v ? 'n' : 'u'); }),
-        kNum('scrSize', 'Scramble text size', 'Controls the size of the scramble sequence text shown in the timer', 5, 50)]],
-      ['Advanced', [kNum('timerSize', 'Timer text size', 'Controls the size of the timer text', 1, 100), kNum('imgSize', 'Scramble image size', 'Controls the size of the scramble image', 5, 50)]]]],
-    general: ['General', [['General', [zSw('swipe', 'Allow swiping between tabs', 'If this setting is disabled, you\u2019ll have to tap the tabs to switch between them.'),
-      zSw('noMenuBg', 'Disable menu background', 'Disables the tinted background behind the top menu bar'), zSw('noTabBg', 'Disable tab bar background', 'Disables the tinted background behind the bottom tab bar')]]]],
-    bgimage: ['Background image settings', [['Background image settings', [zSw('bgOn', 'Show background image', 'Display the selected image as the background'),
-      goRow('Choose background image', 'Choose a background image from your device', pickBgImage),
-      { t: 'num', title: 'Theme color overlay opacity', sum: 'Set the opacity of the theme color overlay above the background image (0% = fully transparent)', min: 0, max: 100, get: function () { return +zs('bgOpacity'); }, set: function (v) { zsSet('bgOpacity', v); } }]]]],
-    stats: ['Statistics', [['Statistics', [kSel('trim', 'Average trim', 'Controls the number of best and worst solves excluded from the averages', [['0', 'None'], ['1', 'One each side'], ['p1', '1%'], ['p5', '5%'], ['p10', '10%'], ['p20', '20%'], ['m', 'Median']])]],
-      ['Tables', [zSw('stSession', 'Session stats', 'Show current session stats on the statistics table'), zSw('stToday', 'Today\u2019s stats', 'Show today\u2019s stats on the statistics table. The date is switched on at 5:00am')]]]],
-    list: ['List', [['List', [zSw('clearBtn', 'Show "Clear" button', 'The "Clear" button is shown in the time list, and lets you remove all solves from the current session')]]]]
-  };
-  var optPath = [], navStack = [], skipPop = 0;
-  var OPTIONS = [
-    ['Inspection', [
-      ['sel', 'useIns', 'WCA inspection', 'Count down 15 seconds before the solve starts', [['a', 'Always (hold to start)'], ['ap', 'Always (release to start)'], ['b', 'Except blindfolded (hold)'], ['bp', 'Except blindfolded (release)'], ['n', 'Never']]],
-      ['sw', 'showIns', 'Inspection icon', 'Show an icon when inspection is switched on'],
-      ['sel', 'voiceIns', 'Spoken alerts', 'Says 8 seconds and 12 seconds during inspection', [['n', 'Off'], ['1', 'Male voice'], ['2', 'Female voice']]],
-      ['num', 'voiceVol', 'Alert volume', 'Volume of the spoken alerts', 1, 100]
-    ]],
-    ['Timer behaviour', [
-      ['sw', 'useMilli', 'Thousandths', 'Show the time to three decimals instead of two'],
-      ['sel', 'preTime', 'Hold to start', 'How long to hold before the timer is ready (seconds)', [[0, 'No wait'], [300, '0.3'], [550, '0.55'], [1000, '1']]],
-      ['sel', 'stopKey', 'Stop the timer with', 'Which keys stop a running solve', [['a', 'Any key'], ['l', 'Space or letters'], ['s', 'Space only']]],
-      ['sw', 'useMouse', 'Mouse or touch timer', 'Tap the timer to start and stop'],
-      ['sel', 'timeU', 'Timer update', 'How the time is shown while solving', [['u', 'Every frame'], ['c', 'Every 0.1 s'], ['s', 'Seconds only'], ['i', 'Inspection only'], ['n', 'Hidden']]],
-      ['sel', 'input', 'Input method', 'How times are entered', [['t', 'Timer'], ['i', 'Typing'], ['s', 'Stackmat'], ['m', 'MoYu timer'], ['v', 'Virtual cube'], ['g', 'Bluetooth cube'], ['q', 'qCube'], ['b', 'Bluetooth timer'], ['l', 'Last layer training']]],
-      ['num', 'phases', 'Multi-phase', 'Number of phases to record in one solve', 1, 10],
-      ['sw', 'phaseBeep', 'Phase beep', 'Beep when a phase time is recorded']
-    ]],
-    ['Scramble', [
-      ['num', 'scrSize', 'Scramble text size', 'Size of the scramble text', 5, 50],
-      ['sw', 'scrMono', 'Monospaced scramble', 'Use a fixed-width font for the scramble'],
-      ['sel', 'scrAlign', 'Scramble alignment', '', [['c', 'Centre'], ['l', 'Left'], ['r', 'Right']]],
-      ['sel', 'scrNeut', 'Colour neutral', 'Scrambles that suit your chosen cross faces', [['n', 'None'], ['1', 'Single face'], ['2', 'Two faces'], ['6', 'Six faces']]],
-      ['sel', 'scrClk', 'Tap the scramble', 'What happens when you tap the scramble text', [['n', 'Nothing'], ['c', 'Copy it'], ['+', 'Next scramble']]],
-      ['sw', 'scrFast', 'Fast 4x4x4 scrambles', 'Quicker, but not official random-state'],
-      ['sw', 'scrKeyM', 'Mark key moves', 'Label key moves in the scramble'],
-      ['go', 'Scramble types and filters', 'Choose scramble types, lengths and cases', function () { $('#leftbar .c3').click(); }]
-    ]],
-    ['Timer appearance', [
-      ['sw', 'ahide', 'Hide while solving', 'Hide everything except the time during a solve'],
-      ['num', 'timerSize', 'Timer size', 'Size of the digits', 1, 100],
-      ['sw', 'smallADP', 'Small decimals', 'Show the digits after the point smaller'],
-      ['sel', 'font', 'Timer font', '', [['r', 'Random digital'], ['Arial', 'Normal'], ['lcd', 'Digital 1'], ['lcd2', 'Digital 2'], ['lcd3', 'Digital 3'], ['lcd4', 'Digital 4'], ['lcd5', 'Digital 5'], ['Roboto', 'Roboto']]],
-      ['num', 'imgSize', 'Scramble image size', 'Size of the scramble picture', 5, 50],
-      ['sw', 'zQuick', 'Quick buttons', 'Delete, Retry, DNF, +2 and Comment under the timer'],
-      ['sw', 'zBar', 'Bottom tabs', 'Show the Timer, Solves, Stats, Trainer and WCA tabs'],
-      ['go', 'Colour theme', 'Pick one of the app\u2019s themes', function () { show('themes'); }]
-    ]],
-    ['Statistics', [
-      ['sel', 'trim', 'Trim for averages', 'How many best and worst solves an average ignores', [['0', 'None'], ['1', 'One each side'], ['p1', '1%'], ['p5', '5%'], ['p10', '10%'], ['p20', '20%'], ['m', 'Median']]],
-      ['sw', 'statsum', 'Summary', 'Show a summary before the solve list'],
-      ['sw', 'statthres', 'Target time', 'Show the time needed to beat your session best'],
-      ['sw', 'statbpa', 'Best possible average', 'Show BPA in the statistics'],
-      ['sw', 'statwpa', 'Worst possible average', 'Show WPA in the statistics'],
-      ['sw', 'printScr', 'Scrambles in the list', 'Print scrambles when exporting or sharing'],
-      ['sw', 'printDate', 'Dates in the list', 'Print the date of each solve'],
-      ['sw', 'delmul', 'Delete several solves', 'Allow multi-select deletion']
-    ]],
-    ['App', [
-      ['go', 'Export and import', 'Save or load your solves', function () { show('backup'); }],
-      ['go', 'App theme', 'Pick one of the app\u2019s colour themes', function () { show('themes'); }],
-      ['go', 'About and feedback', 'Credits, licence and links', function () { $('#leftbar .c5').click(); }],
-      ['go', 'Side menu', 'Or swipe in from the left edge', function () { show(mode); openDrawer(); }]
-    ]],
-    ['Other', [
-      ['sw', 'useKSC', 'Keyboard shortcuts', 'Use keyboard shortcuts on a computer'],
-      ['num', 'NTools', 'Number of tools', 'How many tools the Tools window shows', 1, 4],
-      ['go', 'Tools', 'Scramble tools, cross solver, distribution and more', function () { openTools(); }],
-      ['go', 'Export or import every session', 'csTimer\u2019s full backup', function () { $('#leftbar .c2').click(); }],
-      ['go', 'All csTimer settings', 'Open the full settings window for anything not listed here', function () { $('#leftbar .c1').click(); }]
-    ]]
+    ['scramble', 'Scramble', 'retry', 'Text, filters and what tapping does', [
+      ['Scramble text', [kNum('scrSize', 'Text size', 'Size of the scramble text', 5, 50), kSw('scrMono', 'Monospaced font', 'Use a fixed-width font for the scramble'),
+        kSel('scrAlign', 'Alignment', 'Where the scramble sits in its card', [['c', 'Centre'], ['l', 'Left'], ['r', 'Right']])]],
+      ['Generation', [kSel('scrNeut', 'Colour neutral', 'Scrambles that suit your chosen cross faces', [['n', 'None'], ['1', 'Single face'], ['2', 'Two faces'], ['6', 'Six faces']]),
+        kSw('scrFast', 'Fast 4x4x4 scrambles', 'Quicker, but not official random-state'), kSw('scrKeyM', 'Mark key moves', 'Label key moves in the scramble'),
+        goRow('Scramble types and filters', 'Choose scramble types, lengths and cases', function () { $('#leftbar .c3').click(); })]],
+      ['Tapping', [kSel('scrClk', 'Tap the scramble', 'What happens when you tap the scramble text', [['n', 'Nothing'], ['c', 'Copy it'], ['+', 'Next scramble']])]]]],
+    ['display', 'Timer screen', 'imgpref', 'What the timer page shows', [
+      ['Timer', [kNum('timerSize', 'Timer size', 'Size of the digits', 1, 100), kSw('smallADP', 'Small decimals', 'Show the digits after the point smaller'),
+        kSel('font', 'Timer font', 'The style of the digits', [['r', 'Random digital'], ['Arial', 'Normal'], ['lcd', 'Digital 1'], ['lcd2', 'Digital 2'], ['lcd3', 'Digital 3'], ['lcd4', 'Digital 4'], ['lcd5', 'Digital 5'], ['Roboto', 'Roboto']]),
+        kSel('timeU', 'Timer update', 'How the time is shown while solving', [['u', 'Every frame'], ['c', 'Every 0.1 s'], ['s', 'Seconds only'], ['i', 'Inspection only'], ['n', 'Hidden']]),
+        kSw('ahide', 'Hide everything while solving', 'Show only the time during a solve')]],
+      ['Scramble image', [zSw('showImg', 'Scramble image', 'Show a picture of the scramble on the timer'), kNum('imgSize', 'Image size', 'Size of the scramble picture', 5, 50)]],
+      ['Session stats on the timer', [zSw('cStats', 'Session stats', 'Show current session statistics'), zSw('cMo3', 'Mo3', 'Show Mo3 in the session stats'), zSw('cAo1000', 'Ao1000', 'Show Ao1000 in the session stats'),
+        zSw('cBpa5', 'BPA Ao5', 'Show the best possible Ao5'), zSw('cBpa12', 'BPA Ao12', 'Show the best possible Ao12'), zSw('cRecent', 'Recent results', 'Show the latest results of this session')]],
+      ['Buttons and bars', [kSw('zQuick', 'Quick action buttons', 'Delete, Retry, DNF, +2 and Comment under the timer after a solve'), zSw('bigQuick', 'Larger quick buttons', 'Enlarge the buttons under the timer'),
+        kSw('zBar', 'Bottom tabs', 'Show the Timer, Solves, Stats, Trainer and WCA tabs'), zSw('swipe', 'Swipe between tabs', 'When off, tap the tabs to switch')]]]],
+    ['stats', 'Statistics and lists', 'graph', 'Averages, tables and the solve list', [
+      ['Averages', [kSel('trim', 'Average trim', 'How many best and worst solves an average ignores', TRIM_OPTS)]],
+      ['Statistics table', [zSw('stSession', 'Session stats', 'Show the current session in the table'), zSw('stToday', 'Today\u2019s stats', 'Show today\u2019s stats (the day changes at 5:00 am)'),
+        kSw('statsum', 'Summary', 'Show a summary before the solve list'), kSw('statthres', 'Target time', 'Show the time needed to beat your session best'),
+        kSw('statbpa', 'Best possible average', 'Show BPA in the statistics'), kSw('statwpa', 'Worst possible average', 'Show WPA in the statistics')]],
+      ['Solve list', [kSw('printScr', 'Scrambles in the list', 'Print scrambles when exporting or sharing'), kSw('printDate', 'Dates in the list', 'Print the date of each solve'),
+        kSw('delmul', 'Delete several solves', 'Allow multi-select deletion'), zSw('clearBtn', 'Clear button', 'Show \u201CClear\u201D in the time list to remove every solve of the session')]]]],
+    ['trainer', 'Trainer', 'trainer', 'Case order for trainer sets', [
+      ['Cases', [{ t: 'sel', title: 'Case probability', sum: 'Actual, equal or random order', opts: [['actual', 'Actual'], ['equal', 'Equal'], ['order', 'Random order']], get: function () { return zs('caseProb'); }, set: function (v) { zsSet('caseProb', v); probOrder = []; applyProb(); } }]]]],
+    ['wca', 'WCA', 'wca', 'Live results and competitor pages', [
+      ['WCA Live', [zSw('wcaAuto', 'Auto-refresh WCA Live', 'Refresh results every 30 seconds while viewing a round'), zSw('wcaAttempts', 'Show attempts in WCA Live results', 'Show every solve under each competitor in a round')]]]],
+    ['look', 'Appearance', 'palette', 'Colours, text and background', [
+      ['Look', [goRow('App theme', 'Colour theme, text colour, bars and background image', function () { show('themes'); }), goRow('Cube colour scheme', 'The colours of the cube in scramble pictures', function () { show('scheme'); })]]]],
+    ['data', 'Data and sync', 'share', 'Back up, restore and sync your solves', [
+      ['Your solves', [goRow('Export and import', 'Save or load your solves', function () { show('backup'); }), goRow('Sync', 'Keep several devices up to date', function () { show('sync'); }),
+        goRow('Export or import every session', 'csTimer\u2019s full backup', function () { $('#leftbar .c2').click(); })]]]],
+    ['more', 'More', 'settings', 'Shortcuts, tools and about', [
+      ['Computer', [kSw('useKSC', 'Keyboard shortcuts', 'Use keyboard shortcuts on a computer'), kNum('NTools', 'Number of tools', 'How many tools the Tools window shows', 1, 4),
+        goRow('Tools', 'Scramble tools, cross solver, distribution and more', function () { openTools(); })]],
+      ['About', [goRow('Side menu', 'Or swipe in from the left edge', function () { show(mode); openDrawer(); }), goRow('All csTimer settings', 'The full settings window, for anything not listed here', function () { $('#leftbar .c1').click(); }),
+        goRow('About and feedback', 'Credits, licence and links', function () { $('#leftbar .c5').click(); })]]]]
   ];
-  function optRow(o, p) {
-    var row = $('<div class="zopt"></div>'), text = $('<div class="zo-t"></div>').append($('<b></b>').text(o[0] === 'go' ? o[1] : o[2]));
-    var sum = o[0] === 'go' ? o[2] : o[3];
-    if (sum) text.append($('<span></span>').text(sum));
-    row.append(text);
-    if (o[0] === 'go') { row.addClass('go').on('click', o[3]).append('<i class="zchev"></i>'); return row; }
-    var key = o[1], cur = kernel.getProp(key);
-    if (o[0] === 'sw') {
-      var sw = $('<button class="zsw" role="switch"></button>').toggleClass('on', !!cur).attr('aria-checked', !!cur).append('<i></i>');
-      row.addClass('tap').on('click', function () { var v = !kernel.getProp(key); kernel.setProp(key, v); sw.toggleClass('on', v).attr('aria-checked', v); lastSig = ''; });
-      row.append(sw);
-    } else if (o[0] === 'sel') {
-      var s = $('<select class="zosel"></select>'), idx = 0;
-      o[4].forEach(function (c, i) { $('<option></option>').val(i).text(c[1]).appendTo(s); if (String(c[0]) === String(cur)) idx = i; });
-      s.val(idx).on('change', function () { kernel.setProp(key, o[4][+this.value][0]); lastSig = ''; });
-      row.append(s);
-    } else if (o[0] === 'num') {
-      var out = $('<span class="zo-n"></span>').text(cur), r = $('<input type="range" class="zorange">').attr({ min: o[4], max: o[5] }).val(cur);
-      r.on('input', function () { out.text(this.value); }).on('change', function () { kernel.setProp(key, +this.value); lastSig = ''; });
-      row.addClass('num').append(out, r);
-    }
-    return row;
-  }
-  /* the scramble picture lives at the bottom middle, like the app; the full Tools window opens from Settings */
+  var optQuery = '';
   function openTools() {
     show(mode); $('html').addClass('zt-toolsfull');
     if (!$('#toolsDiv').is(':visible')) $('#leftbar .c6').click();
@@ -1480,7 +1456,7 @@
   var mqMobile = window.matchMedia ? window.matchMedia('(max-width: 800px), (pointer: coarse) and (max-width: 1100px)') : null;
   function isMobileWeb() { return !!(mqMobile && mqMobile.matches); }
   if (mqMobile && mqMobile.addEventListener) mqMobile.addEventListener('change', function () { if (current === 'options' && pages.options) renderOptions(pages.options); });
-  function renderOptionsKeep(p) { var y = p.find('.zp-body').scrollTop(); renderOptions(p); p.find('.zp-body').scrollTop(y); }
+  function renderOptionsKeep(p) { var rr = p.data && p.data('rr'); if (!rr) return; var y = p.find('.zp-body').scrollTop(); rr(p); p.find('.zp-body').scrollTop(y); }
   /* going into a settings page and back: the arrow at the top left, or the phone's back button (phones only) */
   function isMobile() { try { return window.matchMedia('(max-width:899px)').matches || $('html').hasClass('m'); } catch (e) { return false; } }
   function navPush(e) { if (!isMobile()) return; navStack.push(e); try { history.pushState({ zt: 1 }, ''); } catch (x) { navStack.pop(); } }
@@ -1497,38 +1473,69 @@
     if (navStack.length) navBack(true);
   });
   function renderOptions(p) {
-    var body = p.find('.zp-body').empty(), sub = optPath.length ? APP_SUB[optPath[optPath.length - 1]] : null;
-    p.find('.zp-title').text(sub ? sub[0] : 'Settings');
-    p.find('.zp-sub').text(sub ? '' : 'Changes save as you make them');
-    function addGroup(title, rows, fn) {
+    var body = p.find('.zp-body').empty(), sec = null, wide = !isMobileWeb(), q = optQuery.trim().toLowerCase();
+    SECTIONS.forEach(function (s) { if (s[0] === optPath[0]) sec = s; });
+    if (!sec && wide) sec = SECTIONS[0];
+    p.data('rr', renderOptions);
+    p.find('.zp-title').text(!wide && sec ? sec[1] : 'Settings');
+    p.find('.zp-sub').text(!wide && sec ? sec[3] : 'Changes save as you make them');
+    p.toggleClass('zset-wide', wide);
+    function shown(r) { return !(r.has && !r.has()); }
+    function addGroup(host, title, rows) {
       var card = $('<div class="zocard"></div>').append($('<h3></h3>').text(title)), any = false;
-      rows.forEach(function (r) { if (r.has && !r.has()) return; card.append(fn ? fn(r) : appRow(r, p)); any = true; });
-      if (any) body.append(card);
+      rows.forEach(function (r) { if (!shown(r)) return; card.append(appRow(r, p)); any = true; });
+      if (any) host.append(card);
     }
-    if (sub) { sub[1].forEach(function (g) { addGroup(g[0], g[1]); }); return; }
-    /* phone: exactly the app's settings. Desktop: the website's own settings first (mouse, keyboard, big screen), then the app's */
-    function websiteBlock() {
-      var used = {};
-      ['useIns', 'showIns', 'voiceIns', 'voiceVol', 'useMilli', 'preTime', 'useMouse', 'phases', 'phaseBeep', 'ahide', 'scrSize', 'timerSize', 'imgSize', 'zQuick', 'trim', 'zBar'].forEach(function (k) { used[k] = 1; });
-      body.append($('<h3 class="zp-h zp-web">Website settings</h3>'));
-      OPTIONS.forEach(function (g) {
-        var card = $('<div class="zocard"></div>').append($('<h3></h3>').text(g[0])), any = false;
-        g[1].forEach(function (o) {
-          if (o[0] === 'go' && /theme|Side menu|Colour theme/i.test(o[1])) return;
-          if (o[0] !== 'go' && (used[o[1]] || kernel.getProp(o[1]) === undefined)) return;
-          card.append(optRow(o, p)); any = true;
-        });
-        if (any) body.append(card);
+    function searchBox() {
+      var inp = $('<input type="search" class="zset-search" placeholder="Search settings" aria-label="Search settings">').val(optQuery);
+      inp.on('input', function () { optQuery = this.value; var pos = this.selectionStart; renderOptions(p); var n = p.find('.zset-search').focus()[0]; try { n.setSelectionRange(pos, pos); } catch (e) {} });
+      return inp;
+    }
+    function results(host) {
+      var n = 0;
+      SECTIONS.forEach(function (s) {
+        var card = $('<div class="zocard"></div>').append($('<h3></h3>').text(s[1])), any = false;
+        s[4].forEach(function (g) { g[1].forEach(function (r) {
+          if (!shown(r) || (r.title + ' ' + (r.sum || '') + ' ' + g[0]).toLowerCase().indexOf(q) < 0) return;
+          card.append(appRow(r, p)); any = true; n++; }); });
+        if (any) host.append(card);
+      });
+      if (!n) host.append($('<p class="zp-note"></p>').text('No setting matches \u201C' + optQuery.trim() + '\u201D.'));
+    }
+    function sectionList(host) {
+      var card = $('<div class="zocard zset-nav"></div>').appendTo(host);
+      SECTIONS.forEach(function (s) {
+        var row = $('<div class="zopt go zset-item"></div>').toggleClass('on', wide && sec && s[0] === sec[0]).attr('role', 'button').attr('tabindex', 0);
+        row.append($('<span class="zo-ic"></span>').append(icon(s[2])), $('<div class="zo-t"></div>').append($('<b></b>').text(s[1]), $('<span></span>').text(s[3])), wide ? '' : $('<i class="zchev"></i>'));
+        row.on('click', function () { optQuery = ''; if (wide) { optPath = [s[0]]; renderOptions(p); p.find('.zp-body').scrollTop(0); } else optGo(s[0]); });
+        card.append(row);
       });
     }
-    if (isMobileWeb()) {
-      APP_SETTINGS.forEach(function (g) { addGroup(g[0], g[1]); });
-    } else {
-      websiteBlock();
-      body.append($('<h3 class="zp-h zp-web">Same as the app</h3>'));
-      APP_SETTINGS.forEach(function (g) { addGroup(g[0], g[1]); });
-    }
+    var top = $('<div class="zset-top"></div>').appendTo(body);
+    if (wide) {
+      top.append(searchBox());
+      var grid = $('<div class="zset-grid"></div>').appendTo(body), side = $('<div class="zset-side"></div>').appendTo(grid), main = $('<div class="zset-main"></div>').appendTo(grid);
+      sectionList(side);
+      if (q) results(main); else { main.append($('<h2 class="zset-h"></h2>').text(sec[1]), $('<p class="zset-d"></p>').text(sec[3])); sec[4].forEach(function (g) { addGroup(main, g[0], g[1]); }); }
+    } else if (q) { top.append(searchBox()); results(body); }
+    else if (sec) { sec[4].forEach(function (g) { addGroup(body, g[0], g[1]); }); }
+    else { top.append(searchBox()); sectionList(body); }
     body.append($('<p class="zp-note"></p>').text('ZTimer Web is free software (GPL-3.0), based on csTimer.'));
+  }
+
+  /* the pencil button in the top bar: change how times are entered without opening Settings */
+  function openInputDialog() {
+    var d = appDialog('How times are entered'), list = $('<div class="zapp-list"></div>').appendTo(d.card), cur = String(kernel.getProp('input'));
+    INPUT_OPTS.forEach(function (o) {
+      var row = $('<div class="zapp-row"></div>').toggleClass('cur', o[0] === cur).text(o[1]).on('click', function () {
+        kernel.setProp('input', o[0]); lastSig = ''; list.children().removeClass('cur'); row.addClass('cur'); updateBar();
+        toast(o[0] === 'i' ? 'Typing: use the add-time box on the timer' : 'Input: ' + o[1]);
+      }); list.append(row);
+    });
+    var more = $('<div class="zocard zq-set"></div>').appendTo(d.card);
+    [kSw('useMilli', 'Thousandths', 'Show times to three decimals'), kSel('preTime', 'Hold to start', 'How long to hold before the timer is ready', [[0, 'No wait'], [300, '0.3 s'], [550, '0.55 s'], [1000, '1 s']]), kSw('useMouse', 'Touch or mouse timer', 'Tap the timer to start and stop')]
+      .forEach(function (r) { if (!r.has || r.has()) more.append(appRow(r, d.card)); });
+    d.card.append($('<div class="zapp-btns"></div>').append($('<button class="zapp-btn"></button>').text('All timer settings').on('click', function () { d.close(); optStart = 'timer'; show('options'); }), $('<button class="zapp-btn pri"></button>').text('Done').on('click', d.close)));
   }
 
 
@@ -2038,10 +2045,10 @@
     var old = current;
     if (!noHist && id !== old) {
       var inS = SETTINGS_PAGES[id], wasS = SETTINGS_PAGES[old];
-      if (inS) { if (id === 'options') optPath = []; navPush({ type: 'page', id: old }); }
+      if (inS) { if (id === 'options') { optPath = optStart ? [optStart] : []; optStart = null; } navPush({ type: 'page', id: old }); }
       else if (wasS && navStack.length) { var n = navStack.length; navStack = []; skipPop++; try { history.go(-n); } catch (x) {} }
     }
-    if (current === 'wca' && id !== 'wca' && wcaHandle) { wcaHandle.stop(); wcaHandle = null; }
+    if (current === 'wca' && id !== 'wca' && wcaHandle) { wcaHandle.stop(); wcaHandle = null; actionbar.find('.za-wca').empty(); }
     current = id;
     var screen = id === 'timer' || id === 'trainer';
     if (screen) enterMode(id, done);
@@ -2093,12 +2100,14 @@
     actionbar = $('<div id="zactionbar"></div>').append(
       barBtn('settings', 'Menu', function () { openDrawer(); }),
       barBtn('bluetooth', 'Bluetooth cube', openBluetooth).addClass('za-bt'),
+      barBtn('edit', 'How times are entered', openInputDialog).addClass('za-input'),
       barBtn('trainer', 'Timer or trainer solves', toggleScope).addClass('za-scope'),
       $('<div class="za-title" role="button" tabindex="0"></div>').append($('<b class="za-name"></b>'), $('<span class="za-cat"></span>'))
         .on('click', function () { if (mode === 'trainer') openTrainerDialog(); else show('puzzles'); }),
+      $('<div class="za-wca"></div>'),
       barBtn('checklist', 'Choose cases', function () { var s = findSet(kernel.getProp('scrType')); if (s && caseData(s[1])) { trSet = s; trSel = null; show('trainerpick'); } }).addClass('za-cases'),
       barBtn('hourglass', 'Archived solves', toggleArch).addClass('za-hist'),
-      barBtn('category', 'Category', function () { openCategoryDialog(); })).appendTo('body');
+      barBtn('category', 'Category', function () { openCategoryDialog(); }).addClass('za-catbtn')).appendTo('body');
     /* the app opens its side menu with a swipe from the left edge */
     (function () {
       var x0, y0, edge = false;
