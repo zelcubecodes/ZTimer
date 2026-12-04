@@ -218,47 +218,12 @@ public class WcaProgressChart extends View {
         c.drawText("PB", cx, bottom - h / 2 + 3.4f * d, tipPaint);
     }
 
-    /** A smooth line through the points that never swings past them (monotone cubic curve). */
+    /** Straight lines between the points: every point sits at its own result, nothing is smoothed or carried over. */
     private static Path smooth(float[] x, float[] y, int m) {
         Path p = new Path();
         if (m == 0) return p;
         p.moveTo(x[0], y[0]);
-        if (m == 1) return p;
-        if (m == 2) {
-            p.lineTo(x[1], y[1]);
-            return p;
-        }
-        float[] dx = new float[m - 1];
-        float[] sl = new float[m - 1];
-        for (int i = 0; i < m - 1; i++) {
-            dx[i] = x[i + 1] - x[i];
-            sl[i] = dx[i] == 0 ? 0 : (y[i + 1] - y[i]) / dx[i];
-        }
-        float[] t = new float[m];
-        t[0] = sl[0];
-        t[m - 1] = sl[m - 2];
-        for (int i = 1; i < m - 1; i++) {
-            t[i] = sl[i - 1] * sl[i] <= 0 ? 0 : (sl[i - 1] + sl[i]) / 2f;
-        }
-        for (int i = 0; i < m - 1; i++) {
-            if (sl[i] == 0) {
-                t[i] = 0;
-                t[i + 1] = 0;
-            } else {
-                float a = t[i] / sl[i];
-                float b = t[i + 1] / sl[i];
-                float h = a * a + b * b;
-                if (h > 9f) {
-                    float tau = 3f / (float) Math.sqrt(h);
-                    t[i] = tau * a * sl[i];
-                    t[i + 1] = tau * b * sl[i];
-                }
-            }
-        }
-        for (int i = 0; i < m - 1; i++) {
-            float k = dx[i] / 3f;
-            p.cubicTo(x[i] + k, y[i] + t[i] * k, x[i + 1] - k, y[i + 1] - t[i + 1] * k, x[i + 1], y[i + 1]);
-        }
+        for (int i = 1; i < m; i++) p.lineTo(x[i], y[i]);
         return p;
     }
 
@@ -282,13 +247,13 @@ public class WcaProgressChart extends View {
         for (int i = 0; i < n; i++) {
             if (i < viewStart - 1.01f || i > viewStart + viewSpan + 1.01f) continue;
             WcaStats.Pt p = pts.get(i);
-            if (p.s > 0) {
-                lo = Math.min(lo, p.s);
-                hi = Math.max(hi, p.s);
+            if (p.cs > 0) {
+                lo = Math.min(lo, p.cs);
+                hi = Math.max(hi, p.cs);
             }
-            if (showAvg && p.a > 0) {
-                lo = Math.min(lo, p.a);
-                hi = Math.max(hi, p.a);
+            if (showAvg && p.ca > 0) {
+                lo = Math.min(lo, p.ca);
+                hi = Math.max(hi, p.ca);
             }
         }
         if (lo == Double.MAX_VALUE) return;
@@ -340,13 +305,13 @@ public class WcaProgressChart extends View {
         for (int i = 0; i < n; i++) {
             WcaStats.Pt p = pts.get(i);
             float x = pLeft + (i - viewStart) / viewSpan * pw;
-            if (p.s > 0) {
+            if (p.cs > 0) {
                 sx[sm] = x;
-                sy[sm++] = (float) (pTop + (hi - p.s) / (hi - lo) * ph);
+                sy[sm++] = (float) (pTop + (hi - p.cs) / (hi - lo) * ph);
             }
-            if (showAvg && p.a > 0) {
+            if (showAvg && p.ca > 0) {
                 ax[am] = x;
-                ay[am++] = (float) (pTop + (hi - p.a) / (hi - lo) * ph);
+                ay[am++] = (float) (pTop + (hi - p.ca) / (hi - lo) * ph);
             }
         }
         if (showAvg) canvas.drawPath(smooth(ax, ay, am), avg);
@@ -356,16 +321,16 @@ public class WcaProgressChart extends View {
             WcaStats.Pt p = pts.get(i);
             float x = pLeft + (i - viewStart) / viewSpan * pw;
             if (x < pLeft - 12 * d || x > pRight + 12 * d) continue;
-            if (p.s > 0) {
-                float y = (float) (pTop + (hi - p.s) / (hi - lo) * ph);
+            if (p.cs > 0) {
+                float y = (float) (pTop + (hi - p.cs) / (hi - lo) * ph);
                 if (p.ns) pbMark(canvas, x, y, GREEN);
                 else {
                     fill.setColor(GREEN);
                     canvas.drawCircle(x, y, 2.6f * d, fill);
                 }
             }
-            if (showAvg && p.a > 0) {
-                float y = (float) (pTop + (hi - p.a) / (hi - lo) * ph);
+            if (showAvg && p.ca > 0) {
+                float y = (float) (pTop + (hi - p.ca) / (hi - lo) * ph);
                 if (p.na) pbMark(canvas, x, y, GREY);
                 else {
                     fill.setColor(GREY);
@@ -380,8 +345,8 @@ public class WcaProgressChart extends View {
             float x = pLeft + (selected - viewStart) / viewSpan * pw;
             cross.setColor((textColor & 0x00FFFFFF) | 0x80000000);
             canvas.drawLine(x, pTop, x, pBottom, cross);
-            ring(canvas, x, p.s, hi, lo, ph, GREEN);
-            if (showAvg) ring(canvas, x, p.a, hi, lo, ph, GREY);
+            ring(canvas, x, p.cs, hi, lo, ph, GREEN);
+            if (showAvg) ring(canvas, x, p.ca, hi, lo, ph, GREY);
             tooltip(canvas, p, x);
         }
         canvas.restore();

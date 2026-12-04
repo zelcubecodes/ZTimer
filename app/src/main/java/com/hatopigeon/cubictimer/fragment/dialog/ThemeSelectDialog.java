@@ -81,6 +81,17 @@ public class ThemeSelectDialog extends DialogFragment {
 
         textStyleRecycler.setBackground(gradientDrawable);
 
+        // Background image settings live with the app theme: open them straight from here
+        View bgRow = dialogView.findViewById(R.id.bg_image_row);
+        if (bgRow != null) {
+            bgRow.setOnClickListener(v -> {
+                android.content.Intent intent = new android.content.Intent(mContext, com.hatopigeon.cubictimer.activity.SettingsActivity.class);
+                intent.putExtra(com.hatopigeon.cubictimer.activity.SettingsActivity.EXTRA_OPEN_SCREEN, mContext.getString(R.string.pk_screen_bg_image));
+                startActivity(intent);
+                dismiss();
+            });
+        }
+
         return dialogView;
     }
 
@@ -156,8 +167,6 @@ class ThemeListAdapter extends RecyclerView.Adapter<ThemeListAdapter.CardViewHol
 
                 if (!newTheme.equals(currentTheme)) {
                     Prefs.edit().putString(R.string.pk_theme, newTheme).apply();
-                    // Reset text style
-                    Prefs.edit().putString(R.string.pk_text_style, "default").apply();
 
                     TTIntent.broadcast(CATEGORY_UI_INTERACTIONS, ACTION_CHANGED_THEME);
                 }

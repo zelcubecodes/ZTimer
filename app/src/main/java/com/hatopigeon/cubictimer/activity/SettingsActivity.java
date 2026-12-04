@@ -67,6 +67,9 @@ public class SettingsActivity extends AppCompatActivity {
     private static final String TAG = SettingsActivity.class.getSimpleName();
 
 
+    /** Intent extra: the key of a PreferenceScreen to open right away. */
+    public static final String EXTRA_OPEN_SCREEN = "open_screen";
+
     @BindView(R.id.back) View backButton;
 
     @Override
@@ -74,13 +77,20 @@ public class SettingsActivity extends AppCompatActivity {
         if (DEBUG_ME) Log.d(TAG, "onCreate(savedInstanceState=" + savedInstanceState + ")");
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
 
-        setTheme(R.style.SettingsTheme);
+        // Same theme and text colour as the rest of the app (it used to be a fixed white theme)
+        setTheme(ThemeUtils.getPreferredTheme());
+        if (!Prefs.getString(R.string.pk_text_style, "default").equals("default")) {
+            getTheme().applyStyle(ThemeUtils.getPreferredTextStyle(), true);
+        }
 
         LocaleUtils.updateLocale(getApplicationContext());
 
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
         ButterKnife.bind(this);
+
+        findViewById(R.id.activity_settings).setBackground(
+                ThemeUtils.fetchBackgroundGradient(this, ThemeUtils.getPreferredTheme()));
 
         backButton.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
 
@@ -349,11 +359,41 @@ public class SettingsActivity extends AppCompatActivity {
             }
 
             mainScreen = getPreferenceScreen();
+
+            // Optionally jump straight to one sub-screen (for example the background image settings)
+            String openScreen = requireActivity().getIntent().getStringExtra(EXTRA_OPEN_SCREEN);
+            if (openScreen != null && lastPreferenceScreen == null) {
+                Preference target = findPreference(openScreen);
+                if (target instanceof PreferenceScreen) {
+                    lastPreferenceScreen = mainScreen;
+                    setPreferenceScreen((PreferenceScreen) target);
+                }
+            }
         }
 
         @Override
         public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
             super.onViewCreated(view, savedInstanceState);
+
+            // Rows follow the app theme: theme text colour for titles, detail colour for summaries,
+            // and a soft card behind every row, so settings read well on light and dark themes
+            final androidx.recyclerview.widget.RecyclerView list = getListView();
+            if (list != null) {
+                final int text = ThemeUtils.fetchAttrColor(requireContext(), R.attr.colorTimerText);
+                final int detail = ThemeUtils.fetchAttrColor(requireContext(), R.attr.colorTimerDetailText);
+                list.setClipToPadding(false);
+                list.addOnChildAttachStateChangeListener(new androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener() {
+                    @Override
+                    public void onChildViewAttachedToWindow(@NonNull View child) {
+                        styleRow(child, text, detail);
+                    }
+
+                    @Override
+                    public void onChildViewDetachedFromWindow(@NonNull View child) {
+                    }
+                });
+                for (int i = 0; i < list.getChildCount(); i++) styleRow(list.getChildAt(i), text, detail);
+            }
 
             // Return to the previous page on back press
             requireActivity().getOnBackPressedDispatcher()
@@ -373,6 +413,32 @@ public class SettingsActivity extends AppCompatActivity {
                             setEnabled(true);
                         }
                     });
+        }
+
+        /** Colours one preference row with the app theme. Rows have a widget frame; category headers and dividers do not. */
+        private void styleRow(View row, int text, int detail) {
+            TextView title = row.findViewById(android.R.id.title);
+            if (title == null) {
+                // the thin divider between categories: not needed on the themed background
+                row.setBackground(null);
+                if (row instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup g = (android.view.ViewGroup) row;
+                    for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setVisibility(View.GONE);
+                }
+                return;
+            }
+            title.setTextColor(text);
+            TextView summary = row.findViewById(android.R.id.summary);
+            if (summary != null) summary.setTextColor(detail);
+            android.widget.ImageView icon = row.findViewById(android.R.id.icon);
+            if (icon != null) icon.setColorFilter(text, android.graphics.PorterDuff.Mode.SRC_IN);
+            if (row.findViewById(android.R.id.widget_frame) != null) {
+                android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable();
+                card.setColor((text & 0x00FFFFFF) | 0x1F000000);
+                card.setCornerRadius(ThemeUtils.dpToPix(row.getContext(), 14));
+                int side = ThemeUtils.dpToPix(row.getContext(), 12), gap = ThemeUtils.dpToPix(row.getContext(), 2);
+                row.setBackground(new android.graphics.drawable.InsetDrawable(card, side, gap, side, gap));
+            }
         }
 
         @Override

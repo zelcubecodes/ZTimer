@@ -1,6 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <PreferenceCategory android:title="@string/pref_category_title_appearance">
+
+        <PreferenceScreen
+            android:icon="@drawable/ic_outline_image_pref"
+            android:key="@string/pk_screen_bg_image"
+            android:title="@string/pref_screen_title_bg_image">
+
+            <PreferenceCategory android:title="@string/pref_screen_title_bg_image">
+
+                <SwitchPreferenceCompat
+                    android:defaultValue="false"
+                    android:key="@string/pk_bg_image_enabled"
+                    android:summary="@string/pref_summary_bg_image_enabled"
+                    android:title="@string/pref_title_bg_image_enabled" />
+
+                <Preference
+                    android:key="@string/pk_bg_image_portrait"
+                    android:summary="@string/pref_summary_bg_image_portrait"
+                    android:title="@string/pref_title_bg_image_portrait" />
+
+                <Preference
+                    android:key="@string/pk_bg_image_landscape"
+                    android:summary="@string/pref_summary_bg_image_landscape"
+                    android:title="@string/pref_title_bg_image_landscape" />
+
+                <Preference
+                    android:defaultValue="@integer/defaultColorOverlayOpacity"
+                    android:key="@string/pk_bg_image_opacity"
+                    android:summary="@string/pref_summary_bg_image_opacity"
+                    android:title="@string/pref_title_bg_image_opacity" />
+
+            </PreferenceCategory>
+
+        </PreferenceScreen>
+
+    </PreferenceCategory>
+
+    <Preference android:layout="@layout/divider_preference_category" />
+
+
     <PreferenceCategory android:title="@string/pref_category_title_locale">
 
         <Preference
@@ -460,40 +500,6 @@
             </PreferenceCategory>
 
         </PreferenceScreen>
-
-        <PreferenceScreen
-            android:icon="@drawable/ic_outline_image_pref"
-            android:key="@string/pk_screen_bg_image"
-            android:title="@string/pref_screen_title_bg_image">
-
-            <PreferenceCategory android:title="@string/pref_screen_title_bg_image">
-
-                <SwitchPreferenceCompat
-                    android:defaultValue="false"
-                    android:key="@string/pk_bg_image_enabled"
-                    android:summary="@string/pref_summary_bg_image_enabled"
-                    android:title="@string/pref_title_bg_image_enabled" />
-
-                <Preference
-                    android:key="@string/pk_bg_image_portrait"
-                    android:summary="@string/pref_summary_bg_image_portrait"
-                    android:title="@string/pref_title_bg_image_portrait" />
-
-                <Preference
-                    android:key="@string/pk_bg_image_landscape"
-                    android:summary="@string/pref_summary_bg_image_landscape"
-                    android:title="@string/pref_title_bg_image_landscape" />
-
-                <Preference
-                    android:defaultValue="@integer/defaultColorOverlayOpacity"
-                    android:key="@string/pk_bg_image_opacity"
-                    android:summary="@string/pref_summary_bg_image_opacity"
-                    android:title="@string/pref_title_bg_image_opacity" />
-
-            </PreferenceCategory>
-
-        </PreferenceScreen>
-
         <PreferenceScreen
             android:icon="@drawable/ic_outline_timeline_24px_teal"
             android:key="@string/pref_screen_other_statistics"

@@ -11,7 +11,7 @@
         android:layout_height="wrap_content"
         android:minHeight="?actionBarSize"
         android:layout_alignParentTop="true"
-        android:background="?colorPrimary"
+        android:textColor="?colorTimerText"
         android:textStyle="bold"
         android:gravity="center"
         android:text="@string/title_activity_settings"
@@ -28,11 +28,11 @@
         android:layout_alignParentStart="true"
         android:paddingLeft="16dp"
         android:paddingRight="16dp"
+        android:tint="?colorTimerText"
         app:srcCompat="@drawable/ic_arrow_back_black_24dp" />
 
     <FrameLayout
         android:id="@+id/main_activity_container"
-        android:background="?colorPrimary"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_below="@id/title" />
