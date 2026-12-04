@@ -448,6 +448,13 @@
 
     <PreferenceCategory android:title="@string/pref_category_title_wca">
 
+        <PreferenceScreen
+            android:icon="@drawable/ic_outline_wca_results_24px"
+            android:key="screenWca"
+            android:summary="@string/pref_summary_wca_screen"
+            android:title="@string/pref_category_title_wca">
+
+
         <SwitchPreferenceCompat
             android:defaultValue="true"
             android:key="wca_auto_refresh"
@@ -459,6 +466,9 @@
             android:key="wca_show_attempts"
             android:summary="@string/pref_summary_wca_show_attempts"
             android:title="@string/pref_title_wca_show_attempts" />
+
+    
+        </PreferenceScreen>
 
     </PreferenceCategory>
 

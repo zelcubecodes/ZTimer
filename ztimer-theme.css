@@ -1349,3 +1349,29 @@ html.zp-wca .za-bt,html.zp-wca .za-input,html.zp-wca .za-scope,html.zp-wca .za-t
 /* Where you stand and event selectors: a grid that wraps, no sideways scrolling */
 .zw-evs{display:flex;flex-wrap:wrap;overflow:visible;gap:6px}
 @media(max-width:700px){.zw-evs{display:grid;grid-template-columns:repeat(9,1fr);gap:4px}.zw-evs .zw-ev{width:100%;height:auto;aspect-ratio:1;min-width:0;border-radius:9px}.zw-evs .zw-ev .zpi.zev{width:80%;height:80%}}
+
+/* time-input button only on the timer page; WCA tabs centred with records and rankings at the right */
+html.zp-bar .za-input{display:none!important}
+.zw-bar-top .zw-tabs{flex:0 1 620px;max-width:none;margin:0 auto}
+.zw-bar-top::before{content:"";flex:none;width:76px}
+@media(max-width:700px){.zw-bar-top::before{display:none}.zw-bar-top .zw-tabs{flex:1 1 auto;margin:0}}
+
+/* polish: inner radius = outer radius - padding; calm entrance and press feedback */
+.zocard{border-radius:16px}
+.zset-nav{padding:6px}.zset-nav .zopt{border-radius:10px}
+.ztheme{border-radius:14px}
+.ztheme .zt-bar,.ztheme .zt-card,.ztheme .zt-tab{border-radius:6px}
+.zosel{border-radius:10px}
+.zw-star,.zw-btn,.zapp-btn,.zopt.tap,.zopt.go,.ztheme,.ztext,.zw-ev,.zw-pill{transition:transform .14s ease,background-color .18s ease,border-color .18s ease,box-shadow .18s ease}
+.zw-star:active,.zw-btn:active,.zapp-btn:active,.ztheme:active,.ztext:active,.zw-ev:active,.zw-pill:active{transform:scale(.94)}
+.zopt.tap:active,.zopt.go:active{transform:scale(.99)}
+.zsw i{transition:transform .2s cubic-bezier(.3,.8,.3,1)}
+.zsw{transition:background-color .2s ease}
+.zw-star.on svg{animation:ztPop .32s cubic-bezier(.3,1.6,.5,1)}
+.zocard,.zw-card{animation:ztIn .3s cubic-bezier(.2,.8,.2,1) both}
+.zset-main .zocard:nth-child(3),.zthemepage .zocard:nth-child(2){animation-delay:.04s}
+.zset-main .zocard:nth-child(4),.zthemepage .zocard:nth-child(3){animation-delay:.08s}
+.zset-main .zocard:nth-child(n+5),.zthemepage .zocard:nth-child(n+4){animation-delay:.12s}
+@keyframes ztIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes ztPop{0%{transform:scale(.6)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.zocard,.zw-card,.zw-star.on svg{animation:none}.zw-star,.zw-btn,.zapp-btn,.zsw i,.zsw{transition:none}}

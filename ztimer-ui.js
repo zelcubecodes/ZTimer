@@ -2100,7 +2100,7 @@
     actionbar = $('<div id="zactionbar"></div>').append(
       barBtn('settings', 'Menu', function () { openDrawer(); }),
       barBtn('bluetooth', 'Bluetooth cube', openBluetooth).addClass('za-bt'),
-      barBtn('edit', 'How times are entered', openInputDialog).addClass('za-input'),
+      barBtn('keyboard', 'How times are entered', openInputDialog).addClass('za-input'),
       barBtn('trainer', 'Timer or trainer solves', toggleScope).addClass('za-scope'),
       $('<div class="za-title" role="button" tabindex="0"></div>').append($('<b class="za-name"></b>'), $('<span class="za-cat"></span>'))
         .on('click', function () { if (mode === 'trainer') openTrainerDialog(); else show('puzzles'); }),

@@ -546,6 +546,22 @@ public final class WcaUi {
         return v;
     }
 
+    /** A round, outlined icon button (the star and refresh buttons on a competitor card, as on the website). */
+    public ImageView circleButton(int resId, int iconDp, int color) {
+        ImageView v = new ImageView(ctx);
+        v.setImageDrawable(tinted(resId, iconDp, color));
+        v.setScaleType(ImageView.ScaleType.CENTER);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor((color & 0x00FFFFFF) | 0x14000000);
+        g.setStroke(Math.max(1, dp(1)), (color & 0x00FFFFFF) | 0x66000000);
+        v.setBackground(g);
+        v.setLayoutParams(new android.widget.LinearLayout.LayoutParams(dp(40), dp(40)));
+        v.setClickable(true);
+        pressable(v);
+        return v;
+    }
+
     /** One full turn, as the acknowledgement of a tap on a refresh button. */
     public void spinOnce(View v) {
         v.animate().cancel();

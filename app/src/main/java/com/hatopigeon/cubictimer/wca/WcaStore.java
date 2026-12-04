@@ -159,6 +159,22 @@ public final class WcaStore {
         saveComps("fav_comps", list);
     }
 
+    /** People you opened lately, newest first (shown on the Competitors page under "Recent"). */
+    public void addRecentPerson(String id, String name) {
+        if (id == null || id.isEmpty()) return;
+        List<String[]> list = getComps("recent_people");
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i)[0].equalsIgnoreCase(id)) {
+                if (name == null || name.isEmpty()) name = list.get(i)[1];
+                list.remove(i);
+                break;
+            }
+        }
+        list.add(0, new String[]{id, name == null || name.isEmpty() ? id : name});
+        while (list.size() > 15) list.remove(list.size() - 1);
+        saveComps("recent_people", list);
+    }
+
     public void addRecentComp(String id, String name) {
         List<String[]> list = getComps("recent_comps");
         for (int i = 0; i < list.size(); i++) {

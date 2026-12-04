@@ -161,6 +161,7 @@ public class WcaResultsFragment extends Fragment {
                     suggestToken++;
                     suggestBox.removeAllViews();
                     suggestBox.setVisibility(View.GONE);
+                    if (q.isEmpty() && !compsMode() && !peopleHomeShown) showPeopleHome();
                     return;
                 }
                 suggestRunnable = () -> runSuggest(q);
@@ -170,14 +171,6 @@ public class WcaResultsFragment extends Fragment {
 
         pinnedRow = new LinearLayout(requireContext());
         pinnedRow.setOrientation(LinearLayout.HORIZONTAL);
-        if (!compsMode()) {
-            page.addView(ui.text("Starred competitors", 13, true, 0.8f), ui.matchWrap(4, 0, 4, 4));
-            android.widget.HorizontalScrollView pinScroll = new android.widget.HorizontalScrollView(requireContext());
-            pinScroll.setHorizontalScrollBarEnabled(false);
-            pinScroll.addView(pinnedRow);
-            page.addView(pinScroll, ui.matchWrap(0, 0, 0, 8));
-            renderPinned();
-        }
 
         status = ui.status(13);
         page.addView(status, ui.matchWrap(4, 0, 4, 6));
@@ -193,7 +186,7 @@ public class WcaResultsFragment extends Fragment {
             status.setText("Search for a competition. Star one to keep it here.");
             showCompHome();
         } else {
-            status.setText("Search a name or WCA ID. Star a profile to keep it here.");
+            showPeopleHome();
             checkPendingPerson();
         }
         return scroll;
@@ -245,36 +238,8 @@ public class WcaResultsFragment extends Fragment {
     private void renderPinned() {
         if (compsMode()) {
             refreshCompHome();
-            return;
-        }
-        List<String[]> pinned = store.getPinned();
-        StringBuilder sig = new StringBuilder();
-        for (String[] p : pinned) sig.append(p[0]).append('|').append(p[1]).append(';');
-        String signature = sig.toString();
-        if (signature.equals(pinnedShown) && pinnedRow.getChildCount() > 0) return;
-        pinnedShown = signature;
-        pinnedRow.removeAllViews();
-        if (pinned.isEmpty()) {
-            pinnedRow.addView(ui.text("None yet", 13, false, 0.6f), ui.lp(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 4, 0, 0, 0));
-            return;
-        }
-        for (final String[] p : pinned) {
-            String label = p[1].isEmpty() || p[1].equals(p[0]) ? p[0] : p[1] + " (" + p[0] + ")";
-            TextView chip = ui.pill(label, false);
-            chip.setOnClickListener(v -> {
-                setQuery(p[0]);
-                loadPerson(p[0]);
-            });
-            // A starred person saved with only an ID gets their name filled in.
-            if (p[1].isEmpty() || p[1].equals(p[0])) {
-                final TextView chipF = chip;
-                WcaNames.lookup(p[0], (wcaId, nm, iso) -> {
-                    if (isAdded()) chipF.setText(nm + " (" + wcaId + ")");
-                });
-            }
-            pinnedRow.addView(chip, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
+        } else {
+            refreshPeopleHome();
         }
     }
 
@@ -548,6 +513,7 @@ public class WcaResultsFragment extends Fragment {
         body.addView(ui.loadingBlock(WcaUi.SK_RECORDS), ui.matchWrap(0, 0, 0, 0));
         openId = null;
         compHomeShown = false;
+        peopleHomeShown = false;
         fetchHits(q, (people, comps, failed) -> {
             if (!isAdded()) return;
             if (compsMode()) people.clear();
@@ -740,6 +706,7 @@ public class WcaResultsFragment extends Fragment {
      * older than ten minutes (or {@code force} is set), and then both of its answers are asked for at the same time.
      */
     private void loadPerson(final String wcaId, boolean force) {
+        peopleHomeShown = false;
         status.setText("Loading " + wcaId + "...");
         footer.setText("");
         openId = wcaId;
@@ -851,6 +818,7 @@ public class WcaResultsFragment extends Fragment {
             if (id == null || id.isEmpty()) id = openId;
             String country = person != null ? person.optString("country_iso2") : "";
             String flag = WcaFlags.emoji(country);
+            store.addRecentPerson(id, name);
 
             // Header card: picture, name, country, WCA ID, and a row of numbers
             LinearLayout head = ui.card(false);
@@ -877,8 +845,8 @@ public class WcaResultsFragment extends Fragment {
 
             LinearLayout actions = new LinearLayout(requireContext());
             actions.setOrientation(LinearLayout.VERTICAL);
-            final android.widget.ImageView star = ui.iconButton(store.isPinned(pinId)
-                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, ui.safe);
+            final android.widget.ImageView star = ui.circleButton(store.isPinned(pinId)
+                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 22, ui.safe);
             star.setContentDescription("Star this competitor");
             star.setOnClickListener(v -> {
                 boolean now = store.togglePinned(pinId, pinName);
@@ -889,7 +857,8 @@ public class WcaResultsFragment extends Fragment {
                 renderPinned();
             });
             actions.addView(star);
-            android.widget.ImageView refreshIcon = ui.iconButton(R.drawable.ic_wca_refresh, 24, ui.safe);
+            android.widget.ImageView refreshIcon = ui.circleButton(R.drawable.ic_wca_refresh, 22, ui.safe);
+            ((LinearLayout.LayoutParams) refreshIcon.getLayoutParams()).topMargin = ui.dp(8);
             refreshIcon.setContentDescription("Refresh");
             refreshIcon.setOnClickListener(v -> {
                 ui.spinOnce(refreshIcon);
@@ -2097,7 +2066,7 @@ public class WcaResultsFragment extends Fragment {
             return;
         }
         status.setText("");
-        if (compHomeTab < 0) compHomeTab = starred.isEmpty() ? 1 : 0;
+        if (compHomeTab < 0) compHomeTab = 1;   // Recent first
         body.addView(compHomeTabs(), ui.matchWrap(0, 0, 0, 8));
         List<String[]> shown = compHomeTab == 0 ? starred : recent;
         if (shown.isEmpty()) {
@@ -2111,6 +2080,17 @@ public class WcaResultsFragment extends Fragment {
 
     /** Starred / Recent bar, styled like the tabs in WCA Live. */
     private View compHomeTabs() {
+        return homeTabs(compHomeTab, mode -> {
+            compHomeTab = mode;
+            showCompHome();
+        });
+    }
+
+    private interface TabPick {
+        void pick(int mode);
+    }
+
+    private View homeTabs(final int current, final TabPick pick) {
         LinearLayout bar = new LinearLayout(requireContext());
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setBackground(ui.rounded(ui.itemBg, ui.dp(8)));
@@ -2124,18 +2104,94 @@ public class WcaResultsFragment extends Fragment {
             t.setGravity(Gravity.CENTER);
             t.setSingleLine(true);
             t.setPadding(ui.dp(2), ui.dp(12), ui.dp(2), ui.dp(10));
-            t.setAlpha(i == compHomeTab ? 1f : 0.6f);
+            t.setAlpha(i == current ? 1f : 0.6f);
             View line = new View(requireContext());
-            line.setBackgroundColor(i == compHomeTab ? 0xFFE91E63 : 0x00000000);
+            line.setBackgroundColor(i == current ? 0xFFE91E63 : 0x00000000);
             col.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             col.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(3)));
-            col.setOnClickListener(v -> {
-                compHomeTab = mode;
-                showCompHome();
-            });
+            col.setOnClickListener(v -> pick.pick(mode));
             bar.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         return bar;
+    }
+
+    // ---------------------------------------------------------------- competitors home (starred and recent)
+
+    /** Which list the Competitors home shows: 0 = starred, 1 = recent (recent first, like the Competitions page). */
+    private int peopleHomeTab = 1;
+    private boolean peopleHomeShown = false;
+    private String peopleHomeSig = "";
+
+    private void showPeopleHome() {
+        if (body == null) return;
+        peopleHomeShown = true;
+        onProfile = false;
+        openId = null;
+        body.removeAllViews();
+        footer.setText("");
+        List<String[]> starred = store.getPinned();
+        List<String[]> recent = store.getComps("recent_people");
+        peopleHomeSig = compSignature(starred, recent);
+        status.setText(starred.isEmpty() && recent.isEmpty()
+                ? "Search a name or WCA ID. Star a profile to keep it here." : "");
+        if (starred.isEmpty() && recent.isEmpty()) return;
+        body.addView(homeTabs(peopleHomeTab, mode -> {
+            peopleHomeTab = mode;
+            showPeopleHome();
+        }), ui.matchWrap(0, 0, 0, 8));
+        List<String[]> shown = peopleHomeTab == 0 ? starred : recent;
+        if (shown.isEmpty()) {
+            body.addView(ui.text(peopleHomeTab == 0 ? "Nothing starred yet. Tap the star on a competitor to keep them here."
+                    : "No recent competitors yet.", 13, false, 0.8f), ui.matchWrap(4, 6, 4, 6));
+        }
+        for (String[] c : shown) {
+            body.addView(personCard(c[0], c[1].isEmpty() ? c[0] : c[1]), ui.matchWrap(0, 3, 0, 3));
+        }
+    }
+
+    private void refreshPeopleHome() {
+        if (!peopleHomeShown || body == null || !isAdded()) return;
+        String sig = compSignature(store.getPinned(), store.getComps("recent_people"));
+        if (sig.equals(peopleHomeSig)) return;
+        showPeopleHome();
+    }
+
+    /** A competitor card the same size and layout as the competition cards: picture, name, country and ID, star. */
+    private View personCard(final String id, final String name) {
+        LinearLayout card = ui.card(false);
+        LinearLayout top = new LinearLayout(requireContext());
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(ui.avatar(name, "", 44), ui.lp(ui.dp(44), ui.dp(44), 0, 0, 12, 0));
+        LinearLayout mid = new LinearLayout(requireContext());
+        mid.setOrientation(LinearLayout.VERTICAL);
+        final TextView title = ui.text(name, 16, true, 1f);
+        mid.addView(title);
+        mid.addView(ui.text(id, 13, false, 0.8f), ui.matchWrap(0, 1, 0, 0));
+        top.addView(mid, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
+        ((LinearLayout.LayoutParams) mid.getLayoutParams()).weight = 1f;
+        if (name.equals(id)) {
+            WcaNames.lookup(id, (wcaId, nm, iso) -> {
+                if (isAdded() && nm != null && !nm.isEmpty()) title.setText(WcaFlags.emoji(iso) + " " + nm);
+            });
+        }
+        final android.widget.ImageView star = ui.circleButton(store.isPinned(id)
+                ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 22, ui.safe);
+        star.setOnClickListener(v -> {
+            boolean now = store.togglePinned(id, name);
+            if (store.isFavoritePerson(id) != now) store.toggleFavoritePerson(id);
+            star.setImageDrawable(ui.tinted(now ? R.drawable.ic_wca_star_filled
+                    : R.drawable.ic_wca_star_outline, 22, ui.safe));
+            ui.pop(star);
+            if (peopleHomeTab == 0) showPeopleHome();
+        });
+        top.addView(star);
+        card.addView(top);
+        card.setOnClickListener(v -> {
+            setQuery(id);
+            loadPerson(id);
+        });
+        return card;
     }
 
     /** A competition card the same size and layout as the ones in WCA Live: flag, name, dates, star. */
@@ -2157,8 +2213,8 @@ public class WcaResultsFragment extends Fragment {
         if (!when.isEmpty()) mid.addView(ui.text(when, 13, false, 0.8f));
         top.addView(mid, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
         ((LinearLayout.LayoutParams) mid.getLayoutParams()).weight = 1f;
-        final android.widget.ImageView star = ui.iconButton(store.isFavoriteComp(id)
-                ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, ui.safe);
+        final android.widget.ImageView star = ui.circleButton(store.isFavoriteComp(id)
+                ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 22, ui.safe);
         star.setOnClickListener(v -> {
             store.toggleFavoriteComp(id, name);
             star.setImageDrawable(ui.tinted(store.isFavoriteComp(id)

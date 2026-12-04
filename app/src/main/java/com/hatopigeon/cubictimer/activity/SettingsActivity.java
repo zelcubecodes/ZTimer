@@ -392,6 +392,10 @@ public class SettingsActivity extends AppCompatActivity {
                     public void onChildViewDetachedFromWindow(@NonNull View child) {
                     }
                 });
+                // a changed setting rebinds its row (which resets the background), so rows are styled after every layout too
+                list.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                    for (int i = 0; i < list.getChildCount(); i++) styleRow(list.getChildAt(i), text, detail);
+                });
                 for (int i = 0; i < list.getChildCount(); i++) styleRow(list.getChildAt(i), text, detail);
             }
 
@@ -433,6 +437,10 @@ public class SettingsActivity extends AppCompatActivity {
             android.widget.ImageView icon = row.findViewById(android.R.id.icon);
             if (icon != null) icon.setColorFilter(text, android.graphics.PorterDuff.Mode.SRC_IN);
             if (row.findViewById(android.R.id.widget_frame) != null) {
+                // room between the card edge and the icon
+                row.setPaddingRelative(ThemeUtils.dpToPix(row.getContext(), 22), row.getPaddingTop(),
+                        row.getPaddingEnd(), row.getPaddingBottom());
+                if (row.getBackground() instanceof android.graphics.drawable.InsetDrawable) return;
                 android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable();
                 card.setColor((text & 0x00FFFFFF) | 0x1F000000);
                 card.setCornerRadius(ThemeUtils.dpToPix(row.getContext(), 14));
