@@ -1172,16 +1172,6 @@ html.zt-dark .zw-cu{border-color:rgba(255,255,255,.14)}html.zt-dark .zw-mv{backg
 .zw-tip .zw-tr{display:flex;align-items:center;gap:10px;justify-content:space-between}.zw-tip .zw-tr b{display:inline;font-size:13px;color:#fff}
 .zw-ps rect{fill:#2ea043}.zw-pa rect{fill:#8a90a8}.zw-ps text,.zw-pa text{fill:#fff;font-size:10px;font-weight:800;font-family:inherit}
 .zw-ps .zw-pbdot{fill:#2ea043}.zw-pa .zw-pbdot{fill:#8a90a8}
-/* dark themes: the scramble bar and the side menu stay white, so their text must stay dark */
-html.zt-dark #scrambleDiv,html.zt-dark #zdrawer .zd-panel{--zt-ink:#1b1d2a}
-html.zt-dark #scrambleDiv,html.zt-dark #scrambleDiv *,html.zt-dark #scrambleTxt{color:#1b1d2a!important}
-html.zt-dark #scrambleDiv .click,html.zt-dark #scrambleDiv a{color:#1959ff!important}
-html.zt-dark #scrambleDiv select,html.zt-dark #scrambleDiv input[type=text]{background:#f2f4fb!important;color:#1b1d2a!important;border:1px solid #d6dbee!important}
-html.zt-dark #scrambleDiv input.icon{color:#1b1d2a!important;background:transparent!important;border:0!important}
-html.zt-dark #zdrawer .zd-panel{background:#fff!important;color:#1b1d2a!important;border-color:transparent!important}
-html.zt-dark .zd-item{color:#1b1d2a!important}
-html.zt-dark .zd-item:active{background:#e4e9ff!important;color:#1b1d2a!important}
-
 /* ---- the new WCA website look: badges, rank colours, profile card, collections, tabs ---- */
 .zw-rv.k-wr .zw-bdg{background:#d32f2f;color:#fff}.zw-rv.k-nr .zw-bdg{background:#1b9e3e;color:#fff}.zw-rv.k-cr .zw-bdg{background:#ffc400;color:#000}
 .zw-pc.one{color:#ff9e80;opacity:1;font-weight:700}.zw-pc.top{color:#2fae5b;opacity:1;font-weight:700}
@@ -1375,3 +1365,36 @@ html.zp-bar .za-input{display:none!important}
 @keyframes ztIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes ztPop{0%{transform:scale(.6)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.zocard,.zw-card,.zw-star.on svg{animation:none}.zw-star,.zw-btn,.zapp-btn,.zsw i,.zsw{transition:none}}
+
+.zapp-row.cur,html.zt-dark .zapp-row.cur{color:var(--zt-link);background:var(--zt-press);font-weight:700}
+
+/* customize: three columns you can drag cards between */
+.zw-zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 12px}
+@media(max-width:720px){.zw-zones{grid-template-columns:1fr}}
+.zw-zone{border:1.5px dashed var(--zt-line);border-radius:14px;padding:8px;min-height:84px;display:flex;flex-direction:column;gap:6px;transition:background-color .15s,border-color .15s}
+.zw-zone.over{border-color:var(--zt-link);background:var(--zt-press)}
+.zw-zt{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--zt-muted);padding:0 4px 2px}
+.zw-zempty{font-size:12px;color:var(--zt-muted);text-align:center;padding:14px 4px}
+.zw-cchip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--zt-surface2);color:var(--zt-ink);border:1px solid var(--zt-line);border-radius:8px;padding:6px 8px;cursor:grab;transition:transform .12s,box-shadow .15s,opacity .15s}
+.zw-cchip:active{cursor:grabbing}.zw-cchip.drag{opacity:.45}.zw-cchip.over{box-shadow:0 -3px 0 var(--zt-link)}.zw-cchip.off{opacity:.6}
+.zw-cchip .zw-grow{font-size:13px;font-weight:600;flex:1 1 120px}
+.zw-grip{color:var(--zt-muted);letter-spacing:-2px;font-size:14px;user-select:none}
+.zw-cbtns{display:flex;gap:3px;margin-left:auto}
+.zw-cbtns .zw-mv{width:26px;height:26px;border-radius:6px;font-size:10px;padding:0}
+.zw-pp.nomid{grid-template-columns:320px minmax(0,1fr)}
+@media(min-width:1280px){.zw-pp.nomid .zw-pright{grid-column:2}}
+.zw-wtabs{background:var(--zt-surface2);border:1px solid var(--zt-line);padding:3px;border-radius:12px;gap:3px}
+.zw-wtab{border-radius:9px;color:var(--zt-ink)}
+.zw-cchip .zw-grow{display:flex;align-items:center;gap:6px}.zw-cchip input{margin:0;flex:none}
+
+/* competition filters */
+.zw-filters{display:flex;flex-direction:column;gap:10px;margin:0 0 12px}
+.zw-filters .zw-fgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+@media(max-width:480px){.zw-fgrid{grid-template-columns:1fr}}
+.zw-fsel{height:42px;border:1px solid var(--zt-line);border-radius:12px;padding:0 10px;background:var(--zt-surface);color:var(--zt-ink);font:inherit;font-size:14px;min-width:0;width:100%}
+.zw-cfev{background:var(--zt-surface);border-radius:14px;padding:8px}
+.zw-cfev .zw-ev{background:transparent}
+.zw-cfev .zw-ev.on{background:var(--zt-press);outline:2px solid var(--zt-link)}
+.zw-fclr{align-self:flex-start}
+.zw-more{align-self:center;margin:10px auto}
+.zw-filters .zw-fsel{width:100%!important;max-width:none!important;box-sizing:border-box}

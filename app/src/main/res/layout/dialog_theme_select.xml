@@ -72,10 +72,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_below="@id/list2"
-            android:background="?colorCardBackgroundFaded"
+            android:background="?attr/selectableItemBackground"
             android:textStyle="bold"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="16dp"
             android:text="@string/dialog_theme_bg_image"
             app:drawableRightCompat="@drawable/ic_outline_image_pref" />
 

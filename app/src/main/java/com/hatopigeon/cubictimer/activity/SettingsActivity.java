@@ -385,7 +385,7 @@ public class SettingsActivity extends AppCompatActivity {
                 list.addOnChildAttachStateChangeListener(new androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener() {
                     @Override
                     public void onChildViewAttachedToWindow(@NonNull View child) {
-                        styleRow(child, text, detail);
+                        styleRow(child, text, detail, list.getChildAdapterPosition(child));
                     }
 
                     @Override
@@ -394,9 +394,9 @@ public class SettingsActivity extends AppCompatActivity {
                 });
                 // a changed setting rebinds its row (which resets the background), so rows are styled after every layout too
                 list.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-                    for (int i = 0; i < list.getChildCount(); i++) styleRow(list.getChildAt(i), text, detail);
+                    for (int i = 0; i < list.getChildCount(); i++) styleRow(list.getChildAt(i), text, detail, list.getChildAdapterPosition(list.getChildAt(i)));
                 });
-                for (int i = 0; i < list.getChildCount(); i++) styleRow(list.getChildAt(i), text, detail);
+                for (int i = 0; i < list.getChildCount(); i++) styleRow(list.getChildAt(i), text, detail, list.getChildAdapterPosition(list.getChildAt(i)));
             }
 
             // Return to the previous page on back press
@@ -420,7 +420,7 @@ public class SettingsActivity extends AppCompatActivity {
         }
 
         /** Colours one preference row with the app theme. Rows have a widget frame; category headers and dividers do not. */
-        private void styleRow(View row, int text, int detail) {
+        private void styleRow(View row, int text, int detail, int position) {
             TextView title = row.findViewById(android.R.id.title);
             if (title == null) {
                 // the thin divider between categories: not needed on the themed background
@@ -432,14 +432,34 @@ public class SettingsActivity extends AppCompatActivity {
                 return;
             }
             title.setTextColor(text);
+            // the top row of an open settings page gets that page's icon next to its name
+            android.graphics.drawable.Drawable pageIcon = getPreferenceScreen() != null ? getPreferenceScreen().getIcon() : null;
+            if (position == 0 && pageIcon != null && getPreferenceScreen() != mainScreen
+                    && row.findViewById(android.R.id.widget_frame) == null) {
+                android.graphics.drawable.Drawable d = pageIcon.getConstantState() != null
+                        ? pageIcon.getConstantState().newDrawable().mutate() : pageIcon.mutate();
+                int size = ThemeUtils.dpToPix(row.getContext(), 24);
+                d.setBounds(0, 0, size, size);
+                d.setColorFilter(text, android.graphics.PorterDuff.Mode.SRC_IN);
+                title.setCompoundDrawablesRelative(d, null, null, null);
+                title.setCompoundDrawablePadding(ThemeUtils.dpToPix(row.getContext(), 12));
+            } else if (row.findViewById(android.R.id.widget_frame) == null) {
+                title.setCompoundDrawablesRelative(null, null, null, null);
+            }
             TextView summary = row.findViewById(android.R.id.summary);
             if (summary != null) summary.setTextColor(detail);
             android.widget.ImageView icon = row.findViewById(android.R.id.icon);
-            if (icon != null) icon.setColorFilter(text, android.graphics.PorterDuff.Mode.SRC_IN);
+            if (icon != null) {
+                icon.setColorFilter(text, android.graphics.PorterDuff.Mode.SRC_IN);
+                // a little room between the card edge and the icon, then the icon is centred in its column
+                Object frame = icon.getParent();
+                if (frame instanceof View) {
+                    View f = (View) frame;
+                    f.setPaddingRelative(ThemeUtils.dpToPix(row.getContext(), 12), f.getPaddingTop(), f.getPaddingEnd(), f.getPaddingBottom());
+                }
+            }
             if (row.findViewById(android.R.id.widget_frame) != null) {
                 // room between the card edge and the icon
-                row.setPaddingRelative(ThemeUtils.dpToPix(row.getContext(), 22), row.getPaddingTop(),
-                        row.getPaddingEnd(), row.getPaddingBottom());
                 if (row.getBackground() instanceof android.graphics.drawable.InsetDrawable) return;
                 android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable();
                 card.setColor((text & 0x00FFFFFF) | 0x1F000000);

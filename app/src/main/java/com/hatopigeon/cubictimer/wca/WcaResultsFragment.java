@@ -359,6 +359,7 @@ public class WcaResultsFragment extends Fragment {
                             h.iso = WcaFlags.code(o.optString("country_iso2"));
                             h.sub = h.id;
                             h.avatar = WcaUi.avatarUrl(o, false);
+                            store.setAvatar(h.id, h.avatar);
                             people.add(h);
                         }
                     }
@@ -407,13 +408,13 @@ public class WcaResultsFragment extends Fragment {
         if (!comp) {
             // Star a competitor right from the search list
             final android.widget.ImageView starIv = ui.iconButton(store.isPinned(h.id)
-                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, ui.safe);
+                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, STAR_YELLOW);
             starIv.setContentDescription("Star this competitor");
             starIv.setOnClickListener(v -> {
                 boolean now = store.togglePinned(h.id, h.title);
                 if (store.isFavoritePerson(h.id) != now) store.toggleFavoritePerson(h.id);
                 starIv.setImageDrawable(ui.tinted(now ? R.drawable.ic_wca_star_filled
-                        : R.drawable.ic_wca_star_outline, 24, ui.safe));
+                        : R.drawable.ic_wca_star_outline, 24, STAR_YELLOW));
                 ui.pop(starIv);
                 renderPinned();
             });
@@ -598,9 +599,16 @@ public class WcaResultsFragment extends Fragment {
     private void showCustomizeDialog() {
         final List<String> order = layoutOrder();
         final java.util.Set<String> hidden = layoutHidden();
+        final android.app.Dialog dialog = new android.app.Dialog(requireContext());
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+
+        final LinearLayout card = ui.card(false);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.addView(ui.text("Customize this page", 20, true, 1f), ui.matchWrap(4, 2, 4, 2));
+        card.addView(ui.text("Switch parts on or off and move them up or down.", 13, false, 0.75f), ui.matchWrap(4, 0, 4, 10));
+
         final LinearLayout list = new LinearLayout(requireContext());
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
         final Runnable[] fill = new Runnable[1];
         fill[0] = () -> {
             list.removeAllViews();
@@ -612,54 +620,103 @@ public class WcaResultsFragment extends Fragment {
                 LinearLayout row = new LinearLayout(requireContext());
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                android.widget.CheckBox cb = new android.widget.CheckBox(requireContext());
-                cb.setText(label);
-                cb.setChecked(!hidden.contains(sid));
-                cb.setOnCheckedChangeListener((b, on) -> {
-                    if (on) hidden.remove(sid); else hidden.add(sid);
-                    saveLayout(order, hidden);
-                });
-                row.addView(cb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                TextView up = ui.text("\u25B2", 18, true, pos == 0 ? 0.3f : 1f);
-                up.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
-                up.setOnClickListener(v -> {
-                    if (pos == 0) return;
+                row.setPadding(ui.dp(12), ui.dp(6), ui.dp(8), ui.dp(6));
+                // the row is a rounded block inside the card: inner radius = outer radius - padding
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor((ui.safe & 0x00FFFFFF) | 0x14000000);
+                bg.setCornerRadius(ui.dp(Math.max(6, (int) WcaUi.R_OUTER - 8)));
+                row.setBackground(bg);
+                TextView name = ui.text(label, 15, true, hidden.contains(sid) ? 0.55f : 1f);
+                row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                row.addView(arrowButton("\u25B2", pos > 0, v -> {
                     order.add(pos - 1, order.remove(pos));
                     saveLayout(order, hidden);
                     fill[0].run();
-                });
-                TextView down = ui.text("\u25BC", 18, true, pos == order.size() - 1 ? 0.3f : 1f);
-                down.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
-                down.setOnClickListener(v -> {
-                    if (pos >= order.size() - 1) return;
+                }));
+                row.addView(arrowButton("\u25BC", pos < order.size() - 1, v -> {
                     order.add(pos + 1, order.remove(pos));
                     saveLayout(order, hidden);
                     fill[0].run();
+                }));
+                androidx.appcompat.widget.SwitchCompat sw = new androidx.appcompat.widget.SwitchCompat(requireContext());
+                sw.setChecked(!hidden.contains(sid));
+                sw.setOnCheckedChangeListener((b, on) -> {
+                    if (on) hidden.remove(sid); else hidden.add(sid);
+                    saveLayout(order, hidden);
+                    name.setAlpha(on ? 1f : 0.55f);
                 });
-                row.addView(up);
-                row.addView(down);
-                list.addView(row);
+                LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                swLp.leftMargin = ui.dp(6);
+                row.addView(sw, swLp);
+                list.addView(row, ui.matchWrap(0, 3, 0, 3));
             }
         };
         fill[0].run();
         ScrollView sv = new ScrollView(requireContext());
         sv.addView(list);
-        new android.app.AlertDialog.Builder(requireContext())
-                .setTitle("Customize this page")
-                .setView(sv)
-                .setPositiveButton("Done", null)
-                .setNeutralButton("Reset", (d, w) -> {
-                    layoutPrefs().edit().clear().apply();
-                })
-                .setOnDismissListener(d -> {
-                    if (isAdded() && profileJson != null && onProfile) render();
-                })
-                .show();
+        card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        LinearLayout buttons = new LinearLayout(requireContext());
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setGravity(Gravity.END);
+        TextView reset = ui.pill("Reset", false);
+        reset.setOnClickListener(v -> {
+            layoutPrefs().edit().clear().apply();
+            order.clear();
+            order.addAll(layoutOrder());
+            hidden.clear();
+            hidden.addAll(layoutHidden());
+            fill[0].run();
+        });
+        TextView done = ui.pill("Done", false);
+        done.setOnClickListener(v -> dialog.dismiss());
+        buttons.addView(reset, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
+        buttons.addView(done);
+        card.addView(buttons, ui.matchWrap(0, 10, 0, 0));
+
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(requireContext());
+        frame.setPadding(ui.dp(16), ui.dp(24), ui.dp(16), ui.dp(24));
+        frame.addView(card, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dialog.setContentView(frame);
+        dialog.setOnDismissListener(d -> {
+            if (isAdded() && profileJson != null && onProfile) render();
+        });
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
+    /** A small round button with an arrow, dimmed when it cannot be used. */
+    private TextView arrowButton(String glyph, boolean enabled, View.OnClickListener click) {
+        TextView t = ui.text(glyph, 14, true, enabled ? 1f : 0.3f);
+        t.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        g.setColor((ui.safe & 0x00FFFFFF) | 0x14000000);
+        g.setStroke(Math.max(1, ui.dp(1)), (ui.safe & 0x00FFFFFF) | 0x55000000);
+        t.setBackground(g);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.dp(34), ui.dp(34));
+        lp.leftMargin = ui.dp(6);
+        t.setLayoutParams(lp);
+        if (enabled) t.setOnClickListener(click);
+        return t;
     }
 
     private void addCompareButton(final String id) {
         LinearLayout row = new LinearLayout(requireContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.ImageView leave = ui.backArrow();
+        leave.setContentDescription("Back to competitors");
+        leave.setOnClickListener(v -> {
+            onProfile = false;
+            setQuery("");
+            showPeopleHome();
+            scroll.post(() -> scroll.scrollTo(0, 0));
+        });
+        row.addView(leave);
         TextView pill = ui.pill("Compare with a friend", false);
         pill.setOnClickListener(v -> {
             onProfile = false;
@@ -828,6 +885,7 @@ public class WcaResultsFragment extends Fragment {
             top.setOrientation(LinearLayout.HORIZONTAL);
             top.setGravity(Gravity.CENTER_VERTICAL);
             final String bigUrl = WcaUi.avatarUrl(person, true);
+            store.setAvatar(id, WcaUi.avatarUrl(person, false));
             android.widget.FrameLayout pic = ui.avatar(name.isEmpty() ? id : name, bigUrl, 76);
             ui.makeZoomable(pic, bigUrl);
             top.addView(pic, ui.lp(ui.dp(76), ui.dp(76), 0, 0, 14, 0));
@@ -846,13 +904,13 @@ public class WcaResultsFragment extends Fragment {
             LinearLayout actions = new LinearLayout(requireContext());
             actions.setOrientation(LinearLayout.VERTICAL);
             final android.widget.ImageView star = ui.circleButton(store.isPinned(pinId)
-                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 22, ui.safe);
+                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 22, STAR_YELLOW);
             star.setContentDescription("Star this competitor");
             star.setOnClickListener(v -> {
                 boolean now = store.togglePinned(pinId, pinName);
                 if (store.isFavoritePerson(pinId) != now) store.toggleFavoritePerson(pinId);
                 star.setImageDrawable(ui.tinted(now ? R.drawable.ic_wca_star_filled
-                        : R.drawable.ic_wca_star_outline, 24, ui.safe));
+                        : R.drawable.ic_wca_star_outline, 24, STAR_YELLOW));
                 ui.pop(star);
                 renderPinned();
             });
@@ -2118,6 +2176,8 @@ public class WcaResultsFragment extends Fragment {
     // ---------------------------------------------------------------- competitors home (starred and recent)
 
     /** Which list the Competitors home shows: 0 = starred, 1 = recent (recent first, like the Competitions page). */
+    private static final int STAR_YELLOW = 0xFFFFB300;
+
     private int peopleHomeTab = 1;
     private boolean peopleHomeShown = false;
     private String peopleHomeSig = "";
@@ -2162,7 +2222,23 @@ public class WcaResultsFragment extends Fragment {
         LinearLayout top = new LinearLayout(requireContext());
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(ui.avatar(name, "", 44), ui.lp(ui.dp(44), ui.dp(44), 0, 0, 12, 0));
+        final android.widget.FrameLayout holder = new android.widget.FrameLayout(requireContext());
+        String cached = store.getAvatar(id);
+        holder.addView(ui.avatar(name, cached, 44), new android.widget.FrameLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+        top.addView(holder, ui.lp(ui.dp(44), ui.dp(44), 0, 0, 12, 0));
+        if (cached.isEmpty()) {
+            // not seen with a picture yet: look the competitor up once and keep the address
+            fetchHits(id, (people, comps, failed) -> {
+                if (!isAdded()) return;
+                for (Hit h : people) {
+                    if (h.id.equalsIgnoreCase(id) && !h.avatar.isEmpty()) {
+                        holder.removeAllViews();
+                        holder.addView(ui.avatar(name, h.avatar, 44), new android.widget.FrameLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+                        break;
+                    }
+                }
+            });
+        }
         LinearLayout mid = new LinearLayout(requireContext());
         mid.setOrientation(LinearLayout.VERTICAL);
         final TextView title = ui.text(name, 16, true, 1f);
@@ -2176,12 +2252,12 @@ public class WcaResultsFragment extends Fragment {
             });
         }
         final android.widget.ImageView star = ui.circleButton(store.isPinned(id)
-                ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 22, ui.safe);
+                ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 22, STAR_YELLOW);
         star.setOnClickListener(v -> {
             boolean now = store.togglePinned(id, name);
             if (store.isFavoritePerson(id) != now) store.toggleFavoritePerson(id);
             star.setImageDrawable(ui.tinted(now ? R.drawable.ic_wca_star_filled
-                    : R.drawable.ic_wca_star_outline, 22, ui.safe));
+                    : R.drawable.ic_wca_star_outline, 22, STAR_YELLOW));
             ui.pop(star);
             if (peopleHomeTab == 0) showPeopleHome();
         });
@@ -2214,11 +2290,11 @@ public class WcaResultsFragment extends Fragment {
         top.addView(mid, ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
         ((LinearLayout.LayoutParams) mid.getLayoutParams()).weight = 1f;
         final android.widget.ImageView star = ui.circleButton(store.isFavoriteComp(id)
-                ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 22, ui.safe);
+                ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 22, STAR_YELLOW);
         star.setOnClickListener(v -> {
             store.toggleFavoriteComp(id, name);
             star.setImageDrawable(ui.tinted(store.isFavoriteComp(id)
-                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, ui.safe));
+                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, STAR_YELLOW));
             ui.pop(star);
             if (compHomeTab == 0) showCompHome();
         });
@@ -2280,11 +2356,11 @@ public class WcaResultsFragment extends Fragment {
         });
         ((LinearLayout.LayoutParams) title.getLayoutParams()).weight = 1f;
         final android.widget.ImageView star = ui.iconButton(store.isFavoriteComp(cid)
-                ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, ui.text);
+                ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, STAR_YELLOW);
         star.setOnClickListener(v -> {
             store.toggleFavoriteComp(cid, name);
             star.setImageDrawable(ui.tinted(store.isFavoriteComp(cid)
-                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, ui.text));
+                    ? R.drawable.ic_wca_star_filled : R.drawable.ic_wca_star_outline, 24, STAR_YELLOW));
             ui.pop(star);
         });
         header.addView(star);

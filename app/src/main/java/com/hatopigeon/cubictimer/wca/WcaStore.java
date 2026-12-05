@@ -159,6 +159,16 @@ public final class WcaStore {
         saveComps("fav_comps", list);
     }
 
+    /** Remembers a competitor's picture address so lists can show it without loading the profile. */
+    public void setAvatar(String id, String url) {
+        if (id == null || id.isEmpty() || url == null || url.isEmpty()) return;
+        sp.edit().putString("av_" + id.toUpperCase(), url).apply();
+    }
+
+    public String getAvatar(String id) {
+        return id == null ? "" : sp.getString("av_" + id.toUpperCase(), "");
+    }
+
     /** People you opened lately, newest first (shown on the Competitors page under "Recent"). */
     public void addRecentPerson(String id, String name) {
         if (id == null || id.isEmpty()) return;
