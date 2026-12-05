@@ -64,7 +64,7 @@ public class WcaProgressChart extends View {
     public WcaProgressChart(Context c) {
         super(c);
         d = c.getResources().getDisplayMetrics().density;
-        accent = com.hatopigeon.cubictimer.utils.ThemeUtils.fetchAttrColor(c, com.hatopigeon.cubictimer.R.attr.colorItemListTextAction);
+        accent = com.hatopigeon.cubictimer.utils.ThemeUtils.fetchAttrColor(c, com.hatopigeon.cubicify.R.attr.colorItemListTextAction);
         single.setStyle(Paint.Style.STROKE);
         single.setColor(accent);
         single.setStrokeWidth(2.6f * d);
