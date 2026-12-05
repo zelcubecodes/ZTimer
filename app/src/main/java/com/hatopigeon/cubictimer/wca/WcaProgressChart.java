@@ -19,7 +19,8 @@ import java.util.List;
  * Pinch to zoom, drag to move when zoomed, double tap to zoom in and out, tap a point to see that competition.
  */
 public class WcaProgressChart extends View {
-    private static final int GREEN = 0xFF2EA043;
+    /** The line, markers and rings use the app theme's accent colour (it used to be a fixed green). */
+    private int accent = 0xFF2EA043;
     private static final int GREY = 0xFF8A90A8;
 
     /** Gives the competition's name and date for the popup. */
@@ -63,8 +64,9 @@ public class WcaProgressChart extends View {
     public WcaProgressChart(Context c) {
         super(c);
         d = c.getResources().getDisplayMetrics().density;
+        accent = com.hatopigeon.cubictimer.utils.ThemeUtils.fetchAttrColor(c, com.hatopigeon.cubictimer.R.attr.colorItemListTextAction);
         single.setStyle(Paint.Style.STROKE);
-        single.setColor(GREEN);
+        single.setColor(accent);
         single.setStrokeWidth(2.6f * d);
         single.setStrokeJoin(Paint.Join.ROUND);
         single.setStrokeCap(Paint.Cap.ROUND);
@@ -218,12 +220,47 @@ public class WcaProgressChart extends View {
         c.drawText("PB", cx, bottom - h / 2 + 3.4f * d, tipPaint);
     }
 
-    /** Straight lines between the points: every point sits at its own result, nothing is smoothed or carried over. */
+    /** A smooth curve that passes through every point and never dips below or above a result (monotone interpolation). */
     private static Path smooth(float[] x, float[] y, int m) {
         Path p = new Path();
         if (m == 0) return p;
         p.moveTo(x[0], y[0]);
-        for (int i = 1; i < m; i++) p.lineTo(x[i], y[i]);
+        if (m == 1) return p;
+        if (m == 2) {
+            p.lineTo(x[1], y[1]);
+            return p;
+        }
+        float[] dx = new float[m - 1];
+        float[] sl = new float[m - 1];
+        for (int i = 0; i < m - 1; i++) {
+            dx[i] = x[i + 1] - x[i];
+            sl[i] = dx[i] == 0 ? 0 : (y[i + 1] - y[i]) / dx[i];
+        }
+        float[] t = new float[m];
+        t[0] = sl[0];
+        t[m - 1] = sl[m - 2];
+        for (int i = 1; i < m - 1; i++) {
+            t[i] = sl[i - 1] * sl[i] <= 0 ? 0 : (sl[i - 1] + sl[i]) / 2f;
+        }
+        for (int i = 0; i < m - 1; i++) {
+            if (sl[i] == 0) {
+                t[i] = 0;
+                t[i + 1] = 0;
+            } else {
+                float a = t[i] / sl[i];
+                float b = t[i + 1] / sl[i];
+                float h = a * a + b * b;
+                if (h > 9f) {
+                    float tau = 3f / (float) Math.sqrt(h);
+                    t[i] = tau * a * sl[i];
+                    t[i + 1] = tau * b * sl[i];
+                }
+            }
+        }
+        for (int i = 0; i < m - 1; i++) {
+            float k = dx[i] / 3f;
+            p.cubicTo(x[i] + k, y[i] + t[i] * k, x[i + 1] - k, y[i + 1] - t[i + 1] * k, x[i + 1], y[i + 1]);
+        }
         return p;
     }
 
@@ -323,9 +360,9 @@ public class WcaProgressChart extends View {
             if (x < pLeft - 12 * d || x > pRight + 12 * d) continue;
             if (p.cs > 0) {
                 float y = (float) (pTop + (hi - p.cs) / (hi - lo) * ph);
-                if (p.ns) pbMark(canvas, x, y, GREEN);
+                if (p.ns) pbMark(canvas, x, y, accent);
                 else {
-                    fill.setColor(GREEN);
+                    fill.setColor(accent);
                     canvas.drawCircle(x, y, 2.6f * d, fill);
                 }
             }
@@ -345,7 +382,7 @@ public class WcaProgressChart extends View {
             float x = pLeft + (selected - viewStart) / viewSpan * pw;
             cross.setColor((textColor & 0x00FFFFFF) | 0x80000000);
             canvas.drawLine(x, pTop, x, pBottom, cross);
-            ring(canvas, x, p.cs, hi, lo, ph, GREEN);
+            ring(canvas, x, p.cs, hi, lo, ph, accent);
             if (showAvg) ring(canvas, x, p.ca, hi, lo, ph, GREY);
             tooltip(canvas, p, x);
         }

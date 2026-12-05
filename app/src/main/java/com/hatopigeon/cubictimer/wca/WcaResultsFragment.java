@@ -144,6 +144,7 @@ public class WcaResultsFragment extends Fragment {
         go.setOnClickListener(v -> search());
         row.addView(go);
         page.addView(row, ui.matchWrap(0, 0, 0, 8));
+        if (compsMode()) page.addView(buildCompFilters(), ui.matchWrap(0, 0, 0, 8));
 
         suggestBox = new LinearLayout(requireContext());
         suggestBox.setOrientation(LinearLayout.VERTICAL);
@@ -489,9 +490,280 @@ public class WcaResultsFragment extends Fragment {
         });
     }
 
+    // ---------------------------------------------------------------- competition filters (region, time, events)
+
+    private static final String[][] CONTINENT_IDS = {{"_Africa", "Africa"}, {"_Asia", "Asia"}, {"_Europe", "Europe"},
+            {"_North America", "North America"}, {"_Oceania", "Oceania"}, {"_South America", "South America"}};
+    private static final String[] FILTER_EVENTS = {"333", "222", "444", "555", "666", "777", "333bf", "333fm", "333oh",
+            "clock", "minx", "pyram", "skewb", "sq1", "444bf", "555bf", "333mbf"};
+    private static List<String[]> COUNTRY_LIST = null;
+    private String compRegion = "";
+    private String compTime = "upcoming";
+    private final List<String> compEvents = new ArrayList<>();
+    private int compFilterToken = 0;
+    private TextView compMoreButton = null;
+
+    private boolean compFiltersOn() {
+        return !compRegion.isEmpty() || !compEvents.isEmpty() || !compTime.equals("upcoming");
+    }
+
+    private View buildCompFilters() {
+        final LinearLayout box = new LinearLayout(requireContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(10));
+        box.setBackground(ui.rounded(ui.itemBg, ui.dp(WcaUi.R_OUTER)));
+
+        // Region and time, side by side
+        LinearLayout sels = new LinearLayout(requireContext());
+        sels.setOrientation(LinearLayout.HORIZONTAL);
+        final List<String> regionLabels = new ArrayList<>();
+        final List<String> regionValues = new ArrayList<>();
+        final android.widget.Spinner region = new android.widget.Spinner(requireContext());
+        final android.widget.ArrayAdapter<String> regionAd = filterAdapter(regionLabels);
+        region.setAdapter(regionAd);
+        final Runnable fillRegions = () -> {
+            regionLabels.clear();
+            regionValues.clear();
+            regionLabels.add("All regions");
+            regionValues.add("");
+            for (String[] c : CONTINENT_IDS) {
+                regionLabels.add(c[1]);
+                regionValues.add("c:" + c[0]);
+            }
+            if (COUNTRY_LIST != null) {
+                for (String[] c : COUNTRY_LIST) {
+                    regionLabels.add(c[1]);
+                    regionValues.add("i:" + c[0]);
+                }
+            }
+            regionAd.notifyDataSetChanged();
+            int at = regionValues.indexOf(compRegion);
+            region.setSelection(at < 0 ? 0 : at);
+        };
+        fillRegions.run();
+        if (COUNTRY_LIST == null) {
+            WcaHttp.get(WCA + "/countries", new WcaHttp.Callback() {
+                @Override
+                public void onSuccess(String text) {
+                    try {
+                        JSONArray arr = new JSONArray(text);
+                        List<String[]> list = new ArrayList<>();
+                        for (int i = 0; i < arr.length(); i++) {
+                            JSONObject o = arr.getJSONObject(i);
+                            if (!o.optString("iso2").isEmpty()) list.add(new String[]{o.optString("iso2"), o.optString("name")});
+                        }
+                        java.util.Collections.sort(list, (a, b) -> a[1].compareTo(b[1]));
+                        COUNTRY_LIST = list;
+                        if (isAdded()) fillRegions.run();
+                    } catch (Exception ignored) {
+                    }
+                }
+
+                @Override
+                public void onError(String message) {
+                }
+            });
+        }
+        region.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                String v = pos < regionValues.size() ? regionValues.get(pos) : "";
+                if (!v.equals(compRegion)) {
+                    compRegion = v;
+                    runCompFilters(1);
+                }
+            }
+
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {
+            }
+        });
+
+        final List<String> timeLabels = new ArrayList<>();
+        final List<String> timeValues = new ArrayList<>();
+        timeLabels.add("Upcoming and ongoing");
+        timeValues.add("upcoming");
+        timeLabels.add("Past 30 days");
+        timeValues.add("recent");
+        timeLabels.add("All time");
+        timeValues.add("all");
+        for (int y = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) + 1; y >= 2003; y--) {
+            timeLabels.add(String.valueOf(y));
+            timeValues.add(String.valueOf(y));
+        }
+        final android.widget.Spinner time = new android.widget.Spinner(requireContext());
+        time.setAdapter(filterAdapter(timeLabels));
+        time.setSelection(Math.max(0, timeValues.indexOf(compTime)));
+        time.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                String v = timeValues.get(pos);
+                if (!v.equals(compTime)) {
+                    compTime = v;
+                    runCompFilters(1);
+                }
+            }
+
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {
+            }
+        });
+        sels.addView(region, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        sels.addView(time, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        box.addView(sels);
+
+        // Events: a competition must hold every event chosen
+        box.addView(ui.text("Events (all chosen events must be held)", 12, true, 0.7f), ui.matchWrap(2, 6, 2, 4));
+        final android.widget.GridLayout grid = new android.widget.GridLayout(requireContext());
+        grid.setColumnCount(6);
+        final List<android.widget.ImageView> chips = new ArrayList<>();
+        for (final String ev : FILTER_EVENTS) {
+            final android.widget.ImageView chip = new android.widget.ImageView(requireContext());
+            chip.setImageDrawable(ui.eventIcon(ev, 26, ui.safe));
+            chip.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+            chip.setContentDescription(ev);
+            android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
+            lp.width = ui.dp(46);
+            lp.height = ui.dp(46);
+            lp.setMargins(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2));
+            chip.setLayoutParams(lp);
+            chip.setBackground(ui.rounded(compEvents.contains(ev) ? ((ui.accent & 0x00FFFFFF) | 0x33000000) : 0x00000000, ui.dp(WcaUi.R_OUTER - 8)));
+            chip.setOnClickListener(v -> {
+                if (compEvents.contains(ev)) compEvents.remove(ev); else compEvents.add(ev);
+                chip.setBackground(ui.rounded(compEvents.contains(ev) ? ((ui.accent & 0x00FFFFFF) | 0x33000000) : 0x00000000, ui.dp(WcaUi.R_OUTER - 8)));
+                ui.pop(chip);
+                runCompFilters(1);
+            });
+            chips.add(chip);
+            grid.addView(chip);
+        }
+        box.addView(grid);
+
+        TextView clear = ui.pill("Clear filters", false);
+        clear.setOnClickListener(v -> {
+            compRegion = "";
+            compTime = "upcoming";
+            compEvents.clear();
+            region.setSelection(0);
+            time.setSelection(0);
+            for (android.widget.ImageView c : chips) c.setBackground(ui.rounded(0x00000000, ui.dp(WcaUi.R_OUTER - 8)));
+            runCompFilters(1);
+        });
+        box.addView(clear, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0));
+        return box;
+    }
+
+    /** Spinner rows in the card's text colour (the drop-down list keeps the system colours). */
+    private android.widget.ArrayAdapter<String> filterAdapter(List<String> items) {
+        android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<String>(requireContext(),
+                android.R.layout.simple_spinner_item, items) {
+            @NonNull
+            @Override
+            public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+                View v = super.getView(position, convertView, parent);
+                if (v instanceof TextView) {
+                    ((TextView) v).setTextColor(ui.safe);
+                    ((TextView) v).setSingleLine(true);
+                }
+                return v;
+            }
+        };
+        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        return ad;
+    }
+
+    private String compIndexUrl(String q, int page) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        java.util.Date now = new java.util.Date();
+        StringBuilder u = new StringBuilder(WCA + "/competition_index?page=" + page);
+        u.append("&sort=").append(compTime.equals("upcoming") ? "start_date" : "-start_date");
+        if (!q.isEmpty()) u.append("&q=").append(Uri.encode(q));
+        if (compRegion.startsWith("c:")) u.append("&continent=").append(Uri.encode(compRegion.substring(2)));
+        else if (compRegion.startsWith("i:")) u.append("&country_iso2=").append(Uri.encode(compRegion.substring(2)));
+        for (String ev : compEvents) u.append("&event_ids%5B%5D=").append(Uri.encode(ev));
+        if (compTime.equals("upcoming")) {
+            u.append("&ongoing_and_future=").append(f.format(now));
+        } else if (compTime.equals("recent")) {
+            u.append("&start=").append(f.format(new java.util.Date(now.getTime() - 30L * 86400000L))).append("&end=").append(f.format(now));
+        } else if (compTime.matches("\\d{4}")) {
+            u.append("&start=").append(compTime).append("-01-01&end=").append(compTime).append("-12-31");
+        }
+        return u.toString();
+    }
+
+    private void runCompFilters(final int page) {
+        if (!compsMode() || body == null) return;
+        final String q = input.getText().toString().trim();
+        if (!compFiltersOn() && q.length() < 2) {
+            if (page == 1) {
+                status.setText("Search for a competition. Star one to keep it here.");
+                showCompHome();
+            }
+            return;
+        }
+        compHomeShown = false;
+        final int my = ++compFilterToken;
+        if (page == 1) {
+            body.removeAllViews();
+            status.setText("Searching...");
+            body.addView(ui.loadingBlock(WcaUi.SK_RECORDS), ui.matchWrap(0, 0, 0, 0));
+        }
+        WcaHttp.get(compIndexUrl(q.length() >= 2 ? q : "", page), new WcaHttp.Callback() {
+            @Override
+            public void onSuccess(String text) {
+                if (!isAdded() || my != compFilterToken) return;
+                try {
+                    JSONArray arr = new JSONArray(text);
+                    if (page == 1) body.removeAllViews();
+                    if (compMoreButton != null && compMoreButton.getParent() == body) body.removeView(compMoreButton);
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject o = arr.getJSONObject(i);
+                        Hit h = new Hit();
+                        h.id = o.optString("id");
+                        h.title = o.optString("name");
+                        if (h.id.isEmpty() || h.title.isEmpty()) continue;
+                        h.iso = WcaFlags.code(o.optString("country_iso2"));
+                        String start = o.optString("start_date"), end = o.optString("end_date");
+                        h.sub = start + (end.isEmpty() || end.equals(start) ? "" : " - " + end)
+                                + (o.optString("city").isEmpty() ? "" : "  \u00B7  " + o.optString("city"));
+                        LinearLayout card = ui.card(false);
+                        card.addView(hitRow(h, true, true));
+                        body.addView(card, ui.matchWrap(0, 3, 0, 3));
+                    }
+                    if (body.getChildCount() == 0) {
+                        status.setText("No competitions found.");
+                        return;
+                    }
+                    status.setText("Tap a competition to open it.");
+                    if (arr.length() >= 25) {
+                        compMoreButton = ui.pill("Show more", false);
+                        compMoreButton.setOnClickListener(v -> {
+                            ((TextView) v).setText("Loading...");
+                            runCompFilters(page + 1);
+                        });
+                        body.addView(compMoreButton, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 8));
+                    }
+                    ui.recolor(body, ui.text, ui.safe);
+                } catch (Exception e) {
+                    status.setText("Can't read the competition list.");
+                }
+            }
+
+            @Override
+            public void onError(String message) {
+                if (!isAdded() || my != compFilterToken) return;
+                status.setText("Can't reach WCA. Check your connection.");
+            }
+        });
+    }
+
     private void search() {
         hideKeyboard();
         hideSuggestions();
+        if (compsMode() && compFiltersOn()) {
+            runCompFilters(1);
+            return;
+        }
         String q = input.getText().toString().trim();
         if (q.isEmpty()) {
             status.setText(compsMode() ? "Type the name of a competition." : "Type a name or WCA ID.");

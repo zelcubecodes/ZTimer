@@ -123,7 +123,7 @@
                 android:id="@+id/archive_button"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
-                android:layout_toLeftOf="@id/more_button"
+                android:layout_toLeftOf="@id/share_button"
                 android:background="?attr/selectableItemBackground"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
@@ -133,6 +133,21 @@
                 android:text="@string/action_add"
                 android:tint="?colorItemListText"
                 app:srcCompat="@drawable/ic_outline_archive_18px" />
+
+            <ImageView
+                android:id="@+id/share_button"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_toLeftOf="@id/more_button"
+                android:background="?attr/selectableItemBackground"
+                android:contentDescription="@string/fab_share_title"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:layout_marginRight="4dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
+                android:tint="?colorItemListText"
+                app:srcCompat="@drawable/ic_outline_share_24dp" />
 
             <ImageView
                 android:id="@+id/more_button"

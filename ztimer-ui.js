@@ -231,11 +231,11 @@
     $('<button class="zbtn" title="Add time" aria-label="Add time"></button>').append(icon('alarmadd')).on('click', function () { addTimeDialog(function () { renderSolves(p); }); }).appendTo(tools);
     $('<span class="zsb-sep"></span>').appendTo(tools);
     var searchBox = $('<input type="search" class="zsearch" placeholder="Search comments" aria-label="Search solves">').val(solveQuery).appendTo(tools), searchT = null;
+    var shareB = $('<button class="zbtn zsb-share" title="Share session" aria-label="Share session"></button>').append(icon('share')).on('click', function (e) { e.stopPropagation(); shareSessionMenu($(this), a); }).appendTo(tools);
     var moreB = $('<button class="zbtn" title="More" aria-label="More"></button>').append(icon('more')).on('click', function (e) {
       e.stopPropagation();
       popMenu($(this), [['Sort by time, fastest first', function () { sortMode = 'best'; renderSolves(p); }], ['Sort by time, slowest first', function () { sortMode = 'worst'; renderSolves(p); }],
         ['Sort by date, newest first', function () { sortMode = 'new'; renderSolves(p); }], ['Sort by date, oldest first', function () { sortMode = 'old'; renderSolves(p); }],
-        ['Share session...', function () { shareSessionMenu(moreB, a); }],
         zs('clearBtn') ? ['Delete all solves', function () {
           if (!a.length) return;
           if (confirm('Delete all ' + a.length + ' solves in this session?')) { for (var k = 0; k < a.length; k++) kernel.pushSignal('ctrl', ['stats', 'undo']); setTimeout(function () { renderSolves(p); }, 300); }

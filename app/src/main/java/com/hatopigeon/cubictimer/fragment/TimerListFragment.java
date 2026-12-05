@@ -93,6 +93,7 @@ public class TimerListFragment extends BaseFragment
     @BindView(R.id.add_time_button)View              addTimeButton;
     @BindView(R.id.search_box)     AppCompatEditText searchEditText;
     @BindView(R.id.more_button)    View              moreButton;
+    @BindView(R.id.share_button)   View              shareButton;
 
     private String currentPuzzle;
     private String currentPuzzleCategory;
@@ -160,6 +161,28 @@ public class TimerListFragment extends BaseFragment
                                 }
                             })
                             .build());
+                    break;
+                case R.id.share_button:
+                    PopupMenu sharePopup = new PopupMenu(getActivity(), shareButton);
+                    sharePopup.getMenuInflater().inflate(R.menu.menu_list_share, sharePopup.getMenu());
+                    sharePopup.setOnMenuItemClickListener(item -> {
+                        switch (item.getItemId()) {
+                            case R.id.share_ao5:
+                                com.hatopigeon.cubictimer.utils.SolveCard.showAverage(getActivity(), currentPuzzle, currentPuzzleCategory, 5, mRecentStatistics);
+                                break;
+                            case R.id.share_ao12:
+                                com.hatopigeon.cubictimer.utils.SolveCard.showAverage(getActivity(), currentPuzzle, currentPuzzleCategory, 12, mRecentStatistics);
+                                break;
+                            case R.id.share_histogram:
+                                com.hatopigeon.cubictimer.utils.SolveCard.showDistribution(getActivity(), currentPuzzle, currentPuzzleCategory, mRecentStatistics);
+                                break;
+                            case R.id.share_session:
+                                com.hatopigeon.cubictimer.utils.SolveCard.showSession(getActivity(), currentPuzzle, currentPuzzleCategory, mRecentStatistics);
+                                break;
+                        }
+                        return true;
+                    });
+                    sharePopup.show();
                     break;
                 case R.id.more_button:
 
@@ -377,6 +400,7 @@ public class TimerListFragment extends BaseFragment
         clearButton.setOnClickListener(clickListener);
 
         moreButton.setOnClickListener(clickListener);
+        shareButton.setOnClickListener(clickListener);
 
         searchEditText.addTextChangedListener(new TextWatcher() {
             @Override

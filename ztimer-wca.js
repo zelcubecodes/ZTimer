@@ -318,7 +318,7 @@
         var lastYear = 0, shownX = -99;
         pts.forEach(function (p, i) { var x = X(i); if (x < L - 1 || x > W - Rr + 1) return; var yr = compYear(p.id); if (yr && yr !== lastYear) { lastYear = yr; if (x - shownX > 44) { shownX = x; g += '<text x="' + x.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" class="zw-gt">' + yr + '</text>'; } } });
         g += '<g clip-path="url(#zwcp)">';
-        function line(key, cls) { var xs = [], ys = []; pts.forEach(function (p, i) { if (p[key]) { xs.push(X(i)); ys.push(Y(p[key])); } }); if (xs.length < 2) return ''; var d = 'M' + xs[0].toFixed(1) + ' ' + ys[0].toFixed(1); for (var q = 1; q < xs.length; q++) d += 'L' + xs[q].toFixed(1) + ' ' + ys[q].toFixed(1); return '<path d="' + d + '" class="' + cls + '"/>'; }
+        function line(key, cls) { var xs = [], ys = []; pts.forEach(function (p, i) { if (p[key]) { xs.push(X(i)); ys.push(Y(p[key])); } }); if (xs.length < 2) return ''; return '<path d="' + smoothPath(xs, ys) + '" class="' + cls + '"/>'; }
         if (!noAvg) g += line('ca', 'zw-la'); g += line('cs', 'zw-ls');
         pts.forEach(function (p, i) {
           var x = X(i); if (x < L - 12 || x > W - Rr + 12) return;
@@ -711,13 +711,12 @@
         list = $('<div class="zw-list"></div>').appendTo(box), t = null, tok = 0;
       function showSaved() {
         list.empty(); var s = saved(), sp = pstars();
-        if (!s.length && !sp.length) { list.append($('<p class="zw-note"></p>').text('Search for a competitor by name or WCA ID. People you open are saved under Recent, and the ones you star stay under Starred.')); return; }
         var tabs = $('<div class="zw-wtabs"></div>').appendTo(list);
         [['recent', 'Recent'], ['starred', 'Starred']].forEach(function (t) {
           $('<button class="zw-wtab"></button>').text(t[1]).toggleClass('on', homeTab === t[0]).on('click', function () { homeTab = t[0]; showSaved(); }).appendTo(tabs);
         });
         var shown = homeTab === 'starred' ? sp : s;
-        if (!shown.length) list.append($('<p class="zw-note"></p>').text(homeTab === 'starred' ? 'Nothing starred yet. Tap the star on a competitor to keep them here.' : 'No recent competitors yet.'));
+        if (!shown.length) list.append($('<p class="zw-note"></p>').text(homeTab === 'starred' ? 'Nothing starred yet. Tap the star on a competitor to keep them here.' : 'Search for a competitor by name or WCA ID. People you open are saved here.'));
         shown.forEach(function (p) { list.append(personRow(p.id, p.name, p.iso, '')); });
       }
       function personRow(id, name, isoc, extra, av) {
@@ -746,7 +745,7 @@
     /* every part of the competitor page can be moved and switched off (kept on this device) */
     var SECS = [['card', 'Competitor card'], ['top', 'Where you stand'], ['upcoming', 'Upcoming competitions'], ['history', 'Previous results'], ['pr', 'Personal records'], ['progress', 'Past results'], ['kinch', 'Kinch score'], ['sor', 'Sum of ranks']];
     var custOpen = false;
-    var COLS = [['L', 'Left column'], ['M', 'Middle column'], ['R', 'Wide column']], DEFCOL = { card: 'L', upcoming: 'L', top: 'M', kinch: 'M', sor: 'M', history: 'R', pr: 'R', progress: 'R' };
+    var COLS = [['L', 'Left column'], ['M', 'Middle column'], ['R', 'Wide column']], DEFCOL = { card: 'L', top: 'L', upcoming: 'L', history: 'R', pr: 'R', progress: 'R', kinch: 'R', sor: 'R' };
     function layoutPref() {
       var p = ls('ztWcaLayout', {}) || {}, ids = SECS.map(function (x) { return x[0]; }), order = (p.order || []).filter(function (i) { return ids.indexOf(i) >= 0; });
       ids.forEach(function (i) { if (order.indexOf(i) < 0) order.push(i); });
@@ -754,43 +753,71 @@
       var col = {}; ids.forEach(function (i) { col[i] = (p.v === 3 && p.col && p.col[i]) || DEFCOL[i]; });
       return { order: order, hide: hide, col: col, v: 3 };
     }
-    /* drag a card into any column (or use the arrows); untick to hide it; kept on this device */
-    function drawCustomize(host, id) {
-      var card = $('<div class="zw-card zw-cust"></div>').appendTo(host), lay = layoutPref();
-      card.append($('<span class="zw-kick"></span>').text('Customize this page'), $('<p class="zw-sm" style="color:var(--zt-ink)"></p>').text('Drag a card into any column, or use the arrows. Untick a card to hide it. This is kept on this device.'));
-      function save() { lsSet('ztWcaLayout', lay); profile(id); }
-      function move(sid, col, before) {
-        lay.order = lay.order.filter(function (x) { return x !== sid; }); lay.col[sid] = col;
-        var at = before ? lay.order.indexOf(before) : -1;
-        if (at < 0) { var last = -1; lay.order.forEach(function (x, i) { if (lay.col[x] === col) last = i; }); at = last + 1; }
-        lay.order.splice(at, 0, sid); save();
-      }
-      var zones = $('<div class="zw-zones"></div>').appendTo(card), dragging = null;
-      COLS.forEach(function (c, ci) {
-        var z = $('<div class="zw-zone"></div>').appendTo(zones), mine = lay.order.filter(function (x) { return lay.col[x] === c[0]; });
-        z.append($('<span class="zw-zt"></span>').text(c[1]));
-        if (!mine.length) z.append($('<span class="zw-zempty"></span>').text('Drop a card here'));
-        z.on('dragover', function (e) { e.preventDefault(); z.addClass('over'); }).on('dragleave', function () { z.removeClass('over'); })
-          .on('drop', function (e) { e.preventDefault(); z.removeClass('over'); if (dragging) move(dragging, c[0], null); });
-        mine.forEach(function (sid, i) {
-          var name = SECS.filter(function (x) { return x[0] === sid; })[0][1];
-          var chip = $('<div class="zw-cchip" draggable="true"></div>').toggleClass('off', !!lay.hide[sid]).appendTo(z);
-          chip.on('dragstart', function (e) { dragging = sid; chip.addClass('drag'); try { e.originalEvent.dataTransfer.setData('text/plain', sid); e.originalEvent.dataTransfer.effectAllowed = 'move'; } catch (x) {} })
-            .on('dragend', function () { dragging = null; chip.removeClass('drag'); })
-            .on('dragover', function (e) { e.preventDefault(); e.stopPropagation(); chip.addClass('over'); }).on('dragleave', function () { chip.removeClass('over'); })
-            .on('drop', function (e) { e.preventDefault(); e.stopPropagation(); chip.removeClass('over'); z.removeClass('over'); if (dragging && dragging !== sid) move(dragging, c[0], sid); });
-          var cb = $('<input type="checkbox">').prop('checked', !lay.hide[sid]).on('change', function () { if (this.checked) delete lay.hide[sid]; else lay.hide[sid] = 1; save(); });
-          chip.append($('<span class="zw-grip" aria-hidden="true"></span>').text('\u22EE\u22EE'), $('<label class="zw-grow"></label>').append(cb, document.createTextNode(' ' + name)));
-          var btns = $('<span class="zw-cbtns"></span>').appendTo(chip);
-          function mb(txt, title, dis, fn) { $('<button class="zw-mv"></button>').attr({ title: title, 'aria-label': title }).text(txt).prop('disabled', dis).on('click', fn).appendTo(btns); }
-          mb('\u25B2', 'Move up', i === 0, function () { move(sid, c[0], mine[i - 1]); });
-          mb('\u25BC', 'Move down', i === mine.length - 1, function () { move(mine[i + 1], c[0], sid); });
-          mb('\u25C0', 'Move to the previous column', ci === 0, function () { move(sid, COLS[ci - 1][0], null); });
-          mb('\u25B6', 'Move to the next column', ci === COLS.length - 1, function () { move(sid, COLS[ci + 1][0], null); });
-        });
-      });
-      $('<button class="zw-btn"></button>').text('Reset to the default layout').on('click', function () { lsSet('ztWcaLayout', {}); profile(id); }).appendTo(card);
+    /* ---- customize: pick a card up and drop it in a grey slot, like arranging a phone's home screen ---- */
+    function layMove(lay, sid, col, before) {
+      lay.order = lay.order.filter(function (x) { return x !== sid; });
+      if (col === 'H') { lay.hide[sid] = 1; lay.order.push(sid); return; }
+      delete lay.hide[sid]; lay.col[sid] = col;
+      var at = before ? lay.order.indexOf(before) : -1;
+      if (at < 0) { var last = -1; lay.order.forEach(function (x, i) { if (lay.col[x] === col && !lay.hide[x]) last = i; }); at = last + 1; }
+      lay.order.splice(at, 0, sid);
     }
+    function enableEdit(pp, tray, lay, id) {
+      var cols = pp.children('.zw-col').add(tray), scroller = pp.closest('.zp-body');
+      function secName(sid) { return SECS.filter(function (x) { return x[0] === sid; })[0][1]; }
+      function save() { lsSet('ztWcaLayout', lay); profile(id); }
+      pp.find('.zw-slot').each(function () {
+        var slot = $(this), sid = slot.attr('data-sid'); slot.addClass('edit');
+        var grab = $('<div class="zw-grab" title="Hold and drag to move this card"></div>').appendTo(slot);
+        $('<button class="zw-hide" title="Hide this card" aria-label="Hide this card"></button>').append(icon('remove')).on('pointerdown', function (e) { e.stopPropagation(); }).on('click', function (e) { e.stopPropagation(); layMove(lay, sid, 'H'); save(); }).appendTo(grab);
+        grab.on('pointerdown', function (e) { if (e.button > 0 || $(e.target).closest('.zw-hide').length) return; beginDrag(slot, sid, e.originalEvent); });
+      });
+      tray.find('.zw-hid').each(function () {
+        var tile = $(this), sid = tile.attr('data-sid');
+        tile.find('.zw-show').on('click', function () { layMove(lay, sid, DEFCOL[sid] || 'R'); save(); });
+        tile.on('pointerdown', function (e) { if (e.button > 0 || $(e.target).closest('.zw-show').length) return; beginDrag(tile, sid, e.originalEvent); });
+      });
+      function beginDrag(el, sid, e0) {
+        var sx = e0.clientX, sy = e0.clientY, touch = e0.pointerType === 'touch', started = false, hold = null, id0 = e0.pointerId, ghost = null, curCol = null, timer = null, mx = sx, my = sy, off = null;
+        function prevent(ev) { if (started) ev.preventDefault(); }
+        function start() {
+          if (started) return; started = true;
+          var r = el[0].getBoundingClientRect(); off = { x: sx - r.left, y: sy - r.top };
+          ghost = $('<div class="zw-slotghost"></div>').css('height', r.height).insertAfter(el);
+          el.addClass('dragging').css({ width: r.width, left: r.left, top: r.top }); cols.addClass('target'); $('body').addClass('zw-dragging');
+          timer = setInterval(tick, 16);
+        }
+        function colAt(x, y) { var hit = null; cols.each(function () { var r = this.getBoundingClientRect(); if (x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6) hit = $(this); }); return hit; }
+        function place() {
+          var c = colAt(mx, my); if (!c) return; curCol = c;
+          var kids = c.children('.zw-slot,.zw-hid').not('.dragging'), before = null;
+          kids.each(function () { var r = this.getBoundingClientRect(); if (!before && my < r.top + r.height / 2) before = $(this); });
+          if (before) { if (ghost.next()[0] !== before[0]) ghost.insertBefore(before); } else if (c.children().last()[0] !== ghost[0]) ghost.appendTo(c);
+        }
+        function tick() {
+          if (!started) return; el.css({ left: mx - off.x, top: my - off.y });
+          var sr = scroller.length ? scroller[0].getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+          var d = my < sr.top + 70 ? -14 : my > sr.bottom - 70 ? 14 : 0; if (d && scroller.length) scroller[0].scrollTop += d;
+          place();
+        }
+        function move(e) {
+          if (e.pointerId !== id0) return; mx = e.clientX; my = e.clientY;
+          if (!started && Math.abs(mx - sx) + Math.abs(my - sy) > (touch ? 10 : 5)) { if (touch) { clearTimeout(hold); cleanup(); } else start(); }
+        }
+        function up(e) {
+          if (e.pointerId !== id0) return; clearTimeout(hold); var was = started; cleanup();
+          if (!was) return;
+          var col = curCol ? curCol.attr('data-col') : null, nx = ghost.nextAll('.zw-slot,.zw-hid').not('.dragging').first(), before = nx.length ? nx.attr('data-sid') : null;
+          ghost.remove(); $('body').removeClass('zw-dragging');
+          if (col) { layMove(lay, sid, col, before); save(); } else { el.removeClass('dragging').css({ width: '', left: '', top: '' }); cols.removeClass('target'); }
+        }
+        function cleanup() { clearInterval(timer); $(document).off('pointermove.zwd pointerup.zwd pointercancel.zwd'); document.removeEventListener('touchmove', prevent); if (!started) cols.removeClass('target'); }
+        $(document).on('pointermove.zwd', function (e) { move(e.originalEvent); }).on('pointerup.zwd pointercancel.zwd', function (e) { up(e.originalEvent); });
+        document.addEventListener('touchmove', prevent, { passive: false });
+        if (touch) hold = setTimeout(function () { start(); }, 240);
+      }
+    }
+
     /* the table of personal records, laid out like the WCA website: NR CR WR | Single Average | WR CR NR */
     function drawPR(host, pr) {
       var ids = EVENTS.map(function (e) { return e[0]; }).filter(function (k) { return pr[k]; });
@@ -818,9 +845,13 @@
         s.unshift({ id: id, name: person.name, iso: person.country_iso2 }); lsSet('ztWcaSaved', s.slice(0, 20));
         box.empty();
         var med = P.medals || {}, rec = P.records || {}, comps = walkComps(R), pr = P.personal_records || {};
-        box.append($('<div class="zw-actions"></div>').append($('<button class="zw-btn"></button>').text('Compare with a friend').on('click', function () { compare(id); }),
-          $('<button class="zw-btn"></button>').text(custOpen ? 'Done' : 'Customize').on('click', function () { custOpen = !custOpen; profile(id); })));
-        if (custOpen) drawCustomize(box, id);
+        var acts = $('<div class="zw-actions"></div>').appendTo(box);
+        if (!custOpen) acts.append($('<button class="zw-btn"></button>').text('Compare with a friend').on('click', function () { compare(id); }));
+        acts.append($('<button class="zw-btn"></button>').text(custOpen ? 'Done' : 'Customize').on('click', function () { custOpen = !custOpen; profile(id); }));
+        if (custOpen) {
+          acts.append($('<button class="zw-btn"></button>').text('Reset layout').on('click', function () { lsSet('ztWcaLayout', {}); profile(id); }));
+          box.append($('<div class="zw-card zw-editnote"></div>').append($('<b></b>').text('Arranging this page'), $('<span></span>').text(' Hold a card and drag it into a grey slot. Use \u2715 to hide a card; hidden cards wait at the bottom.')));
+        }
         var lay = layoutPref(), build = {
           card: function (h) {
             var solved = 0;
@@ -850,10 +881,18 @@
           kinch: function (h) { drawKinch(h, person, pr); },
           sor: function (h) { drawSumRanks(h, person, pr); }
         };
-        var pp = $('<div class="zw-pp"></div>').appendTo(box), colL = $('<div class="zw-pleft"></div>').appendTo(pp), colM = $('<div class="zw-pmid"></div>').appendTo(pp), colR = $('<div class="zw-pright"></div>').appendTo(pp);
-        var COLBOX = { L: colL, M: colM, R: colR };
-        lay.order.forEach(function (sid) { if (!lay.hide[sid] && build[sid]) build[sid]($('<div></div>').appendTo(COLBOX[lay.col[sid]] || colR)); });
+        var pp = $('<div class="zw-pp"></div>').appendTo(box).toggleClass('editing', !!custOpen), wide3 = window.innerWidth >= 1280;
+        var colL = $('<div class="zw-pleft zw-col" data-col="L"></div>').appendTo(pp), colM = $('<div class="zw-pmid zw-col" data-col="M"></div>').appendTo(pp), colR = $('<div class="zw-pright zw-col" data-col="R"></div>').appendTo(pp);
+        var COLBOX = { L: colL, M: (wide3 || custOpen) ? colM : colR, R: colR }, COLNAME = { L: 'Left column', M: 'Middle column', R: 'Wide column' };
+        if (custOpen) [colL, colM, colR].forEach(function (c) { c.append($('<div class="zw-colname"></div>').text(COLNAME[c.attr('data-col')])); });
+        lay.order.forEach(function (sid) { if (!lay.hide[sid] && build[sid]) build[sid]($('<div class="zw-slot"></div>').attr('data-sid', sid).appendTo(COLBOX[lay.col[sid]] || colR)); });
         pp.toggleClass('nomid', !colM.children().length);
+        if (custOpen) {
+          var tray = $('<div class="zw-tray zw-col" data-col="H"></div>').appendTo(box).append($('<div class="zw-colname"></div>').text('Hidden cards'));
+          lay.order.forEach(function (sid) { if (lay.hide[sid]) tray.append($('<div class="zw-hid"></div>').attr('data-sid', sid).append($('<span class="zw-grip"></span>').text('\u22EE\u22EE'), $('<b></b>').text(SECS.filter(function (x) { return x[0] === sid; })[0][1]), $('<button class="zw-show"></button>').text('Show'))); });
+          if (!tray.find('.zw-hid').length) tray.append($('<span class="zw-zempty"></span>').text('Drop a card here to hide it'));
+          enableEdit(pp, tray, lay, id);
+        }
       }).catch(function (e) { box.empty(); err(box, offline(e), function () { profile(id); }); });
     }
     function rankTxt(o) { return 'WR ' + (o.world_rank || '-') + (o.continent_rank ? '  CR ' + o.continent_rank : '') + (o.country_rank ? '  NR ' + o.country_rank : ''); }

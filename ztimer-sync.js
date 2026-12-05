@@ -17,6 +17,24 @@
   function pen2app(p) { return p === -1 ? 2 : p === 2000 ? 1 : 0; }
   function pen2web(p) { p = p % 100; return p === 2 ? -1 : p === 1 ? 2000 : 0; }
 
+  function archAll() { try { return JSON.parse(localStorage.ztArchive || '{}'); } catch (e) { return {}; } }
+  /* apply archive changes that came from another device: ops[sessionName|puzzle] = {add:[solves], del:{uid:1}} */
+  function applyArch(ops, B) {
+    var all = archAll(), n = 0;
+    Object.keys(ops).forEach(function (ak) {
+      var O = ops[ak], ix = ak.lastIndexOf('|'), name = ak.slice(0, ix), scr = ak.slice(ix + 1), pp = B.parseSess(name), cat = /^\d+$/.test(name) ? 'Normal' : (pp[1] || 'Normal');
+      function uidFor(r) { var tm = Math.round(Number(r.ms)) || 0, ts = Math.floor(Number(r.ts)) || 0; return st.map[scr + '|' + cat + '|' + ts + '|' + tm + '|' + fnv(r.scr || '')] || uidOf(ts * 1000, tm, r.scr || ''); }
+      var keep = (all[ak] || []).filter(function (r) { if (O.del[uidFor(r)]) { n++; return false; } return true; }), have = {};
+      keep.forEach(function (r) { have[uidFor(r)] = 1; });
+      O.add.forEach(function (p) {
+        var r = { ms: p.time, pen: pen2web(p.penalty), scr: p.scramble || '', cmt: p.comment || '', ts: Math.floor(p.date / 1000) };
+        if (have[uidFor(r)]) return; keep.push(r); n++;
+      });
+      all[ak] = keep;
+    });
+    if (n) { try { localStorage.ztArchive = JSON.stringify(all); } catch (e) {} }
+    return n;
+  }
   function load() { try { return JSON.parse(localStorage.ztSync || '{}'); } catch (e) { return {}; } }
   function save(s) { try { localStorage.ztSync = JSON.stringify(s); } catch (e) {} }
   var st = load(); st.map = st.map || {}; st.hashes = st.hashes || {};
@@ -74,6 +92,20 @@
           rows.push(row);
         });
       });
+      /* solves archived on this website (the app's history): same rows, flagged, so archiving is not a delete */
+      var all = archAll();
+      Object.keys(all).forEach(function (k) {
+        var ix = k.lastIndexOf('|'), name = k.slice(0, ix), scr = k.slice(ix + 1);
+        if (SKIP[scr] || SKIP[toApp(scr)]) return;
+        var pp = B.parseSess(name), cat = /^\d+$/.test(name) ? 'Normal' : (pp[1] || 'Normal');
+        (all[k] || []).forEach(function (r) {
+          var tm = Math.round(Number(r.ms)) || 0, ts = Math.floor(Number(r.ts)) || 0, scrm = r.scr || '', com = r.cmt || '', key = scr + '|' + cat + '|' + ts + '|' + tm + '|' + fnv(scrm);
+          var row = { key: key, arch: k, puzzle: toApp(scr), category: cat, time: tm, penalty: pen2app(r.pen || 0), date: ts * 1000, scramble: scrm, comment: com, history: true };
+          row.uid = st.map[key] || uidOf(row.date, tm, scrm);
+          row.hash = fnv([row.puzzle, row.category, row.time, row.penalty, row.date, row.scramble, row.comment].join('\u0001') + '\u0001H');
+          rows.push(row);
+        });
+      });
       /* two solves with the same uid (same moment, time and scramble) are one solve to the server: keep the last */
       var seen = {}, uniq = [];
       rows.forEach(function (r) { seen[r.uid] = r; });
@@ -81,23 +113,29 @@
       return { rows: uniq, sessions: sess };
     });
   }
-  function wire(r) { return { uid: r.uid, puzzle: r.puzzle, category: r.category, time: r.time, penalty: r.penalty, date: r.date, scramble: r.scramble, comment: r.comment, history: false }; }
+  function wire(r) { return { uid: r.uid, puzzle: r.puzzle, category: r.category, time: r.time, penalty: r.penalty, date: r.date, scramble: r.scramble, comment: r.comment, history: !!r.history }; }
 
   /* ---- put solves from other devices into the website's sessions ---- */
   function applyPulled(B, pulled, snap) {
     if (!pulled.length) return Promise.resolve(0);
     var byKey = {}, bySess = {};
     snap.rows.forEach(function (r) { byKey[r.uid] = r; });
-    var groups = {};   /* target session name -> {scr, cat, adds:[], dels:{}, edits:{}} */
+    var archOps = {}, groups = {};   /* target session name -> {scr, cat, adds:[], dels:{}, edits:{}} */
     pulled.forEach(function (p) {
       if (SKIP[p.puzzle]) return;
       var scr = toWebType(p.puzzle), cat = p.category || 'Normal', pname = B.puzzleName(scr), name = pname + ' / ' + cat;
       /* the website's first 3x3x3 category is the session simply called "1" */
       if (scr === '333' && cat === 'Normal' && !B.findSess(name)) { var legacy = B.sessionsList().filter(function (s) { return s.name === '1'; })[0]; if (legacy) name = '1'; }
       var g = groups[name] || (groups[name] = { name: name, scr: scr, cat: cat, adds: [], dels: {}, edits: {} });
-      if (p.history) return;
-      if (p.deleted) g.dels[p.uid] = 1;
-      else if (byKey[p.uid]) { var same = fnv([p.puzzle, p.category || 'Normal', p.time, p.penalty, Math.floor(p.date / 1000) * 1000, p.scramble || '', p.comment || ''].join('\u0001')) === byKey[p.uid].hash; if (!same) g.edits[p.uid] = p; }
+      var ak = name + '|' + scr, A = archOps[ak] || (archOps[ak] = { add: [], del: {} });
+      if (p.deleted) { A.del[p.uid] = 1; g.dels[p.uid] = 1; return; }
+      if (p.history) {   /* archived on another device: it leaves the session here and goes to the archive */
+        if (!(byKey[p.uid] && byKey[p.uid].history)) A.add.push(p);
+        if (byKey[p.uid] && !byKey[p.uid].history) g.dels[p.uid] = 1;
+        return;
+      }
+      if (byKey[p.uid] && byKey[p.uid].history) A.del[p.uid] = 1;   /* unarchived elsewhere: back into the session */
+      if (byKey[p.uid] && !byKey[p.uid].history) { var same = fnv([p.puzzle, p.category || 'Normal', p.time, p.penalty, Math.floor(p.date / 1000) * 1000, p.scramble || '', p.comment || ''].join('\u0001')) === byKey[p.uid].hash; if (!same) g.edits[p.uid] = p; }
       else g.adds.push(p);
     });
     var names = Object.keys(groups), changed = 0, chain = Promise.resolve();
@@ -125,6 +163,7 @@
       });
     });
     return chain.then(function () {
+      changed += applyArch(archOps, B);
       var back = B.findSess(cur); if (back) B.goSession(back.v);
       return changed;
     });
@@ -171,7 +210,7 @@
         if (p.deleted) { delete st.hashes[p.uid]; return; }
         var scr = toWebType(p.puzzle), cat = p.category || 'Normal', ts = Math.floor(p.date / 1000);
         st.map[scr + '|' + cat + '|' + ts + '|' + p.time + '|' + fnv(p.scramble || '')] = p.uid;
-        st.hashes[p.uid] = fnv([p.puzzle, cat, p.time, pen2app(pen2web(p.penalty)), ts * 1000, p.scramble || '', p.comment || ''].join('\u0001'));
+        st.hashes[p.uid] = fnv([p.puzzle, cat, p.time, pen2app(pen2web(p.penalty)), ts * 1000, p.scramble || '', p.comment || ''].join('\u0001') + (p.history ? '\u0001H' : ''));
       });
       st.since = res.since; st.last = Date.now(); st.err = ''; persist();
       /* the settings (theme, colours, timer options) travel with the solves; a problem here never breaks the solve sync */
