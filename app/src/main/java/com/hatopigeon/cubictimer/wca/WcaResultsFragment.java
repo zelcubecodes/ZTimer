@@ -532,7 +532,8 @@ public class WcaResultsFragment extends Fragment {
             }
             if (COUNTRY_LIST != null) {
                 for (String[] c : COUNTRY_LIST) {
-                    regionLabels.add(c[1]);
+                    String flag = WcaFlags.emoji(c[0]);
+                    regionLabels.add(flag.isEmpty() ? c[1] : flag + "  " + c[1]);
                     regionValues.add("i:" + c[0]);
                 }
             }
@@ -664,6 +665,17 @@ public class WcaResultsFragment extends Fragment {
                 if (v instanceof TextView) {
                     ((TextView) v).setTextColor(ui.safe);
                     ((TextView) v).setSingleLine(true);
+                    ((TextView) v).setText(WcaFlags.spanify(requireContext(), getItem(position)));
+                }
+                return v;
+            }
+
+            @Override
+            public View getDropDownView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+                View v = super.getDropDownView(position, convertView, parent);
+                if (v instanceof TextView) {
+                    // a country's flag picture next to its name
+                    ((TextView) v).setText(WcaFlags.spanify(requireContext(), getItem(position)));
                 }
                 return v;
             }
@@ -1548,7 +1560,6 @@ public class WcaResultsFragment extends Fragment {
             key.append("- - - Average");
             key.setSpan(new android.text.style.ForegroundColorSpan(0xFF8A90A8), a1, key.length(), 0);
         }
-        key.append("     PB = new personal best");
         TextView legend = ui.text("", 12, true, 0.9f);
         legend.setText(key);
         holder.addView(legend, ui.matchWrap(0, 0, 0, 6));
@@ -2391,11 +2402,8 @@ public class WcaResultsFragment extends Fragment {
         List<String[]> starred = store.getComps("fav_comps");
         List<String[]> recent = store.getComps("recent_comps");
         compHomeSig = compSignature(starred, recent);
-        if (starred.isEmpty() && recent.isEmpty()) {
-            status.setText("Search for a competition. Star one to keep it here.");
-            return;
-        }
-        status.setText("");
+        // The Starred / Recent bar is always there, also on the very first visit when both lists are still empty
+        status.setText(starred.isEmpty() && recent.isEmpty() ? "Search for a competition. Star one to keep it here." : "");
         if (compHomeTab < 0) compHomeTab = 1;   // Recent first
         body.addView(compHomeTabs(), ui.matchWrap(0, 0, 0, 8));
         List<String[]> shown = compHomeTab == 0 ? starred : recent;
@@ -2466,7 +2474,7 @@ public class WcaResultsFragment extends Fragment {
         peopleHomeSig = compSignature(starred, recent);
         status.setText(starred.isEmpty() && recent.isEmpty()
                 ? "Search a name or WCA ID. Star a profile to keep it here." : "");
-        if (starred.isEmpty() && recent.isEmpty()) return;
+        // The Starred / Recent bar is always there, also on the very first visit when both lists are still empty
         body.addView(homeTabs(peopleHomeTab, mode -> {
             peopleHomeTab = mode;
             showPeopleHome();

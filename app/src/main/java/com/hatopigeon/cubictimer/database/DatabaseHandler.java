@@ -3,8 +3,10 @@ package com.hatopigeon.cubictimer.database;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.DatabaseUtils;
+import android.database.SQLException;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import android.database.sqlite.SQLiteStatement;
 import android.util.Log;
 
 import com.hatopigeon.cubicify.R;
@@ -14,6 +16,7 @@ import com.hatopigeon.cubictimer.items.Algorithm;
 import com.hatopigeon.cubictimer.items.Solve;
 import com.hatopigeon.cubictimer.stats.ChartStatistics;
 import com.hatopigeon.cubictimer.stats.Statistics;
+import com.hatopigeon.cubictimer.sync.SyncIdentity;
 import com.hatopigeon.cubictimer.utils.AlgUtils;
 import com.hatopigeon.cubictimer.utils.Prefs;
 import com.hatopigeon.cubictimer.utils.PuzzleUtils;
@@ -22,7 +25,9 @@ import org.joda.time.DateTime;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Created by Ari on 03/06/2015.
@@ -47,6 +52,8 @@ public class DatabaseHandler extends SQLiteOpenHelper {
     public static final String KEY_PENALTY  = "penalty";
     public static final String KEY_COMMENT  = "comment";
     public static final String KEY_HISTORY  = "history";
+    /** The stable id used for syncing (see {@link SyncIdentity}). */
+    public static final String KEY_UID      = "uid";
 
     // Index value of the keys of the "times" table *only* for a full "SELECT * FROM times".
     // Added these to make code in places like "MainActivity" (export/import) a bit more readable,
@@ -61,6 +68,7 @@ public class DatabaseHandler extends SQLiteOpenHelper {
     public static final int IDX_PENALTY  = 6;
     public static final int IDX_COMMENT  = 7;
     public static final int IDX_HISTORY  = 8;
+    public static final int IDX_UID      = 9;
 
     // Algs table
     public static final String TABLE_ALGS   = "algs";
@@ -81,7 +89,7 @@ public class DatabaseHandler extends SQLiteOpenHelper {
     private static final String YEL                = "Y";
     private static final String NUL                = "N";
     // Database Version
-    private static final int    DATABASE_VERSION   = 10;
+    private static final int    DATABASE_VERSION   = 11;
     // Database Name
     private static final String DATABASE_NAME      = "databaseManager";
     private static final String CREATE_TABLE_TIMES =
@@ -94,8 +102,11 @@ public class DatabaseHandler extends SQLiteOpenHelper {
             + KEY_SCRAMBLE + " TEXT,"
             + KEY_PENALTY + " INTEGER,"
             + KEY_COMMENT + " TEXT,"
-            + KEY_HISTORY + " BOOLEAN"
+            + KEY_HISTORY + " BOOLEAN,"
+            + KEY_UID + " TEXT"
             + ")";
+    private static final String CREATE_INDEX_UID =
+        "CREATE UNIQUE INDEX IF NOT EXISTS times_uid ON " + TABLE_TIMES + "(" + KEY_UID + ")";
     private static final String CREATE_TABLE_ALGS  =
         "CREATE TABLE " + TABLE_ALGS + "("
             + KEY_ID + " INTEGER PRIMARY KEY,"
@@ -131,6 +142,7 @@ public class DatabaseHandler extends SQLiteOpenHelper {
     @Override
     public void onCreate(SQLiteDatabase db) {
         db.execSQL(CREATE_TABLE_TIMES);
+        db.execSQL(CREATE_INDEX_UID);
         db.execSQL(CREATE_TABLE_ALGS);
         createInitialAlgs(db);
     }
@@ -151,6 +163,76 @@ public class DatabaseHandler extends SQLiteOpenHelper {
                                 Prefs.getInt(R.string.pk_timer_text_size, 10) * 10)
                         .apply();
         }
+        if (oldVersion < 11) {
+            migrateToUid(db);
+        }
+    }
+
+    /**
+     * Version 11: every solve gets a stable id for syncing. Solves that already exist get the id older versions
+     * sent to the server (made from date, time and scramble) so nothing that is already synced is uploaded again;
+     * when several solves would get the same id (identical date, time and scramble) only the first keeps it and the
+     * others get a new one, so none of them is lost or merged. Runs inside the upgrade transaction.
+     */
+    private void migrateToUid(SQLiteDatabase db) {
+        try {
+            db.execSQL("ALTER TABLE " + TABLE_TIMES + " ADD COLUMN " + KEY_UID + " TEXT");
+        } catch (SQLException alreadyThere) {
+            // the column exists (an interrupted earlier upgrade): carry on
+        }
+        backfillUids(db);
+        db.execSQL(CREATE_INDEX_UID);
+    }
+
+    /** Gives an id to every solve that has none. Safe to call again at any time. */
+    private void backfillUids(SQLiteDatabase db) {
+        Set<String> taken = new HashSet<>();
+        Cursor have = db.rawQuery("SELECT " + KEY_UID + " FROM " + TABLE_TIMES + " WHERE " + KEY_UID + " IS NOT NULL", null);
+        try {
+            while (have.moveToNext()) taken.add(have.getString(0));
+        } finally {
+            have.close();
+        }
+        Cursor c = db.rawQuery("SELECT " + KEY_ID + ", " + KEY_DATE + ", " + KEY_TIME + ", " + KEY_SCRAMBLE
+                + " FROM " + TABLE_TIMES + " WHERE " + KEY_UID + " IS NULL ORDER BY " + KEY_ID, null);
+        SQLiteStatement set = db.compileStatement("UPDATE " + TABLE_TIMES + " SET " + KEY_UID + "=? WHERE " + KEY_ID + "=?");
+        try {
+            while (c.moveToNext()) {
+                String uid = SyncIdentity.legacyUid(c.getLong(1), c.getLong(2), c.getString(3));
+                if (!taken.add(uid)) {
+                    do {
+                        uid = SyncIdentity.newUid();
+                    } while (!taken.add(uid));
+                }
+                set.bindString(1, uid);
+                set.bindLong(2, c.getLong(0));
+                set.executeUpdateDelete();
+            }
+        } finally {
+            c.close();
+            set.close();
+        }
+    }
+
+    /** Makes sure every solve has an id (a solve stored by some other path would not have one). */
+    public void ensureUids() {
+        SQLiteDatabase db = getWritableDatabase();
+        long missing = DatabaseUtils.queryNumEntries(db, TABLE_TIMES, KEY_UID + " IS NULL");
+        if (missing == 0) return;
+        db.beginTransaction();
+        try {
+            backfillUids(db);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Gives the solve a different id (used when a solve is recognised as the same one the server already has). */
+    public int setSolveUid(long solveID, String uid) {
+        ContentValues values = new ContentValues();
+        values.put(KEY_UID, uid);
+        return getWritableDatabase().update(TABLE_TIMES, values, KEY_ID + " = ?", new String[] { String.valueOf(solveID) });
     }
 
     private void createAlg(SQLiteDatabase db, String subset, String name, String state, String algs) {
@@ -328,6 +410,13 @@ public class DatabaseHandler extends SQLiteOpenHelper {
         values.put(KEY_PENALTY, solve.getRawPenalty());
         values.put(KEY_COMMENT, solve.getComment());
         values.put(KEY_HISTORY, solve.isHistory());
+        // Every solve is born with its own stable id, which it keeps for life
+        String uid = solve.getUid();
+        if (uid == null || uid.isEmpty()) {
+            uid = SyncIdentity.newUid();
+            solve.setUid(uid);
+        }
+        values.put(KEY_UID, uid);
 
         // Inserting Row
         return db.insert(TABLE_TIMES, null, values);

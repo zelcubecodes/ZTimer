@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer: the same rule for cloud backup and for device-to-device transfer. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="ztimer_sync.xml" />
+        <exclude domain="sharedpref" path="ztimer_sync_settings.xml" />
+        <exclude domain="file" path="sync_state.json" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="ztimer_sync.xml" />
+        <exclude domain="sharedpref" path="ztimer_sync_settings.xml" />
+        <exclude domain="file" path="sync_state.json" />
+    </device-transfer>
+</data-extraction-rules>

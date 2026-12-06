@@ -1,4 +1,4 @@
--- ZTimer sync (v5): run this in Supabase  (Dashboard -> SQL Editor -> New query -> paste -> Run).
+-- ZTimer sync (v6): run this in Supabase  (Dashboard -> SQL Editor -> New query -> paste -> Run).
 -- It is safe to run again on top of the old version: it keeps all your data and only replaces the function.
 --
 -- How it works
@@ -13,11 +13,16 @@
 --    bad rows no longer crash the function. Anything unexpected comes back as a readable error.
 --  * Downloading in pages never skips solves any more (every row gets its own unique timestamp).
 --  * An upload is limited to 2000 solves per call and text fields are trimmed to a sane length.
---  * The server now refuses duplicates: the same solve (same puzzle, category, second, time and scramble) saved
---    under two different ids is kept once. The extra copy is turned into a deletion that every device picks up,
---    so duplicates also disappear from the app and the website by themselves.
+--  * v6: a solve is identified ONLY by its uid (a stable random id made once when the solve is recorded).
+--    The server no longer guesses that two solves are "the same" from their time, date and scramble: two real solves
+--    can share those, and guessing hid or deleted legitimate history. Devices link an old solve to its server copy
+--    themselves (one to one) the first time they sync, so syncing again never adds anything twice.
+--  * v6: calls for the same account are handled one after the other, so a device can never miss a change that another
+--    device uploaded at the same moment.
+--  * v6: deleted-solve markers are kept for a year instead of 60 days, so a phone that stays offline for months can still
+--    not bring deleted solves back.
 --  * Deleted solves are first kept as small "deleted" markers so every device learns about the deletion. The server
---    removes those markers for good once they are 60 days old.
+--    removes those markers for good once they are a year old.
 --  * A deleted solve can no longer come back. If a device that had not synced yet still held the solve and uploaded it
 --    again, the server used to turn the deletion back into a normal solve. Now the deletion wins and that device
 --    removes its copy on the spot.
@@ -54,8 +59,8 @@ create table if not exists public.zt_solves (
 );
 create index if not exists zt_solves_pull on public.zt_solves (user_id, updated_at);
 create index if not exists zt_solves_old_deleted on public.zt_solves (updated_at) where deleted;
--- makes the duplicate check fast: same user, same second, same time
-create index if not exists zt_solves_same on public.zt_solves (user_id, (solved_at / 1000), time_ms) where not deleted;
+-- (v5 had an index for the content based duplicate check here; v6 does not guess duplicates any more)
+drop index if exists public.zt_solves_same;
 
 alter table public.zt_users  enable row level security;
 alter table public.zt_solves enable row level security;
@@ -94,7 +99,7 @@ declare
   v_hash  text;
   v_user  uuid;
   v_nick  text;
-  v_now   timestamptz := clock_timestamp();
+  v_now   timestamptz;
   v_last  timestamptz;               -- the newest timestamp this call wrote
   v_rows  jsonb;
   v_more  boolean := false;
@@ -113,6 +118,11 @@ begin
     select id, nick into v_user, v_nick from zt_users where code_hash = v_hash;
   end if;
 
+  -- One call per account at a time. The clock is read only after the lock is held, so the timestamps of two calls are
+  -- always in the same order as their commits and a device can never skip a change another device just uploaded.
+  perform pg_advisory_xact_lock(hashtextextended(v_user::text, 0));
+  v_now := clock_timestamp();
+
   if p_nick is not null and btrim(p_nick) <> '' then
     if btrim(p_nick) !~ '^[A-Za-z0-9_]{3,20}$' then
       return jsonb_build_object('error', 'bad_nick');
@@ -128,7 +138,7 @@ begin
   v_last := v_now;
 
   -- deleted markers every device has had two months to pick up are removed for good
-  delete from zt_solves where user_id = v_user and deleted and updated_at < v_now - interval '60 days';
+  delete from zt_solves where user_id = v_user and deleted and updated_at < v_now - interval '365 days';
 
   -- upload
   if p_solves is not null and jsonb_typeof(p_solves) = 'array' and jsonb_array_length(p_solves) > 0 then
@@ -137,7 +147,7 @@ begin
     end if;
 
     -- 1. one row per uid (if a device sends the same solve twice, the last copy wins)
-    -- 2. a solve that is the same as a live one saved under another id is stored as a deletion instead
+    -- 2. a stale copy of a solve that was deleted elsewhere stays deleted (see "zombie")
     -- 3. every row gets its own timestamp, one microsecond apart, so paging can never split a tie
     with src as (
       select distinct on (s->>'uid')
@@ -159,23 +169,9 @@ begin
       from src
     ), flagged as (
       select p.*,
-        ( not p.del and p.solved_at > 0 and length(coalesce(p.scramble, '')) >= 5
-          and not exists (select 1 from zt_solves z where z.user_id = v_user and z.uid = p.uid)
-          and ( exists (select 1 from zt_solves z
-                         where z.user_id = v_user and not z.deleted and z.uid <> p.uid
-                           and z.puzzle = p.puzzle and z.category = p.category
-                           and z.solved_at / 1000 = p.solved_at / 1000
-                           and z.time_ms = p.time_ms and z.scramble = p.scramble)
-             or exists (select 1 from prep q
-                         where q.k < p.k and not q.del and q.uid <> p.uid
-                           and q.puzzle = p.puzzle and q.category = p.category
-                           and q.solved_at / 1000 = p.solved_at / 1000
-                           and q.time_ms = p.time_ms and q.scramble = p.scramble) )
-        ) as dup,
         -- A device that has not heard about a deletion yet (its last sync is older than the deletion) must not bring
         -- the solve back to life. The deletion stays, and it is stamped just before this call so that device gets it
-        -- right away and removes its copy. A device that already knows about the deletion (for example because you
-        -- imported a backup on purpose) is not blocked.
+        -- right away and removes its copy. A device that already knows about the deletion is not blocked.
         ( not p.del
           and exists (select 1 from zt_solves z
                        where z.user_id = v_user and z.uid = p.uid and z.deleted
@@ -185,9 +181,9 @@ begin
     ), ins as (
       insert into zt_solves (user_id, uid, puzzle, category, time_ms, penalty, solved_at, scramble, comment, history, deleted, updated_at)
       select v_user, uid, puzzle, category, time_ms, penalty, solved_at, scramble, comment, history,
-             (del or dup or zombie),
-             -- a duplicate (or a stale copy of a deleted solve) is stamped just BEFORE this call, so the device that sent it gets the deletion back right away
-             case when dup or zombie then v_now - k * interval '1 microsecond' else v_now + k * interval '1 microsecond' end
+             (del or zombie),
+             -- a stale copy of a deleted solve is stamped just BEFORE this call, so the device that sent it gets the deletion back right away
+             case when zombie then v_now - k * interval '1 microsecond' else v_now + k * interval '1 microsecond' end
       from flagged
       on conflict (user_id, uid) do update set
         -- a deletion only flips the flag, the rest of the row stays so every device can find the solve it refers to
@@ -235,36 +231,8 @@ $$;
 revoke all on function public.zt_sync(text, text, timestamptz, jsonb) from public;
 grant execute on function public.zt_sync(text, text, timestamptz, jsonb) to anon, authenticated;
 
--- One-time cleanup of duplicates that already exist: the same solve (puzzle, category, second, time, scramble)
--- saved twice or more. One copy stays, the others become deletions, and the copy that stays is touched so every
--- device downloads it again (a device that happened to hold the deleted copy gets the good one back).
-do $$
-declare v_t timestamptz := clock_timestamp();
-begin
-  create temp table zt_dupes on commit drop as
-    select user_id, uid, keep,
-           row_number() over (order by user_id, uid) as n
-    from (
-      select user_id, uid,
-             row_number()  over w as rn,
-             first_value(uid) over w as keep
-      from public.zt_solves
-      where not deleted and solved_at > 0 and length(coalesce(scramble, '')) >= 5
-      window w as (partition by user_id, puzzle, category, solved_at / 1000, time_ms, scramble order by updated_at, uid)
-    ) x
-    where rn > 1;
-
-  update public.zt_solves s
-     set deleted = true, updated_at = v_t + d.n * interval '1 microsecond'
-    from zt_dupes d
-   where s.user_id = d.user_id and s.uid = d.uid;
-
-  update public.zt_solves s
-     set updated_at = v_t + interval '1 second' + k.n * interval '1 microsecond'
-    from (select user_id, keep, row_number() over (order by user_id, keep) as n
-            from (select distinct user_id, keep from zt_dupes) y) k
-   where s.user_id = k.user_id and s.uid = k.keep;
-end $$;
+-- (v5 ran a one-time clean-up of "duplicates" here. v6 does not: see supabase/ztimer_cleanup_duplicates.sql, which only
+-- reports by default and never touches a solve that could be a real, separate solve.)
 
 -- The "did anything change?" question: new solves or deletions since p_since, or settings changed since p_settings_at.
 -- It writes nothing and does not create users.
@@ -315,7 +283,7 @@ begin
   if v_user is null then
     return jsonb_build_object('ok', true, 'settings', '{}'::jsonb, 'at', 0);
   end if;
-  if p_settings is not null and jsonb_typeof(p_settings) = 'object' and length(p_settings::text) <= 20000 then
+  if p_settings is not null and jsonb_typeof(p_settings) = 'object' and length(p_settings::text) <= 100000 then
     for k, val in select key, value from jsonb_each(p_settings) loop
       if length(k) <= 40 and jsonb_typeof(val) = 'object' and val ? 'v'
          and ( v_cur -> k is null

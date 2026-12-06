@@ -23,6 +23,10 @@ public class Solve implements Parcelable {
     String comment;
     boolean history;
 
+    // The stable id this solve is known by when syncing. Made once, when the solve is first stored, and never
+    // changed afterwards. Null until the solve has been stored. Not part of the parcel (the database owns it).
+    String uid;
+
     private static final int PLACE_MBLD_PENALTY_NUM = 100;
 
     public Solve(long time, String puzzle, String subtype, long date, String scramble, int penalty,
@@ -82,6 +86,14 @@ public class Solve implements Parcelable {
 
     public void setId(long id) {
         this.id = id;
+    }
+
+    public String getUid() {
+        return uid;
+    }
+
+    public void setUid(String uid) {
+        this.uid = uid;
     }
 
     public boolean isHistory() {

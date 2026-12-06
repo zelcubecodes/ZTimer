@@ -76,7 +76,7 @@ public class WcaProgressChart extends View {
         avg.setStrokeCap(Paint.Cap.ROUND);
         avg.setPathEffect(new DashPathEffect(new float[]{6f * d, 5f * d}, 0f));
         grid.setStyle(Paint.Style.STROKE);
-        grid.setStrokeWidth(1f);
+        grid.setStrokeWidth(1.2f);
         grid.setPathEffect(new DashPathEffect(new float[]{3f * d, 4f * d}, 0f));
         label.setTextSize(11f * d);
         fill.setStyle(Paint.Style.FILL);
@@ -302,7 +302,7 @@ public class WcaProgressChart extends View {
         lo -= pad;
         hi += pad;
 
-        grid.setColor((textColor & 0x00FFFFFF) | 0x26000000);
+        grid.setColor((textColor & 0x00FFFFFF) | 0x52000000);   // about 32%: easy to see on every theme, still quiet
         label.setColor((textColor & 0x00FFFFFF) | 0xB0000000);
         label.setTextAlign(Paint.Align.RIGHT);
         for (int k = 0; k <= 4; k++) {

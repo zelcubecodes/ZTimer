@@ -319,6 +319,10 @@ public class TimerListFragment extends BaseFragment
                     // Operation will delete times and then broadcast "ACTION_TIMES_MODIFIED".
                     timeCursorAdapter.deleteAllSelected();
                     break;
+                case ACTION_CLEAR_SELECTION:
+                    // The selection bar closed or the user left this page: nothing may stay selected
+                    if (timeCursorAdapter != null) timeCursorAdapter.clearSelection();
+                    break;
                 case ACTION_SCRAMBLE_MODIFIED:
                     // A new scramble was generated
                     currentScramble = TTIntent.getScramble(intent);
@@ -483,6 +487,7 @@ public class TimerListFragment extends BaseFragment
     @Override
     public void onDestroyView() {
         if (DEBUG_ME) Log.d(TAG, "onDestroyView()");
+        if (timeCursorAdapter != null) timeCursorAdapter.unselectAll();
         super.onDestroyView();
         mUnbinder.unbind();
         stopStatsSource();
@@ -493,6 +498,16 @@ public class TimerListFragment extends BaseFragment
     public void setUserVisibleHint(boolean isVisibleToUser) {
         if (DEBUG_ME) Log.d(TAG, "setUserVisibleHint(isVisibleToUser=" + isVisibleToUser + ")");
         super.setUserVisibleHint(isVisibleToUser);
+        // The pager keeps this page (and its adapter) alive when another page is shown, so a selection would survive
+        // the swipe. Leaving the page clears it. Nothing happens when there is no selection.
+        if (!isVisibleToUser && timeCursorAdapter != null) timeCursorAdapter.clearSelection();
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        // Going to another screen (settings, the drawer's pages) or to the background ends the selection too
+        if (timeCursorAdapter != null) timeCursorAdapter.clearSelection();
     }
 
     @Override

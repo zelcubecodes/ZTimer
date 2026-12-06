@@ -154,7 +154,7 @@ public final class SyncDialog {
 
             LinearLayout g2 = group(ui);
             g2.addView(ui.text("Already have a code?", 15, true, 1f));
-            final EditText in = field(ui, "Enter the code from the website", null);
+            final EditText in = field(ui, "Enter your code", null);
             in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
             g2.addView(in, gap(ui, 8));
             final LinearLayout use = button(ui, R.drawable.ic_share_check, "Use this code", false);
@@ -182,7 +182,17 @@ public final class SyncDialog {
         codeBox.setClickable(true);
         ui.pressable(codeBox);
         final TextView codeLabel = small(ui, "Your sync code  \u00B7  tap to copy");
-        codeBox.addView(codeLabel);
+        // the label on the left and a small eye on the right (shows or hides the code), so the code panel stays compact
+        LinearLayout codeHead = new LinearLayout(a);
+        codeHead.setOrientation(LinearLayout.HORIZONTAL);
+        codeHead.setGravity(Gravity.CENTER_VERTICAL);
+        codeHead.addView(codeLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        final ImageView eye = new ImageView(a);
+        eye.setPadding(ui.dp(5), ui.dp(5), ui.dp(5), ui.dp(5));
+        eye.setClickable(true);
+        ui.pressable(eye);
+        codeHead.addView(eye, ui.lp(ui.dp(32), ui.dp(32), 0, 0, 0, 0));
+        codeBox.addView(codeHead);
         final android.content.SharedPreferences hp = a.getSharedPreferences("ztimer_sync_ui", Context.MODE_PRIVATE);
         final boolean[] hidden = {hp.getBoolean("hide_code", true)};
         final String mask = "\u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022 \u2022";
@@ -200,13 +210,17 @@ public final class SyncDialog {
             codeBox.postDelayed(() -> codeLabel.setText("Your sync code  \u00B7  tap to copy"), 1600);
         });
         root.addView(codeBox);
-        final TextView eye = ui.pill(hidden[0] ? "Show code" : "Hide code", false);
-        root.addView(eye, ui.matchWrap(0, 8, 0, 0));
+        // the eye follows the panel's text colour, so it is visible on every theme
+        final Runnable paintEye = () -> {
+            eye.setImageDrawable(ui.tinted(hidden[0] ? R.drawable.ic_eye_on : R.drawable.ic_eye_off, 22, ui.itemText));
+            eye.setContentDescription(hidden[0] ? "Show code" : "Hide code");
+        };
+        paintEye.run();
         eye.setOnClickListener(v -> {
             hidden[0] = !hidden[0];
             hp.edit().putBoolean("hide_code", hidden[0]).apply();
             codeView.setText(hidden[0] ? mask : code);
-            eye.setText(hidden[0] ? "Show code" : "Hide code");
+            paintEye.run();
             ui.pop(codeView);
         });
 

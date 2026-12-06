@@ -291,7 +291,7 @@
     function graph(pts, noAvg) {
       var n = pts.length, full = n - 1, W = 640, H = 250, L = 56, Rr = 14, T = 14, B = 28, pw = W - L - Rr, ph = H - T - B;
       if (!st.span || st.span > full) { st.span = full; st.start = 0; }
-      var leg = $('<div class="zw-leg"></div>').appendTo(area).append($('<span class="zw-l1"></span>').text('Single'), noAvg ? '' : $('<span class="zw-l2"></span>').text('Average'), $('<span class="zw-sm"><i class="zw-bdg b-pb">PB</i> new personal best</span>'));
+      var leg = $('<div class="zw-leg"></div>').appendTo(area).append($('<span class="zw-l1"></span>').text('Single'), noAvg ? '' : $('<span class="zw-l2"></span>').text('Average'));
       var chart = $('<div class="zw-chart"></div>').appendTo(area), svgBox = $('<div></div>').appendTo(chart), tip = $('<div class="zw-tip"></div>').appendTo(chart), hint = $('<p class="zw-sm" style="color:var(--zt-ink)"></p>').appendTo(area);
       function clamp() { st.span = Math.max(Math.min(3, full), Math.min(full, st.span)); st.start = Math.max(0, Math.min(full - st.span, st.start)); }
       function zoomed() { return st.span < full - 0.01; }
@@ -705,7 +705,7 @@
     /* starred competitors, kept on this device (the app's "star this competitor") */
     function pstars() { return ls('ztWcaPStars', []); }
     function pstarOn(id) { return pstars().some(function (x) { return x.id === id; }); }
-    function togglePStar(p) { var a = pstars(), on = pstarOn(p.id); a = a.filter(function (x) { return x.id !== p.id; }); if (!on) a.unshift({ id: p.id, name: p.name, iso: p.iso }); lsSet('ztWcaPStars', a); return !on; }
+    function togglePStar(p) { var a = pstars(), on = pstarOn(p.id); a = a.filter(function (x) { return x.id !== p.id; }); if (!on) a.unshift({ id: p.id, name: p.name, iso: p.iso }); lsSet('ztWcaPStars', a); if (window.ZT_AUTOSYNC) ZT_AUTOSYNC(); return !on; }
     function results() {
       var box = $('<div></div>').appendTo(main), inp = $('<input class="zw-search" type="search" placeholder="WCA ID or name" autocomplete="off" autocapitalize="off">').val(lastQ).appendTo(box),
         list = $('<div class="zw-list"></div>').appendTo(box), t = null, tok = 0;
@@ -765,7 +765,7 @@
     function enableEdit(pp, tray, lay, id) {
       var cols = pp.children('.zw-col').add(tray), scroller = pp.closest('.zp-body');
       function secName(sid) { return SECS.filter(function (x) { return x[0] === sid; })[0][1]; }
-      function save() { lsSet('ztWcaLayout', lay); profile(id); }
+      function save() { lsSet('ztWcaLayout', lay); if (window.ZT_AUTOSYNC) ZT_AUTOSYNC(); profile(id); }
       pp.find('.zw-slot').each(function () {
         var slot = $(this), sid = slot.attr('data-sid'); slot.addClass('edit');
         var grab = $('<div class="zw-grab" title="Hold and drag to move this card"></div>').appendTo(slot);
@@ -777,6 +777,9 @@
         tile.find('.zw-show').on('click', function () { layMove(lay, sid, DEFCOL[sid] || 'R'); save(); });
         tile.on('pointerdown', function (e) { if (e.button > 0 || $(e.target).closest('.zw-show').length) return; beginDrag(tile, sid, e.originalEvent); });
       });
+      /* a long press while customizing starts a drag: the browser's own menu (copy, save image...) must not open */
+      pp.on('contextmenu.zwc', function (e) { e.preventDefault(); });
+      tray.on('contextmenu.zwc', function (e) { e.preventDefault(); });
       function beginDrag(el, sid, e0) {
         var sx = e0.clientX, sy = e0.clientY, touch = e0.pointerType === 'touch', started = false, hold = null, id0 = e0.pointerId, ghost = null, curCol = null, timer = null, mx = sx, my = sy, off = null;
         function prevent(ev) { if (started) ev.preventDefault(); }
@@ -1068,7 +1071,7 @@
     function toggleStar(c) {
       var a = stars(), k = a.indexOf(c.id), m = starInfo();
       if (k >= 0) a.splice(k, 1); else { a.push(c.id); m[c.id] = plain(c); lsSet('ztWcaStarInfo', m); }
-      lsSet('ztWcaStars', a); return k < 0;
+      lsSet('ztWcaStars', a); if (window.ZT_AUTOSYNC) ZT_AUTOSYNC(); return k < 0;
     }
     function recentComps() { return ls('ztWcaRecent', []); }
     function pushRecent(c) { var a = recentComps().filter(function (x) { return x.id !== c.id; }); a.unshift(plain(c)); lsSet('ztWcaRecent', a.slice(0, 15)); }
@@ -1154,18 +1157,44 @@
       if (countryList) return done();
       get(WCA + '/countries').then(function (d) { countryList = (Array.isArray(d) ? d : []).filter(function (c) { return c.iso2; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }); }).catch(function () { countryList = []; }).then(done);
     }
+    /* the region filter: like a select, but every country shows its flag (a native select cannot show pictures) */
+    function regionPicker(host, onPick) {
+      var cur = '', items = [], wrap = $('<div class="zw-rsel"></div>').appendTo(host),
+        btn = $('<button type="button" class="zw-fsel zw-rbtn" aria-haspopup="listbox" aria-label="Region"></button>').appendTo(wrap),
+        pop = $('<div class="zw-rpop" role="listbox"></div>').appendTo(wrap).hide();
+      function find(v) { for (var i = 0; i < items.length; i++) if (items[i].v === v) return items[i]; return null; }
+      function paint() {
+        var it = find(cur) || items[0] || { label: 'All regions' };
+        btn.empty().append(it.iso ? flagEl(it.iso) : '', $('<span class="zw-rl"></span>').text(it.label), $('<i class="zw-rc"></i>'));
+      }
+      function close() { pop.slideUp(120); btn.removeClass('open'); $(document).off('mousedown.zwr touchstart.zwr keydown.zwr'); }
+      function open() {
+        pop.empty(); var grp = null;
+        items.forEach(function (it) {
+          if (it.group && it.group !== grp) { grp = it.group; $('<div class="zw-rg"></div>').text(grp).appendTo(pop); }
+          $('<div class="zw-ro" role="option"></div>').toggleClass('on', it.v === cur).append(it.iso ? flagEl(it.iso) : '', $('<span></span>').text(it.label)).on('click', function () {
+            var ch = it.v !== cur; cur = it.v; paint(); close(); if (ch) onPick(cur);
+          }).appendTo(pop);
+        });
+        btn.addClass('open'); pop.slideDown(120);
+        var on = pop.find('.on')[0]; if (on) pop[0].scrollTop = Math.max(0, on.offsetTop - 60);
+        $(document).on('mousedown.zwr touchstart.zwr', function (e) { if (!$(e.target).closest(wrap).length) close(); }).on('keydown.zwr', function (e) { if (e.which === 27) close(); });
+      }
+      btn.on('click', function () { if (pop.is(':visible')) close(); else open(); });
+      return { val: function (v) { if (v === undefined) return cur; cur = v; paint(); }, set: function (list) { items = list; paint(); } };
+    }
     function compsView() {
       if (sub) return openComp(sub, 'comps');
       var head = $('<div></div>').appendTo(main), inp = $('<input class="zw-search" type="search" placeholder="Search competitions" autocomplete="off">').val(compsQ).appendTo(head),
         fbox = $('<div class="zw-filters"></div>').appendTo(head),
         pills = $('<div class="zw-wtabs"></div>').appendTo(head), list = $('<div class="zw-list"></div>').appendTo(main), t = null, tok = 0;
       /* filters: region and time side by side, then the events */
-      var rowSel = $('<div class="zw-fgrid"></div>').appendTo(fbox), reg = $('<select class="zw-fsel" aria-label="Region"></select>').appendTo(rowSel), tim = $('<select class="zw-fsel" aria-label="Time"></select>').appendTo(rowSel);
+      var rowSel = $('<div class="zw-fgrid"></div>').appendTo(fbox), reg = regionPicker(rowSel, function (v) { compsF.region = v; go(); }), tim = $('<select class="zw-fsel" aria-label="Time"></select>').appendTo(rowSel);
       function fillRegion() {
-        reg.empty().append($('<option value=""></option>').text('All regions'));
-        var g1 = $('<optgroup label="Continents"></optgroup>').appendTo(reg); CONTINENTS.forEach(function (c) { if (CONT_IDS[c[0]]) $('<option></option>').val('c:' + CONT_IDS[c[0]]).text(c[1]).appendTo(g1); });
-        if (countryList && countryList.length) { var g2 = $('<optgroup label="Countries"></optgroup>').appendTo(reg); countryList.forEach(function (c) { $('<option></option>').val('i:' + c.iso2).text(c.name).appendTo(g2); }); }
-        reg.val(compsF.region);
+        var items = [{ v: '', label: 'All regions' }];
+        CONTINENTS.forEach(function (c) { if (CONT_IDS[c[0]]) items.push({ v: 'c:' + CONT_IDS[c[0]], label: c[1], group: 'Continents' }); });
+        if (countryList && countryList.length) countryList.forEach(function (c) { items.push({ v: 'i:' + c.iso2, label: c.name, iso: c.iso2, group: 'Countries' }); });
+        reg.set(items); reg.val(compsF.region);
       }
       fillRegion(); loadCountries(fillRegion);
       [['upcoming', 'Upcoming and ongoing'], ['recent', 'Past 30 days'], ['all', 'All time']].forEach(function (o) { $('<option></option>').val(o[0]).text(o[1]).appendTo(tim); });
@@ -1178,7 +1207,7 @@
         }).appendTo(evs);
       });
       var clr = $('<button class="zw-btn zw-fclr"></button>').text('Clear filters').on('click', function () { compsF = { region: '', time: 'upcoming', events: [], page: 1 }; reg.val(''); tim.val('upcoming'); evs.children().removeClass('on'); go(); }).appendTo(fbox);
-      reg.on('change', function () { compsF.region = reg.val(); go(); }); tim.on('change', function () { compsF.time = tim.val(); go(); });
+      tim.on('change', function () { compsF.time = tim.val(); go(); });
       [['Recent', 1], ['Starred', 0]].forEach(function (n) { $('<button class="zw-wtab"></button>').text(n[0]).toggleClass('on', n[1] === compsTab).on('click', function () { compsTab = n[1]; pills.children().removeClass('on'); $(this).addClass('on'); home(); }).appendTo(pills); });
       function home() {
         tok++; list.empty(); clr.toggle(filtersOn()); pills.show();

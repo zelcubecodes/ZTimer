@@ -1449,3 +1449,71 @@ body.zw-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 @media(prefers-reduced-motion:reduce){.zw-slot.edit .zw-card{animation:none}}
 .zsbar:not(.zselbar) .zsearch,.zsbar:not(.zselbar) .zbtn,.zsbar:not(.zselbar) .zsearch:focus{background:transparent!important;box-shadow:none!important}
 .zsbar:not(.zselbar) .zbtn:hover{background:rgba(0,0,60,.08)!important}
+
+/* notice with a button (Undo) */
+#ztoast.zt-act{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left}
+#ztoast .ztoast-btn{flex:none;border:0;border-radius:10px;padding:7px 14px;font:inherit;font-weight:800;color:var(--zt-link);background:transparent;cursor:pointer;transition:background .15s,transform .1s}
+#ztoast .ztoast-btn:hover{background:rgba(127,127,127,.18)}
+#ztoast .ztoast-btn:active{transform:scale(.96)}
+
+/* ---- v6 fixes ---- */
+/* The sidebar is always white, whatever app theme is chosen, with dark text and icons */
+#zdrawer .zd-panel,html.zt-dark #zdrawer .zd-panel{background:#fff!important;color:#1b1b1b!important;border-color:transparent!important}
+#zdrawer .zd-item,html.zt-dark #zdrawer .zd-item{color:#1b1b1b!important}
+#zdrawer .zd-item .zi,html.zt-dark #zdrawer .zd-item .zi{color:#6b6b6b!important}
+#zdrawer .zd-item .zd-chev,html.zt-dark #zdrawer .zd-item .zd-chev{color:#555!important}
+#zdrawer .zd-item:active,html.zt-dark #zdrawer .zd-item:active{background:#eceff1!important;color:#1b1b1b!important}
+#zdrawer .zd-item.on,html.zt-dark #zdrawer .zd-item.on{background:#e3f2fd!important;color:#1565c0!important}
+#zdrawer .zd-item.on .zi,html.zt-dark #zdrawer .zd-item.on .zi{color:#1e88e5!important}
+#zdrawer .zd-sec,html.zt-dark #zdrawer .zd-sec{color:#6b6b6b!important}
+#zdrawer .zd-div,html.zt-dark #zdrawer .zd-div{background:#e0e0e0!important}
+#zdrawer .zd-foot,html.zt-dark #zdrawer .zd-foot{color:#6b6b6b!important}
+html.zt-dark .zd-head{background-color:#f3f3f3!important}
+/* The show/hide eye on the sync page sits on a card: it uses the card's text colour, so it shows on every theme */
+.zsync-eye,html.zt-dark .zsync-eye{color:var(--zt-ink)!important;background:color-mix(in srgb,var(--zt-ink) 12%,transparent)!important}
+.zsync-eye:hover{background:color-mix(in srgb,var(--zt-ink) 20%,transparent)!important}
+/* Text on a card always follows the card's colour (some of it used the page's text colour and vanished on a white card) */
+.zw-card .zw-note,.zw-card .zw-msg,.zw-card .zw-h,.zw-card .zw-title,.zw-card .zw-sm,.zw-card .zw-back,.zw-card .zw-tile,.zw-card .zw-uprow,.zw-card .zw-grow,.zw-card .zw-grow b,.zw-card .zw-grow span{color:var(--zt-ink)}
+.zw-card .zw-tile.tw b{color:#5a9a10}.zw-card .zw-tile.tc b{color:#0b84bd}.zw-card .zw-tile.tn b{color:#d9730a}
+html.zt-dark .zw-card .zw-tile.tw b{color:#9be04f}html.zt-dark .zw-card .zw-tile.tc b{color:#52c1f5}html.zt-dark .zw-card .zw-tile.tn b{color:#ffad4d}
+/* chart grid lines: visible on every theme, still subtle */
+.zw-gl{stroke:color-mix(in srgb,var(--zt-ink) 30%,transparent)!important;stroke-width:1.1;stroke-dasharray:3 4}
+.zw-gt{fill:color-mix(in srgb,var(--zt-ink) 72%,transparent)!important}
+html.zt-dark .zw-gl{stroke:rgba(255,255,255,.28)!important}
+
+/* ---- customizing the competitor page on tablets ---- */
+/* three columns side by side as soon as there is room (tablets, landscape phones), not stacked one under the other */
+@media(min-width:720px){
+  .zw-pp.editing{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
+  .zw-pp.editing .zw-pleft,.zw-pp.editing .zw-pmid,.zw-pp.editing .zw-pright{flex:none;width:auto;min-width:0;grid-column:auto;grid-row:auto;margin:0}
+  .zw-pp.editing .zw-col{margin-bottom:0;padding:6px}
+  .zw-pp.editing .zw-colname{font-size:10px}
+  .zw-tray{margin-top:10px}
+}
+/* holding a card must start a drag, not open the browser's menu or select text */
+.zw-pp.editing,.zw-pp.editing *,.zw-tray,.zw-tray *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.zw-slot.edit,.zw-grab,.zw-hid{touch-action:pan-y;-webkit-tap-highlight-color:transparent}
+.zw-slot.dragging{touch-action:none}
+
+/* Personal best history: compact and laid out like the app (date, improvement, record) */
+.zpbl{gap:0}
+.zpbl .zpb{display:flex;align-items:center;gap:0;padding:7px 4px!important;min-height:0!important;border-radius:0;border-bottom:1px solid color-mix(in srgb,var(--zt-ink) 10%,transparent)}
+.zpbl .zpb:last-child{border-bottom:0}
+.zpbl .zpb-d{flex:1;font-size:12.5px;color:var(--zt-muted);font-weight:600}
+.zpbl .zpb-k{flex:none;min-width:0;margin-right:14px;font-size:12px;font-weight:600;color:var(--zt-muted)}
+.zpbl .zpb .zr-t{flex:none;font-size:16px;font-weight:800;color:var(--zt-ink)}
+
+/* region filter with flags */
+.zw-rsel{position:relative;min-width:0}
+.zw-rbtn{display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer;transition:background .15s,border-color .15s}
+.zw-rbtn:hover{border-color:var(--zt-link)}
+.zw-rbtn .zw-rl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zw-rbtn .zflag,.zw-ro .zflag{flex:none}
+.zw-rc{flex:none;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);opacity:.6;transition:transform .15s}
+.zw-rbtn.open .zw-rc{transform:rotate(225deg) translateY(-2px)}
+.zw-rpop{position:absolute;z-index:50;left:0;right:0;top:calc(100% + 4px);max-height:min(60vh,360px);overflow-y:auto;background:var(--zt-surface);color:var(--zt-ink);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,40,.3);padding:6px;scrollbar-width:thin}
+.zw-rg{padding:8px 10px 4px;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--zt-muted)}
+.zw-ro{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;cursor:pointer;font-size:14px}
+.zw-ro:hover{background:var(--zt-press)}
+.zw-ro.on{background:color-mix(in srgb,var(--zt-link) 16%,transparent);font-weight:700}
+html.zt-dark .zw-rpop{background:#1f1f1f}

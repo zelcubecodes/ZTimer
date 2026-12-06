@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: what automatic backup and adb backup may copy. The sync code is a secret (it opens
+     the solves on the server), so it and the sync bookkeeping stay on this device. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="ztimer_sync.xml" />
+    <exclude domain="sharedpref" path="ztimer_sync_settings.xml" />
+    <exclude domain="file" path="sync_state.json" />
+</full-backup-content>

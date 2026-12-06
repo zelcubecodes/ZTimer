@@ -61,11 +61,13 @@ public final class WcaStore {
             if (list.get(i)[0].equalsIgnoreCase(wcaId)) {
                 list.remove(i);
                 saveComps("pinned_people", list);
+                starsChanged();
                 return false;
             }
         }
         list.add(new String[]{wcaId, name == null || name.isEmpty() ? wcaId : name});
         saveComps("pinned_people", list);
+        starsChanged();
         return true;
     }
 
@@ -157,6 +159,7 @@ public final class WcaStore {
         }
         if (!removed) list.add(0, new String[]{id, name});
         saveComps("fav_comps", list);
+        starsChanged();
     }
 
     /** Remembers a competitor's picture address so lists can show it without loading the profile. */
@@ -208,6 +211,7 @@ public final class WcaStore {
                 sp.getStringSet("fav_people", new java.util.HashSet<String>()));
         if (!set.remove(key)) set.add(key);
         sp.edit().putStringSet("fav_people", set).apply();
+        starsChanged();
     }
 
     // Cached person data, so previous results are still readable offline.
@@ -228,5 +232,48 @@ public final class WcaStore {
 
     public long cachedAt(String wcaId) {
         return sp.getLong("fetched_" + wcaId, 0L);
+    }
+
+    /** Stars changed: let the sync carry them to the other devices soon (nothing happens when syncing is not set up). */
+    private void starsChanged() {
+        com.hatopigeon.cubictimer.sync.SyncManager.scheduleSoon(appCtx, 2500);
+    }
+
+    // ---- what the website and the other devices see (see sync/SettingsSync) ----
+    private static final java.util.regex.Pattern WCA_ID = java.util.regex.Pattern.compile("^\\d{4}[A-Z]{4}\\d{2}$");
+
+    /** Starred competitors by WCA ID: the pinned ones and any starred one that has a WCA ID. */
+    public List<String[]> getStarredPeople() {
+        List<String[]> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String[] p : getPinned()) {
+            if (WCA_ID.matcher(p[0].toUpperCase()).matches() && seen.add(p[0].toUpperCase())) out.add(new String[]{p[0].toUpperCase(), p[1]});
+        }
+        for (String k : sp.getStringSet("fav_people", new java.util.HashSet<String>())) {
+            if (WCA_ID.matcher(k.toUpperCase()).matches() && seen.add(k.toUpperCase())) out.add(new String[]{k.toUpperCase(), k.toUpperCase()});
+        }
+        return out;
+    }
+
+    /** Stars or unstars a competitor everywhere in the app at once. */
+    public void setPersonStar(String wcaId, String name, boolean on) {
+        if (wcaId == null || wcaId.isEmpty()) return;
+        if (isPinned(wcaId) != on) togglePinned(wcaId, name);
+        if (isFavoritePerson(wcaId) != on) toggleFavoritePerson(wcaId);
+    }
+
+    /** Stars or unstars a competition. */
+    public void setCompStar(String id, String name, boolean on) {
+        if (id == null || id.isEmpty()) return;
+        if (isFavoriteComp(id) != on) toggleFavoriteComp(id, name == null || name.isEmpty() ? id : name);
+    }
+
+    /** The layout of the competitor page (order and hidden sections), kept as the website writes it. */
+    public String getLayoutJson() {
+        return sp.getString("profile_layout", "{}");
+    }
+
+    public void setLayoutJson(String json) {
+        sp.edit().putString("profile_layout", json == null ? "{}" : json).apply();
     }
 }

@@ -53,9 +53,8 @@ public class TimeCursorAdapter extends CursorRecyclerAdapter<RecyclerView.ViewHo
     Drawable cardBackground;
     Drawable selectedCardBackground;
 
-    private boolean isInSelectionMode;
-
-    private List<Long> selectedItems = new ArrayList<>();
+    // Which solves are selected, and whether selection mode is on: all of it in one place
+    private final SelectionTracker selection = new SelectionTracker();
 
     // Locks opening new windows until the last one is dismissed
     private boolean isLocked;
@@ -112,34 +111,57 @@ public class TimeCursorAdapter extends CursorRecyclerAdapter<RecyclerView.ViewHo
     }
 
     private boolean isSelected(long id) {
-        return selectedItems.contains(id);
+        return selection.isSelected(id);
     }
 
+    /**
+     * Forgets the selection (used when the list is reloaded). Tells the selection bar to close if there was one.
+     * Does not redraw: the caller is about to show a new list anyway.
+     */
     public void unselectAll() {
-        selectedItems.clear();
-        isInSelectionMode = false;
+        // swapCursor() can run while the superclass is still being constructed
+        if (selection == null || !selection.hasState()) return;
+        selection.clear();
         broadcast(CATEGORY_UI_INTERACTIONS, ACTION_SELECTION_MODE_OFF);
     }
 
+    /**
+     * Forgets the selection completely and redraws the list so no solve stays highlighted: the selected solves, the
+     * selection mode, the highlights and (through the broadcast) the selection bar and its count. Called whenever the
+     * user leaves Previous Solves or closes the selection bar.
+     */
+    public void clearSelection() {
+        if (!selection.hasState()) return;
+        selection.clear();
+        notifyDataSetChanged();
+        broadcast(CATEGORY_UI_INTERACTIONS, ACTION_SELECTION_MODE_OFF);
+    }
+
+    public boolean hasSelection() {
+        return selection.hasState();
+    }
+
     public void deleteAllSelected() {
-        CubicTimer.getDBHandler().deleteSolvesByID(selectedItems, null); // Ignore progress.
+        // a copy, so the selection can be cleared while the deletion is still using it
+        List<Long> ids = selection.snapshot();
+        CubicTimer.getDBHandler().deleteSolvesByID(ids, null); // Ignore progress.
+        selection.clear();
         broadcast(CATEGORY_TIME_DATA_CHANGES, ACTION_TIMES_MODIFIED);
+        broadcast(CATEGORY_UI_INTERACTIONS, ACTION_SELECTION_MODE_OFF);
     }
 
     private void toggleSelection(long id, CardView card) {
-        if (! isSelected(id)) {
+        if (selection.toggle(id)) {
             broadcast(CATEGORY_UI_INTERACTIONS, ACTION_TIME_SELECTED);
-            selectedItems.add(id);
             card.setBackground(selectedCardBackground);
         } else {
             broadcast(CATEGORY_UI_INTERACTIONS, ACTION_TIME_UNSELECTED);
-            selectedItems.remove(id);
             card.setBackground(cardBackground);
         }
 
-        if (selectedItems.size() == 0) {
+        // unselecting the last solve ended selection mode inside the tracker: close the bar too
+        if (!selection.isActive()) {
             broadcast(CATEGORY_UI_INTERACTIONS, ACTION_SELECTION_MODE_OFF);
-            isInSelectionMode = false;
         }
     }
 
@@ -185,7 +207,7 @@ public class TimeCursorAdapter extends CursorRecyclerAdapter<RecyclerView.ViewHo
         holder.root.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                if (isInSelectionMode)
+                if (selection.isActive())
                     toggleSelection(mId, holder.card);
                 else if (! isLocked()) {
                     setIsLocked(true);
@@ -199,8 +221,8 @@ public class TimeCursorAdapter extends CursorRecyclerAdapter<RecyclerView.ViewHo
         holder.root.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View view) {
-                if (! isInSelectionMode) {
-                    isInSelectionMode = true;
+                if (! selection.isActive()) {
+                    selection.start();
                     broadcast(CATEGORY_UI_INTERACTIONS, ACTION_SELECTION_MODE_ON);
                     toggleSelection(mId, holder.card);
                 }

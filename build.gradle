@@ -2,8 +2,12 @@
 
 buildscript {
     repositories {
-        jcenter()
         google()
+        mavenCentral()
+        // JCenter is closed (read-only archive). It is kept last, only for old libraries that were never moved to
+        // Maven Central; everything that can be fetched from the repositories above comes from there. Remove it once
+        // a build without it succeeds.
+        jcenter()
     }
     dependencies {
         classpath ('com.android.tools.build:gradle:8.10.1')
@@ -15,10 +19,11 @@ buildscript {
 
 allprojects {
     repositories {
-        jcenter()
-        maven { url "https://jitpack.io" }
         google()
-
+        mavenCentral()
+        maven { url "https://jitpack.io" }
+        // see the note above: last, and only for libraries the other repositories do not have
+        jcenter()
     }
 }
 

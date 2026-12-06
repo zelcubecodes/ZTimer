@@ -257,15 +257,17 @@
     }
     function deleteSel() {
       var idx = Object.keys(sel).map(Number); if (!idx.length) return;
-      confirmDialog('Delete ' + idx.length + (idx.length === 1 ? ' solve?' : ' solves?'), 'They are removed from this session and from your other devices when you sync.', 'Delete', function () {
-        var v = sessSel().val(), name = sessSel().find('option:selected').text(), id = kernel.getProp('scrType'), drop = {};
-        idx.forEach(function (i) { drop[i] = 1; });
-        Promise.resolve(storage.get(parseInt(v, 10))).then(function (old) {
-          var keep = (old || []).filter(function (_, i) { return !drop[i]; });
-          replaceSession(v, name, id, keep, function () {
-            solveVer++; var s2 = findSess(name); if (s2) goSession(s2.v);
-            toast('Deleted ' + idx.length + (idx.length === 1 ? ' solve' : ' solves')); autoSync(); renderSolves(p);
-          });
+      /* deleted at once; the notice has an Undo */
+      var v = sessSel().val(), name = sessSel().find('option:selected').text(), id = kernel.getProp('scrType'), drop = {};
+      idx.forEach(function (i) { drop[i] = 1; });
+      Promise.resolve(storage.get(parseInt(v, 10))).then(function (old) {
+        old = old || [];
+        var keep = old.filter(function (_, i) { return !drop[i]; }), removed = old.filter(function (_, i) { return drop[i]; });
+        replaceSession(v, name, id, keep, function () {
+          solveVer++; var s2 = findSess(name); if (s2) goSession(s2.v);
+          var n = removed.length;
+          toast('Deleted ' + n + (n === 1 ? ' solve' : ' solves'), { label: 'Undo', fn: function () { restoreEntries(name, id, removed, function () { rerenderPage(); }); } });
+          autoSync(); renderSolves(p);
         });
       });
     }
@@ -655,10 +657,18 @@
     mi('retry', 'Retry', function () { close(); retrySolve(x); });
     mi('share', 'Share', function () { shareSolve(x, d, a, i); });
     mi('delete', 'Remove', function () {
-      if (!confirm('Delete this solve?')) return;
-      if (arch) { var L = archList(); L.splice(i, 1); archSave(L); }
-      else bridge(i, function () { $('.dialogcfm [data="d"]').click(); });
+      /* deleted at once, with an Undo in the notice instead of a question first */
+      var sName = sessSel().find('option:selected').text(), sType = kernel.getProp('scrType');
+      if (arch) {
+        var L = archList(), gone = L.splice(i, 1)[0]; archSave(L);
+        close(); lastSig = ''; setTimeout(function () { renderSolves(p); }, 150);
+        toast('Solve deleted', { label: 'Undo', fn: function () { var L2 = archList(); L2.splice(Math.min(i, L2.length), 0, gone); archSave(L2); lastSig = ''; rerenderPage(); } });
+        return;
+      }
+      var entry = [[x.pen < 0 ? -1 : (x.pen > 0 ? 2000 : 0), rawOf(i)], x.scr || '', x.cmt || '', x.ts];
+      bridge(i, function () { $('.dialogcfm [data="d"]').click(); });
       close(); lastSig = ''; setTimeout(function () { renderSolves(p); }, 150);
+      toast('Solve deleted', { label: 'Undo', fn: function () { restoreEntries(sName, sType, [entry], function () { rerenderPage(); }); } });
     });
     card.append(pen, $('<div class="zsd-foot"></div>').append(
       ib('more', 'More', function () { menu.toggle(); }), $('<span class="zsd-sp"></span>'),
@@ -1210,11 +1220,27 @@
     msg.html(html).css('top', (sb + 16) + 'px').addClass('show');
   }
   $(document).on('keydown touchstart mousedown', function (e) { if ($('#zcongrats').hasClass('show') && !$(e.target).closest('#zcongrats').length) hideCongrats(); });
-  function toast(html) {
+  function toast(html, action) {
     var t = $('#ztoast');
     if (!t.length) t = $('<div id="ztoast"></div>').appendTo('body');
-    t.html(html).addClass('show'); clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.removeClass('show'); }, 3800);
+    t.html(html).removeClass('zt-act'); clearTimeout(toastTimer);
+    if (action) {
+      /* a notice with one button, for example Undo: stays a little longer so there is time to use it */
+      t.addClass('zt-act').append($('<button class="ztoast-btn"></button>').text(action.label).on('click', function () { t.removeClass('show'); clearTimeout(toastTimer); action.fn(); }));
+    }
+    t.addClass('show');
+    toastTimer = setTimeout(function () { t.removeClass('show'); }, action ? 7000 : 3800);
+  }
+  /* puts solves that were just deleted back into their session (found by name, so it also works after switching sessions) */
+  function restoreEntries(name, scrType, entries, done) {
+    var s = findSess(name), v = s ? s.v : null;
+    Promise.resolve(v != null ? storage.get(parseInt(v, 10)) : []).then(function (old) {
+      var out = (old || []).concat(entries).sort(function (a, b) { return (a[3] || 0) - (b[3] || 0); });
+      replaceSession(v, name, scrType, out, function () {
+        solveVer++; lastSig = ''; var s2 = findSess(name); if (s2) goSession(s2.v);
+        toast('Restored ' + entries.length + (entries.length === 1 ? ' solve' : ' solves')); autoSync(); if (done) done();
+      });
+    });
   }
 
   /* ---- Theme page: the app's colour themes ---- */
@@ -1574,8 +1600,9 @@
     if (!recs.length) { body.append($('<p class="zp-note"></p>').text(n > 1 && a.length < n ? 'You need ' + n + ' solves for Ao' + n + ' (you have ' + a.length + ').' : 'Your records will appear here as you improve.')); return; }
     var list = $('<div class="zlist zpbl"></div>').appendTo(body), shown = recs.slice().reverse().slice(0, pbShown);
     shown.forEach(function (x) {
-      $('<div class="zrow zpb"></div>').append($('<span class="zpb-k"></span>').text(x.prev != null ? '-' + pretty(x.prev - x.v) : ''),
-        $('<span class="zpb-d"></span>').text(x.ts ? new Date(x.ts * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''),
+      /* the same order as the app: date, the improvement (faded), then the record itself */
+      $('<div class="zrow zpb"></div>').append($('<span class="zpb-d"></span>').text(x.ts ? new Date(x.ts * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''),
+        $('<span class="zpb-k"></span>').text(x.prev != null ? '-' + pretty(x.prev - x.v) : ''),
         $('<span class="zr-t"></span>').text(pretty(x.v))).appendTo(list);
     });
     if (recs.length > pbShown) body.append($('<button class="zshare"></button>').append($('<span></span>').text('Show more (' + (recs.length - pbShown) + ' left)')).on('click', function () { pbShown += 15; again(); }));
@@ -1717,7 +1744,27 @@
     return n || scr;
   }
   /* ---- settings that travel between the app and the website ---- */
-  var SET_KEYS = ['theme', 'textStyle', 'cube', 'inspection', 'holdToStart', 'manualMode', 'thousandths', 'scrambleImage', 'statsSession', 'statsToday', 'wcaAuto', 'wcaAttempts'];
+  var SET_KEYS = ['theme', 'textStyle', 'cube', 'inspection', 'holdToStart', 'manualMode', 'thousandths', 'scrambleImage', 'statsSession', 'statsToday', 'wcaAuto', 'wcaAttempts', 'wcaLayout'];
+  /* every starred competition (sc:ID) and starred competitor (sp:WCAID) is its own setting, so stars added on two devices both survive */
+  function isStarKey(k) { return /^s[cp]:/.test(k); }
+  function jget(k, d) { try { var v = JSON.parse(lsGet(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function starsRead(o) {
+    var info = jget('ztWcaStarInfo', {});
+    (jget('ztWcaStars', []) || []).forEach(function (id) { if (('sc:' + id).length <= 40) o['sc:' + id] = { s: 1, n: (info[id] && info[id].name) || id }; });
+    (jget('ztWcaPStars', []) || []).forEach(function (x) { if (x && x.id && ('sp:' + x.id).length <= 40) o['sp:' + x.id] = { s: 1, n: x.name || x.id }; });
+  }
+  function starsWrite(k, v) {
+    var id = k.slice(3), on = !!(v && v.s);
+    if (k.charAt(1) === 'c') {
+      var a = jget('ztWcaStars', []) || [], i = a.indexOf(id), m = jget('ztWcaStarInfo', {}) || {};
+      if (on && i < 0) { a.push(id); m[id] = m[id] || { id: id, wcaId: id, name: (v && v.n) || id, startDate: '', endDate: '', iso: '' }; lsPut('ztWcaStarInfo', JSON.stringify(m)); lsPut('ztWcaStars', JSON.stringify(a)); }
+      if (!on && i >= 0) { a.splice(i, 1); lsPut('ztWcaStars', JSON.stringify(a)); }
+    } else {
+      var p = jget('ztWcaPStars', []) || [], had = p.some(function (x) { return x.id === id; });
+      if (on && !had) { p.unshift({ id: id, name: (v && v.n) || id, iso: '' }); lsPut('ztWcaPStars', JSON.stringify(p)); }
+      if (!on && had) { lsPut('ztWcaPStars', JSON.stringify(p.filter(function (x) { return x.id !== id; }))); }
+    }
+  }
   var CUBE_IDX = { U: 3, L: 1, F: 5, R: 4, B: 2, D: 0 };
   function settingsRead() {
     var o = {}, cols = (kernel.getProp('colcube') || SCHEME_DEFAULT).match(/#[0-9a-fA-F]{3}/g) || [], ex = {};
@@ -1730,6 +1777,8 @@
     o.inspection = kernel.getProp('useIns') !== 'n'; o.holdToStart = +kernel.getProp('preTime') > 0; o.manualMode = kernel.getProp('input') === 'i';
     o.thousandths = !!kernel.getProp('useMilli'); o.scrambleImage = !!zs('showImg'); o.statsSession = !!zs('stSession'); o.statsToday = !!zs('stToday');
     o.wcaAuto = !!zs('wcaAuto'); o.wcaAttempts = !!zs('wcaAttempts');
+    o.wcaLayout = jget('ztWcaLayout', {}) || {};
+    starsRead(o);
     return o;
   }
   function settingsWrite(m) {
@@ -1747,29 +1796,38 @@
     if ('manualMode' in m) kernel.setProp('input', m.manualMode ? 'i' : 't');
     if ('thousandths' in m) kernel.setProp('useMilli', !!m.thousandths);
     [['scrambleImage', 'showImg'], ['statsSession', 'stSession'], ['statsToday', 'stToday'], ['wcaAuto', 'wcaAuto'], ['wcaAttempts', 'wcaAttempts']].forEach(function (x) { if (x[0] in m) zsSet(x[1], !!m[x[0]]); });
+    if ('wcaLayout' in m && m.wcaLayout && typeof m.wcaLayout === 'object') lsPut('ztWcaLayout', JSON.stringify(m.wcaLayout));
+    Object.keys(m).forEach(function (k) { if (isStarKey(k)) starsWrite(k, m[k]); });
     try { if (current === 'options' && pages.options) renderOptions(pages.options); if (current === 'scheme') renderScheme(pages.scheme); if (current === 'themes') renderThemes(pages.themes); } catch (e) {}
   }
   /* each setting has its own time of change, and the newest change wins on every device */
+  /* the server stores objects with their keys in its own order: compare values by content, not by key order */
+  function canon(v) { return JSON.stringify(v, function (k, x) { if (x && typeof x === 'object' && !Array.isArray(x)) { var o = {}; Object.keys(x).sort().forEach(function (q) { o[q] = x[q]; }); return o; } return x; }); }
   function settingsSync(rpcFn, code) {
     var local = settingsRead(), st = {}, now = Date.now(), out = {};
     try { st = JSON.parse(lsGet('ztSetState') || '{}'); } catch (e) {}
-    SET_KEYS.forEach(function (k) {
+    /* a star that was synced before and is gone now was removed here: it is sent as "not starred" */
+    Object.keys(st).forEach(function (k) { if (isStarKey(k) && !(k in local) && st[k] && st[k].v && st[k].v.s) local[k] = { s: 0 }; });
+    var keys = SET_KEYS.concat(Object.keys(local).filter(isStarKey));
+    keys.forEach(function (k) {
       var s = st[k], lv = local[k];
-      out[k] = !s ? { v: lv, t: 0 } : JSON.stringify(s.v) !== JSON.stringify(lv) ? { v: lv, t: now } : { v: s.v, t: s.t };
+      out[k] = !s ? { v: lv, t: 0 } : canon(s.v) !== canon(lv) ? { v: lv, t: now } : { v: s.v, t: s.t };
     });
     return rpcFn('zt_settings', { p_code: code, p_settings: out }).then(function (r) {
       if (!r || r.error) throw new Error('settings');
       var m = r.settings || {}, apply = {}, any = false, ns = {};
-      SET_KEYS.forEach(function (k) {
+      keys.concat(Object.keys(m).filter(function (k) { return isStarKey(k) && !(k in out); })).forEach(function (k) {
         var e = m[k]; if (!e) { ns[k] = out[k]; return; }
         ns[k] = { v: e.v, t: e.t };
-        if (JSON.stringify(e.v) !== JSON.stringify(out[k].v)) { apply[k] = e.v; any = true; }
+        if (!out[k] || canon(e.v) !== canon(out[k].v)) { apply[k] = e.v; any = true; }
       });
       if (any) settingsWrite(apply);
+      /* "not starred" stays in the remembered state on purpose: starring it again later is then a real change that wins */
       lsPut('ztSetState', JSON.stringify(ns)); lsPut('ztSetAt', String(r.at || 0));
       return any;
     });
   }
+  window.ZT_AUTOSYNC = function () { autoSync(); };
   window.ZT_BRIDGE = { settingsSync: settingsSync, sessionsList: sessionsList, sessSel: sessSel, findSess: findSess, goSession: goSession, parseSess: parseSess, puzzleName: puzzleName, replaceSession: replaceSession };
   function ago(t) { if (!t) return 'never'; var m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
   /* turns pasted or loaded text from other timers into solves: one time per line, like 12.34, 1:02.45, DNF or 9.87+ */
@@ -1826,12 +1884,27 @@
         syncB.find('svg').addClass('zspin'); syncB.find('span').text('Syncing...'); status.removeClass('ok err').text('Talking to the server...');
         S.sync(window.ZT_BRIDGE).then(function (r) {
           if (r.busy) { rest(); status.text('Already syncing...'); return; }
-          status.addClass('ok').text('Done. Sent ' + r.sent + ', received ' + r.got + '.'); flashBtn(syncB, 'check', 'Synced', 'sync', 'Sync now');
+          status.addClass('ok').text('Done. Sent ' + r.sent + ', received ' + r.got + '.' + (r.held ? ' ' + r.held + ' duplicate copies are not synced (see below).' : '')); flashBtn(syncB, 'check', 'Synced', 'sync', 'Sync now');
           if (r.applied) toast('Added ' + r.applied + ' solves from your other devices');
         }, function (e) { rest(); syncB.find('span').text('Try again'); anim(syncB, 'zshake'); status.addClass('err').text(e.message || 'Could not sync.'); });
       });
       s.append(appRow({ t: 'sw', title: 'Sync automatically', sum: 'When the site opens, after each solve, and when you come back to it', get: function () { return st.auto !== false; }, set: function (v) { S.setAuto(v); } }, p));
       ibtn('x', 'Stop syncing on this device', 'zsync-off').appendTo(s).on('click', function () { if (confirm('Stop syncing here? Your solves stay on this device and on the server.')) { S.signOut(); renderSync(p); } });
+      /* exact copies left behind by an old sync bug are held back from syncing; here they can be looked at and removed */
+      var dc = card('Duplicate solves').appendTo(body), dnote = $('<p class="zp-note"></p>').text('Checking...').appendTo(dc), dbtn = $('<span></span>').appendTo(dc);
+      function checkDup() {
+        dbtn.empty();
+        S.findDuplicates(window.ZT_BRIDGE).then(function (d) {
+          if (!d.extra) { dnote.text('No duplicate solves found. Solves that only share a time or a scramble are never counted as duplicates.'); return; }
+          dnote.text(d.extra + ' of your ' + d.total + ' solves are exact copies of another solve (the same second, time, scramble, penalty and comment). They are not synced and nothing has been deleted. Different solves that only share a time or a scramble are never touched.');
+          ibtn('delete', 'Remove ' + d.extra + ' extra ' + (d.extra === 1 ? 'copy' : 'copies')).appendTo(dbtn).on('click', function () {
+            confirmDialog('Remove ' + d.extra + ' extra ' + (d.extra === 1 ? 'copy?' : 'copies?'), 'One of each group stays. Make a backup first from Export or import if you want to be extra careful.', 'Remove', function () {
+              S.removeDuplicates(window.ZT_BRIDGE).then(function (n) { solveVer++; lastSig = ''; toast('Removed ' + n + ' extra ' + (n === 1 ? 'copy' : 'copies')); autoSync(); renderSync(p); });
+            });
+          });
+        }, function () { dnote.text('Could not check just now.'); });
+      }
+      checkDup();
     }
     var imp = $('<div class="zocard"></div>').append($('<h3>Import from other timers</h3>')).appendTo(body);
     imp.append($('<p class="zp-note"></p>').text('csTimer exports work from Export or import. For other timers, load a text or CSV file with one time per line (12.34, 1:02.45, DNF, 9.87+). The times go into the current category.'));

@@ -161,6 +161,13 @@ public final class TTIntent {
     public static final String ACTION_SELECTION_MODE_OFF = ACTION_PREFIX + "SELECTION_MODE_OFF";
 
     /**
+     * Everything selected in the list of times must be forgotten: the selected solves, the highlights and the count.
+     * Sent whenever the selection bar closes (its close button, delete, back) and whenever the user leaves the
+     * Previous Solves page.
+     */
+    public static final String ACTION_CLEAR_SELECTION = ACTION_PREFIX + "CLEAR_SELECTION";
+
+    /**
      * An item in the list of times has been selected.
      */
     public static final String ACTION_TIME_SELECTED = ACTION_PREFIX + "TIME_SELECTED";
@@ -273,6 +280,7 @@ public final class TTIntent {
                 ACTION_DELETE_SELECTED_TIMES,
                 ACTION_SELECTION_MODE_ON,
                 ACTION_SELECTION_MODE_OFF,
+                ACTION_CLEAR_SELECTION,
                 ACTION_TIMER_STARTED,
                 ACTION_TIMER_STOPPED,
                 ACTION_TOOLBAR_RESTORED,

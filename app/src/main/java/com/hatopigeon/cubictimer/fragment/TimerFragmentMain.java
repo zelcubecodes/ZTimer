@@ -87,6 +87,7 @@ import static com.hatopigeon.cubictimer.utils.TTIntent.ACTION_BLUETOOTH_CONNECT;
 import static com.hatopigeon.cubictimer.utils.TTIntent.ACTION_BLUETOOTH_CONNECTED;
 import static com.hatopigeon.cubictimer.utils.TTIntent.ACTION_BLUETOOTH_DISCONNECTED;
 import static com.hatopigeon.cubictimer.utils.TTIntent.ACTION_CHANGED_CATEGORY;
+import static com.hatopigeon.cubictimer.utils.TTIntent.ACTION_CLEAR_SELECTION;
 import static com.hatopigeon.cubictimer.utils.TTIntent.ACTION_CHANGED_THEME;
 import static com.hatopigeon.cubictimer.utils.TTIntent.ACTION_DELETE_SELECTED_TIMES;
 import static com.hatopigeon.cubictimer.utils.TTIntent.ACTION_HISTORY_TIMES_SHOWN;
@@ -348,9 +349,14 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
             }
         }
 
-        // Called when the user exits the action mode
+        // Called when the selection bar closes, by whatever route: its close button, the delete button, the back
+        // button, or leaving the page. Closing the bar only removes the toolbar, so the list has to be told to
+        // forget the selected solves and their highlights too, or they would stay selected with no bar to show it.
         @Override
         public void onDestroyActionMode(ActionMode mode) {
+            if (actionMode == mode) actionMode = null;
+            selectCount = 0;
+            broadcast(CATEGORY_UI_INTERACTIONS, ACTION_CLEAR_SELECTION);
         }
     };
 
@@ -417,12 +423,14 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
 
                 case ACTION_TIME_SELECTED:
                     selectCount += 1;
-                    actionMode.setTitle(getResources().getQuantityString(R.plurals.selected_list, selectCount, selectCount));
+                    if (actionMode != null)
+                        actionMode.setTitle(getResources().getQuantityString(R.plurals.selected_list, selectCount, selectCount));
                     break;
 
                 case ACTION_TIME_UNSELECTED:
-                    selectCount -= 1;
-                    actionMode.setTitle(getResources().getQuantityString(R.plurals.selected_list, selectCount, selectCount));
+                    selectCount = Math.max(0, selectCount - 1);
+                    if (actionMode != null)
+                        actionMode.setTitle(getResources().getQuantityString(R.plurals.selected_list, selectCount, selectCount));
                     break;
 
                 case ACTION_CHANGED_CATEGORY:
@@ -1173,6 +1181,7 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
 
     @Override
     public void onDestroyView() {
+        if (actionMode != null) actionMode.finish();
         if (viewPager != null) viewPager.removeCallbacks(applyScopeRunnable);
         if (bgImage != null) {
             Glide.with(this).clear(bgImage);
@@ -1225,8 +1234,14 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
     private void setupPage(int pageNum) {
         if (DEBUG_ME) Log.d(TAG, "setupPage(pageNum=" + pageNum + ")");
 
+        // Selecting solves belongs to Previous Solves only. Whenever a page is set up (a swipe, a tab, coming back
+        // to the app) the selection is dropped completely: the bar, the count, the highlights and the list's own
+        // selection. Finishing the bar clears the list through onDestroyActionMode; the broadcast also covers the
+        // case where the bar is already gone but the list still holds a selection.
         if (actionMode != null)
             actionMode.finish();
+        selectCount = 0;
+        broadcast(CATEGORY_UI_INTERACTIONS, ACTION_CLEAR_SELECTION);
 
         if (mToolbar == null) {
             return;

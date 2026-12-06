@@ -1,12 +1,26 @@
 apply plugin: 'com.android.application'
 
+// Release signing. The key and its passwords are NOT stored in this file or in the repository.
+// Give them through either
+//   * a file  keystore.properties  next to settings.gradle (it is git-ignored) with the lines
+//       storeFile=/path/to/your.jks   storePassword=...   keyAlias=...   keyPassword=...
+//   * or the environment variables  ZT_STOREFILE  ZT_STOREPASSWORD  ZT_KEYALIAS  ZT_KEYPASSWORD  (used by GitHub Actions).
+// Without them the release build still works, but it is signed with the ordinary debug key (see the warning).
+def signingProps = new Properties()
+def signingPropsFile = rootProject.file('keystore.properties')
+if (signingPropsFile.exists()) signingPropsFile.withInputStream { signingProps.load(it) }
+def signingValue = { String name -> System.getenv('ZT_' + name.toUpperCase()) ?: signingProps.getProperty(name) }
+def hasReleaseKey = signingValue('storeFile') && signingValue('storePassword') && signingValue('keyAlias') && signingValue('keyPassword')
+
 android {
     signingConfigs {
-        config {
-            storeFile file('ztimer.jks')
-            storePassword 'ztimer123'
-            keyAlias 'ztimer'
-            keyPassword 'ztimer123'
+        if (hasReleaseKey) {
+            release {
+                storeFile file(signingValue('storeFile'))
+                storePassword signingValue('storePassword')
+                keyAlias signingValue('keyAlias')
+                keyPassword signingValue('keyPassword')
+            }
         }
     }
     defaultConfig {
@@ -21,7 +35,12 @@ android {
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.config
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            } else {
+                logger.warn('WARNING: no release signing key given (keystore.properties or ZT_* variables): signing the release build with the debug key. Do not publish it.')
+                signingConfig signingConfigs.debug
+            }
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android.txt'),
                     'proguard-rules.pro'
@@ -29,7 +48,7 @@ android {
             resValue "string", "file_provider_authority", "com.zelcubes.cubictimer.fileprovider"
         }
         debug {
-            signingConfig signingConfigs.config
+            // the ordinary debug key: the release key is never used for debug builds
             applicationIdSuffix ".debug"
             resValue "string", "app_name", "Ztimer (Debug)"
             resValue "string", "file_provider_authority", "com.zelcubes.timer.debug.fileprovider"
