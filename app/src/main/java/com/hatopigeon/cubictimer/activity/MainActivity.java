@@ -846,7 +846,7 @@ public class MainActivity extends AppCompatActivity
                     try {
                         publishProgress(0, cursor.getCount());
                         csvWriter.writeNext(new String[] {"Puzzle", "Category", "Time(millis)",
-                                "Date(millis)", "Scramble", "Penalty", "Comment"});
+                                "Date(millis)", "Scramble", "Penalty", "Comment", "Archived"});
 
                         while (cursor.moveToNext()) {
                             csvWriter.writeNext(new String[] {
@@ -856,7 +856,8 @@ public class MainActivity extends AppCompatActivity
                                     String.valueOf(cursor.getLong(IDX_DATE)),
                                     cursor.getString(IDX_SCRAMBLE),
                                     String.valueOf(cursor.getInt(IDX_PENALTY)),
-                                    cursor.getString(IDX_COMMENT)
+                                    cursor.getString(IDX_COMMENT),
+                                    cursor.getInt(DatabaseHandler.IDX_HISTORY) != 0 ? "1" : "0"
                             });
                             exports++;
                             if (exports % 1000 == 0 || exports == cursor.getCount()) {
@@ -1048,7 +1049,9 @@ public class MainActivity extends AppCompatActivity
                         try {
                             solveList.add(new Solve(
                                 Long.parseLong(line[2]), line[0], line[1], Long.parseLong(line[3]),
-                                line[4], Integer.parseInt(line[5]), line[6], mIsToArchive));
+                                line[4], Integer.parseInt(line[5]), line[6],
+                                // older backup files have no 8th column; archived solves stay archived
+                                mIsToArchive || (line.length > 7 && "1".equals(line[7].trim()))));
                         } catch (Exception e) {
                             parseErrors++;
                         }

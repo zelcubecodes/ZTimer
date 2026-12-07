@@ -47,6 +47,7 @@ function makeWeb(server) {
     sessSel: () => ({ find: () => ({ text: () => '3x3x3 / Normal' }) }),
     goSession: () => {},
     replaceSession: (v, name, scr, out, cb) => { if (v == null) v = String(W.nextV++); W.sessions[v] = { name, scr, times: out }; cb(); },
+    removeSession: (v, cb) => { delete W.sessions[v]; cb(); },
     settingsSync: null
   };
   W.add = (v, name, scr, list) => { W.sessions[v] = { name, scr, times: list }; W.nextV = Math.max(W.nextV, +v + 1); };
@@ -165,6 +166,47 @@ const CODE = 'AAAAA-BBBBB-CCCCC-DDDDD';
     await ZTSync.sync(W.B); await ZTSync.sync(W.B);
     assert.strictEqual(W.count(), 1); assert.strictEqual(W.sessions['1'].times[0][0][0], -1); assert.strictEqual(W.sessions['1'].times[0][2], 'dnf');
     assert.strictEqual(S.live().length, 1);
+  });
+
+  await T('duplicate categories are merged without losing or changing a solve, and sync stays quiet', async () => {
+    const S = makeServer(), W = makeWeb(S);
+    W.add('1', '3x3x3 / Normal', '333', [entry(10000, 'A B C D1', 1700000000), entry(10001, 'A B C D2', 1700000060)]);
+    W.add('2', '3x3x3 / Normal', '333', [entry(10002, 'A B C D3', 1700000030)]);
+    W.add('3', '3x3x3 / normal', '333', [entry(10003, 'A B C D4', 1700000090)]);   // a different name: never merged
+    W.add('4', '2x2x2 / Normal', '222so', [entry(3000, 'R U R U2', 1700000120)]);  // another puzzle: never merged
+    W.add('5', '3x3x3 / Normal', '333oh', [entry(20000, 'A B C D5', 1700000150)]);  // same name, other puzzle type: never merged
+    ZTSync.setCode(CODE); await ZTSync.sync(W.B);
+    const before = S.live().map(r => r.uid).sort();
+    const f = await ZTSync.categories.find(W.B); assert.strictEqual(f.length, 1); assert.strictEqual(f[0].solves, 3);
+    const r = await ZTSync.categories.merge(W.B, (b) => { assert.strictEqual(b.length, 1); });
+    assert.strictEqual(r.merged, 1); assert.strictEqual(r.moved, 3);
+    const names = Object.values(W.sessions).map(s => s.name).sort();
+    assert.deepStrictEqual(names, ['2x2x2 / Normal', '3x3x3 / Normal', '3x3x3 / Normal', '3x3x3 / normal']);   // one merged 3x3x3 + the one-handed one
+    const merged = Object.values(W.sessions).find(s => s.scr === '333' && s.name === '3x3x3 / Normal');
+    assert.deepStrictEqual(merged.times.map(t => t[0][1]), [10000, 10002, 10001], 'all three solves, in time order');
+    assert.strictEqual(W.count(), 6);
+    const x = await ZTSync.sync(W.B); assert.strictEqual(x.sent, 0, 'moving solves between sessions uploads nothing');
+    assert.deepStrictEqual(S.live().map(r => r.uid).sort(), before);
+    assert.strictEqual((await ZTSync.categories.find(W.B)).length, 0);
+  });
+
+  await T('a merge that does not add up leaves everything as it was', async () => {
+    const S = makeServer(), W = makeWeb(S);
+    W.add('1', '3x3x3 / Normal', '333', [entry(10000, 'A B C D1', 1700000000)]);
+    W.add('2', '3x3x3 / Normal', '333', [entry(10002, 'A B C D3', 1700000030)]);
+    const orig = W.B.replaceSession; W.B.replaceSession = (v, n, s2, out, cb) => orig(v, n, s2, out.slice(1), cb);   // simulates a lossy import
+    const r = await ZTSync.categories.merge(W.B);
+    assert.strictEqual(r.merged, 0); assert.strictEqual(r.skipped, 1);
+    assert.ok(W.sessions['1'] && W.sessions['2'], 'the original sessions are still there');
+  });
+
+  await T('the legacy session called 1 and a named Normal session are one category', async () => {
+    const S = makeServer(), W = makeWeb(S);
+    W.add('1', '1', '333', [entry(10000, 'A B C D1', 1700000000)]);
+    W.add('2', '3x3x3 / Normal', '333', [entry(10002, 'A B C D3', 1700000030)]);
+    const r = await ZTSync.categories.merge(W.B);
+    assert.strictEqual(r.merged, 1); assert.strictEqual(Object.keys(W.sessions).length, 1); assert.strictEqual(W.count(), 2);
+    assert.strictEqual(Object.values(W.sessions)[0].name, '3x3x3 / Normal');
   });
 
   console.log(tests + ' passed');

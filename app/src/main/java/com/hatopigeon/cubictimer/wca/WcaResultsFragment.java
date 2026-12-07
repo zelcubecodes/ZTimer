@@ -16,6 +16,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.recyclerview.widget.RecyclerView;
 import androidx.fragment.app.Fragment;
 
 import com.hatopigeon.cubicify.R;
@@ -495,7 +496,7 @@ public class WcaResultsFragment extends Fragment {
     private static final String[][] CONTINENT_IDS = {{"_Africa", "Africa"}, {"_Asia", "Asia"}, {"_Europe", "Europe"},
             {"_North America", "North America"}, {"_Oceania", "Oceania"}, {"_South America", "South America"}};
     private static final String[] FILTER_EVENTS = {"333", "222", "444", "555", "666", "777", "333bf", "333fm", "333oh",
-            "clock", "minx", "pyram", "skewb", "sq1", "444bf", "555bf", "333mbf"};
+            "clock", "minx", "pyram", "skewb", "sq1", "444bf", "555bf", "333mbf", "fto"};
     private static List<String[]> COUNTRY_LIST = null;
     private String compRegion = "";
     private String compTime = "upcoming";
@@ -516,31 +517,28 @@ public class WcaResultsFragment extends Fragment {
         // Region and time, side by side
         LinearLayout sels = new LinearLayout(requireContext());
         sels.setOrientation(LinearLayout.HORIZONTAL);
+        // One closed-looking spinner that shows the current region (with the flag); tapping it opens the grouped, searchable list
         final List<String> regionLabels = new ArrayList<>();
-        final List<String> regionValues = new ArrayList<>();
-        final android.widget.Spinner region = new android.widget.Spinner(requireContext());
+        final Runnable[] fillHolder = new Runnable[1];
+        final android.widget.Spinner region = new android.widget.Spinner(requireContext()) {
+            @Override
+            public boolean performClick() {
+                showRegionDialog(() -> {
+                    if (fillHolder[0] != null) fillHolder[0].run();
+                    runCompFilters(1);
+                });
+                return true;
+            }
+        };
         final android.widget.ArrayAdapter<String> regionAd = filterAdapter(regionLabels);
         region.setAdapter(regionAd);
         final Runnable fillRegions = () -> {
             regionLabels.clear();
-            regionValues.clear();
-            regionLabels.add("All regions");
-            regionValues.add("");
-            for (String[] c : CONTINENT_IDS) {
-                regionLabels.add(c[1]);
-                regionValues.add("c:" + c[0]);
-            }
-            if (COUNTRY_LIST != null) {
-                for (String[] c : COUNTRY_LIST) {
-                    String flag = WcaFlags.emoji(c[0]);
-                    regionLabels.add(flag.isEmpty() ? c[1] : flag + "  " + c[1]);
-                    regionValues.add("i:" + c[0]);
-                }
-            }
+            regionLabels.add(regionLabel(compRegion));
             regionAd.notifyDataSetChanged();
-            int at = regionValues.indexOf(compRegion);
-            region.setSelection(at < 0 ? 0 : at);
+            region.setSelection(0);
         };
+        fillHolder[0] = fillRegions;
         fillRegions.run();
         if (COUNTRY_LIST == null) {
             WcaHttp.get(WCA + "/countries", new WcaHttp.Callback() {
@@ -551,7 +549,7 @@ public class WcaResultsFragment extends Fragment {
                         List<String[]> list = new ArrayList<>();
                         for (int i = 0; i < arr.length(); i++) {
                             JSONObject o = arr.getJSONObject(i);
-                            if (!o.optString("iso2").isEmpty()) list.add(new String[]{o.optString("iso2"), o.optString("name")});
+                            if (!o.optString("iso2").isEmpty()) list.add(new String[]{o.optString("iso2"), o.optString("name"), o.optString("continentId")});
                         }
                         java.util.Collections.sort(list, (a, b) -> a[1].compareTo(b[1]));
                         COUNTRY_LIST = list;
@@ -565,21 +563,6 @@ public class WcaResultsFragment extends Fragment {
                 }
             });
         }
-        region.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override
-            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int pos, long id) {
-                String v = pos < regionValues.size() ? regionValues.get(pos) : "";
-                if (!v.equals(compRegion)) {
-                    compRegion = v;
-                    runCompFilters(1);
-                }
-            }
-
-            @Override
-            public void onNothingSelected(android.widget.AdapterView<?> parent) {
-            }
-        });
-
         final List<String> timeLabels = new ArrayList<>();
         final List<String> timeValues = new ArrayList<>();
         timeLabels.add("Upcoming and ongoing");
@@ -645,13 +628,135 @@ public class WcaResultsFragment extends Fragment {
             compRegion = "";
             compTime = "upcoming";
             compEvents.clear();
-            region.setSelection(0);
+            fillRegions.run();
             time.setSelection(0);
             for (android.widget.ImageView c : chips) c.setBackground(ui.rounded(0x00000000, ui.dp(WcaUi.R_OUTER - 8)));
             runCompFilters(1);
         });
         box.addView(clear, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0));
         return box;
+    }
+
+    /** The text for a region value ("", "c:_Europe", "i:FR"): with the country's flag. */
+    private String regionLabel(String value) {
+        if (value == null || value.isEmpty()) return "All regions";
+        if (value.startsWith("c:")) {
+            for (String[] c : CONTINENT_IDS) if (value.equals("c:" + c[0])) return c[1];
+            return value.substring(2);
+        }
+        String iso = value.substring(2), name = null;
+        if (COUNTRY_LIST != null) for (String[] c : COUNTRY_LIST) if (c[0].equals(iso)) name = c[1];
+        if (name == null) name = new Locale("", iso).getDisplayCountry(Locale.ENGLISH);
+        String flag = WcaFlags.emoji(iso);
+        return flag.isEmpty() ? name : flag + "  " + name;
+    }
+
+    /**
+     * The region list: every country once, under its continent (the continent itself can be chosen to filter by the
+     * whole continent), with a search field. A continent's name finds all its countries.
+     */
+    private void showRegionDialog(final Runnable onPicked) {
+        final android.content.Context ctx = requireContext();
+        final LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(8));
+        root.setBackground(ui.rounded(ui.itemBg, ui.dp(WcaUi.R_OUTER)));
+        final EditText search = new EditText(ctx);
+        search.setHint("Search countries");
+        search.setSingleLine(true);
+        search.setTextColor(ui.safe);
+        search.setHintTextColor((ui.safe & 0x00FFFFFF) | 0x80000000);
+        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        root.addView(search, ui.matchWrap(8, 0, 8, 6));
+        final android.widget.ListView listView = new android.widget.ListView(ctx);
+        listView.setDivider(null);
+        root.addView(listView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(380)));
+
+        // rows: {kind, value, label, iso, continent}
+        final List<String[]> all = new ArrayList<>();
+        all.add(new String[]{"all", "", "All regions", "", ""});
+        java.util.Set<String> placed = new java.util.HashSet<>();
+        for (String[] cont : CONTINENT_IDS) {
+            all.add(new String[]{"cont", "c:" + cont[0], cont[1], "", cont[0]});
+            if (COUNTRY_LIST != null) {
+                for (String[] c : COUNTRY_LIST) {
+                    if (c.length > 2 && cont[0].equals(c[2])) {
+                        all.add(new String[]{"country", "i:" + c[0], c[1], c[0], cont[0]});
+                        placed.add(c[0]);
+                    }
+                }
+            }
+        }
+        if (COUNTRY_LIST != null) {
+            boolean head = false;
+            for (String[] c : COUNTRY_LIST) {
+                if (placed.contains(c[0])) continue;
+                if (!head) { all.add(new String[]{"head", "", "Other", "", "_"}); head = true; }
+                all.add(new String[]{"country", "i:" + c[0], c[1], c[0], "_"});
+            }
+        }
+        final List<String[]> shown = new ArrayList<>();
+        final android.widget.ArrayAdapter<String[]> ad = new android.widget.ArrayAdapter<String[]>(ctx, android.R.layout.simple_list_item_1, shown) {
+            @NonNull
+            @Override
+            public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+                TextView v = (TextView) super.getView(position, convertView, parent);
+                String[] r = getItem(position);
+                boolean country = "country".equals(r[0]);
+                String flag = country ? WcaFlags.emoji(r[3]) : "";
+                v.setText(WcaFlags.spanify(ctx, flag.isEmpty() ? r[2] : flag + "  " + r[2]));
+                v.setTextColor(ui.safe);
+                v.setTextSize(country ? 15 : 14);
+                v.setTypeface(null, country || "all".equals(r[0]) ? android.graphics.Typeface.NORMAL : android.graphics.Typeface.BOLD);
+                v.setPadding(ui.dp(country ? 28 : 14), ui.dp(10), ui.dp(14), ui.dp(10));
+                boolean on = !"head".equals(r[0]) && r[1].equals(compRegion);
+                v.setBackground(ui.rounded(on ? ((ui.accent & 0x00FFFFFF) | 0x33000000) : 0x00000000, ui.dp(WcaUi.R_OUTER - 8)));
+                return v;
+            }
+
+            @Override
+            public boolean isEnabled(int position) {
+                return !"head".equals(getItem(position)[0]);
+            }
+        };
+        listView.setAdapter(ad);
+        final Runnable refresh = () -> {
+            String t = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+            java.util.Set<String> contHit = new java.util.HashSet<>(), countryHit = new java.util.HashSet<>();
+            for (String[] r : all) {
+                if (!t.isEmpty() && ("cont".equals(r[0]) || "head".equals(r[0])) && r[2].toLowerCase(Locale.ROOT).contains(t)) contHit.add(r[4]);
+            }
+            for (String[] r : all) {
+                if ("country".equals(r[0]) && (t.isEmpty() || r[2].toLowerCase(Locale.ROOT).contains(t) || contHit.contains(r[4]))) countryHit.add(r[4]);
+            }
+            shown.clear();
+            for (String[] r : all) {
+                boolean show;
+                if ("all".equals(r[0])) show = t.isEmpty();
+                else if ("cont".equals(r[0]) || "head".equals(r[0])) show = t.isEmpty() || contHit.contains(r[4]) || countryHit.contains(r[4]);
+                else show = t.isEmpty() || r[2].toLowerCase(Locale.ROOT).contains(t) || contHit.contains(r[4]);
+                if (show) shown.add(r);
+            }
+            ad.notifyDataSetChanged();
+        };
+        refresh.run();
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { refresh.run(); }
+            @Override public void afterTextChanged(android.text.Editable s) { }
+        });
+        final androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(ctx).setView(root).create();
+        listView.setOnItemClickListener((parent, view, pos, id) -> {
+            String[] r = shown.get(pos);
+            if ("head".equals(r[0])) return;
+            boolean changed = !r[1].equals(compRegion);
+            compRegion = r[1];
+            dialog.dismiss();
+            if (changed) onPicked.run();
+        });
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+        dialog.show();
     }
 
     /** Spinner rows in the card's text colour (the drop-down list keeps the system colours). */
@@ -845,6 +950,11 @@ public class WcaResultsFragment extends Fragment {
         return extras;
     }
 
+    /** True on tablets and in landscape: wide enough for the page to use two columns, like the website. */
+    private boolean isWideScreen() {
+        return getResources().getConfiguration().screenWidthDp >= 720;
+    }
+
     /** The parts of the competitor page, in their default order. */
     private static final String[][] SECTIONS = {
             {"card", "Competitor card"}, {"top", "Where you stand"}, {"upcoming", "Upcoming competitions"},
@@ -889,56 +999,140 @@ public class WcaResultsFragment extends Fragment {
         final LinearLayout card = ui.card(false);
         card.setOrientation(LinearLayout.VERTICAL);
         card.addView(ui.text("Customize this page", 20, true, 1f), ui.matchWrap(4, 2, 4, 2));
-        card.addView(ui.text("Switch parts on or off and move them up or down.", 13, false, 0.75f), ui.matchWrap(4, 0, 4, 10));
+        card.addView(ui.text("Press and hold a part, or drag its grip, to move it. Switch parts on or off.", 13, false, 0.75f), ui.matchWrap(4, 0, 4, 10));
 
-        final LinearLayout list = new LinearLayout(requireContext());
-        list.setOrientation(LinearLayout.VERTICAL);
-        final Runnable[] fill = new Runnable[1];
-        fill[0] = () -> {
-            list.removeAllViews();
-            for (int i = 0; i < order.size(); i++) {
-                final int pos = i;
-                final String sid = order.get(i);
-                String label = sid;
-                for (String[] sec : SECTIONS) if (sec[0].equals(sid)) label = sec[1];
+        // The parts are rows you pick up and drag (press and hold anywhere on a row, or drag the grip), like on the website.
+        // The arrows stay for anyone who prefers buttons, and for accessibility.
+        final androidx.recyclerview.widget.RecyclerView rv = new androidx.recyclerview.widget.RecyclerView(requireContext());
+        rv.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(requireContext()));
+        rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        final androidx.recyclerview.widget.ItemTouchHelper[] helper = new androidx.recyclerview.widget.ItemTouchHelper[1];
+
+        class RowHolder extends androidx.recyclerview.widget.RecyclerView.ViewHolder {
+            final TextView grip, name, up, down;
+            final androidx.appcompat.widget.SwitchCompat sw;
+            RowHolder(LinearLayout row, TextView grip, TextView name, TextView up, TextView down, androidx.appcompat.widget.SwitchCompat sw) {
+                super(row);
+                this.grip = grip; this.name = name; this.up = up; this.down = down; this.sw = sw;
+            }
+        }
+        final androidx.recyclerview.widget.RecyclerView.Adapter<RowHolder> adapter = new androidx.recyclerview.widget.RecyclerView.Adapter<RowHolder>() {
+            @NonNull
+            @Override
+            public RowHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
                 LinearLayout row = new LinearLayout(requireContext());
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(ui.dp(12), ui.dp(6), ui.dp(8), ui.dp(6));
+                row.setPadding(ui.dp(8), ui.dp(6), ui.dp(8), ui.dp(6));
                 // the row is a rounded block inside the card: inner radius = outer radius - padding
                 android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
                 bg.setColor((ui.safe & 0x00FFFFFF) | 0x14000000);
                 bg.setCornerRadius(ui.dp(Math.max(6, (int) WcaUi.R_OUTER - 8)));
                 row.setBackground(bg);
-                TextView name = ui.text(label, 15, true, hidden.contains(sid) ? 0.55f : 1f);
+                RecyclerView.LayoutParams rlp = new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rlp.topMargin = ui.dp(3);
+                rlp.bottomMargin = ui.dp(3);
+                row.setLayoutParams(rlp);
+                final TextView grip = ui.text("\u2630", 18, true, 0.6f);
+                grip.setGravity(Gravity.CENTER);
+                grip.setContentDescription("Drag to move");
+                row.addView(grip, new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)));
+                TextView name = ui.text("", 15, true, 1f);
                 row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                row.addView(arrowButton("\u25B2", pos > 0, v -> {
-                    order.add(pos - 1, order.remove(pos));
-                    saveLayout(order, hidden);
-                    fill[0].run();
-                }));
-                row.addView(arrowButton("\u25BC", pos < order.size() - 1, v -> {
-                    order.add(pos + 1, order.remove(pos));
-                    saveLayout(order, hidden);
-                    fill[0].run();
-                }));
+                TextView up = arrowButton("\u25B2", true, null);
+                TextView down = arrowButton("\u25BC", true, null);
+                row.addView(up);
+                row.addView(down);
                 androidx.appcompat.widget.SwitchCompat sw = new androidx.appcompat.widget.SwitchCompat(requireContext());
-                sw.setChecked(!hidden.contains(sid));
-                sw.setOnCheckedChangeListener((b, on) -> {
-                    if (on) hidden.remove(sid); else hidden.add(sid);
-                    saveLayout(order, hidden);
-                    name.setAlpha(on ? 1f : 0.55f);
-                });
                 LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 swLp.leftMargin = ui.dp(6);
                 row.addView(sw, swLp);
-                list.addView(row, ui.matchWrap(0, 3, 0, 3));
+                final RowHolder h = new RowHolder(row, grip, name, up, down, sw);
+                grip.setOnTouchListener((v, ev) -> {
+                    if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && helper[0] != null) helper[0].startDrag(h);
+                    return false;
+                });
+                return h;
+            }
+
+            @Override
+            public void onBindViewHolder(@NonNull final RowHolder h, int position) {
+                final String sid = order.get(position);
+                String label = sid;
+                for (String[] sec : SECTIONS) if (sec[0].equals(sid)) label = sec[1];
+                h.name.setText(label);
+                h.name.setAlpha(hidden.contains(sid) ? 0.55f : 1f);
+                h.up.setAlpha(position > 0 ? 1f : 0.3f);
+                h.down.setAlpha(position < order.size() - 1 ? 1f : 0.3f);
+                if (position > 0) {
+                    h.up.setOnClickListener(v -> moveRow(order, h.getBindingAdapterPosition(), -1, hidden, rv));
+                } else {
+                    h.up.setOnClickListener(null);
+                }
+                if (position < order.size() - 1) {
+                    h.down.setOnClickListener(v -> moveRow(order, h.getBindingAdapterPosition(), 1, hidden, rv));
+                } else {
+                    h.down.setOnClickListener(null);
+                }
+                h.sw.setOnCheckedChangeListener(null);
+                h.sw.setChecked(!hidden.contains(sid));
+                h.sw.setOnCheckedChangeListener((b, on) -> {
+                    if (on) hidden.remove(sid); else hidden.add(sid);
+                    saveLayout(order, hidden);
+                    h.name.setAlpha(on ? 1f : 0.55f);
+                });
+            }
+
+            @Override
+            public int getItemCount() {
+                return order.size();
             }
         };
-        fill[0].run();
-        ScrollView sv = new ScrollView(requireContext());
-        sv.addView(list);
-        card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        rv.setAdapter(adapter);
+        helper[0] = new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+                androidx.recyclerview.widget.ItemTouchHelper.UP | androidx.recyclerview.widget.ItemTouchHelper.DOWN, 0) {
+            @Override
+            public boolean onMove(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder from, @NonNull RecyclerView.ViewHolder to) {
+                int a = from.getBindingAdapterPosition(), b = to.getBindingAdapterPosition();
+                if (a < 0 || b < 0) return false;
+                WcaLayout.move(order, a, b);
+                adapter.notifyItemMoved(a, b);
+                return true;
+            }
+
+            @Override
+            public void onSwiped(@NonNull RecyclerView.ViewHolder v, int direction) {
+            }
+
+            @Override
+            public void onSelectedChanged(@Nullable RecyclerView.ViewHolder v, int state) {
+                super.onSelectedChanged(v, state);
+                if (state == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_DRAG && v != null) {
+                    v.itemView.setAlpha(0.9f);
+                    v.itemView.setScaleX(1.02f);
+                    v.itemView.setScaleY(1.02f);
+                    v.itemView.setElevation(ui.dp(6));
+                    v.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                }
+            }
+
+            @Override
+            public void clearView(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder v) {
+                super.clearView(r, v);
+                v.itemView.setAlpha(1f);
+                v.itemView.setScaleX(1f);
+                v.itemView.setScaleY(1f);
+                v.itemView.setElevation(0f);
+                saveLayout(order, hidden);        // saved when the part is dropped
+                r.post(adapter::notifyDataSetChanged);   // the arrows at the top and bottom change
+            }
+        });
+        helper[0].attachToRecyclerView(rv);
+        // tall enough for every part, but never taller than the screen allows (it scrolls, and dragging scrolls it too)
+        int rowH = ui.dp(58), maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.55f);
+        card.addView(rv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.min(order.size() * rowH + ui.dp(6), maxH)));
+        final Runnable[] fill = new Runnable[1];
+        fill[0] = adapter::notifyDataSetChanged;
 
         LinearLayout buttons = new LinearLayout(requireContext());
         buttons.setOrientation(LinearLayout.HORIZONTAL);
@@ -973,6 +1167,14 @@ public class WcaResultsFragment extends Fragment {
     }
 
     /** A small round button with an arrow, dimmed when it cannot be used. */
+    /** Moves a part one place up (-1) or down (+1) and saves; used by the arrow buttons. */
+    private void moveRow(List<String> order, int pos, int delta, java.util.Set<String> hidden, androidx.recyclerview.widget.RecyclerView rv) {
+        if (pos < 0) return;
+        WcaLayout.move(order, pos, pos + delta);
+        saveLayout(order, hidden);
+        if (rv.getAdapter() != null) rv.getAdapter().notifyDataSetChanged();
+    }
+
     private TextView arrowButton(String glyph, boolean enabled, View.OnClickListener click) {
         TextView t = ui.text(glyph, 14, true, enabled ? 1f : 0.3f);
         t.setGravity(Gravity.CENTER);
@@ -1288,9 +1490,45 @@ public class WcaResultsFragment extends Fragment {
             parts.put("kinch", () -> extras().addKinchCard(body, prJson));
             parts.put("sor", () -> extras().addSumRanksCard(body, personF, prJson));
             java.util.Set<String> hidden = layoutHidden();
-            for (String sid : layoutOrder()) {
-                Runnable r = parts.get(sid);
-                if (r != null && !hidden.contains(sid)) r.run();
+            if (!isWideScreen()) {
+                // phones in portrait: one column, in the saved order
+                for (String sid : layoutOrder()) {
+                    Runnable r = parts.get(sid);
+                    if (r != null && !hidden.contains(sid)) r.run();
+                }
+            } else {
+                // tablets and landscape: two columns side by side like the website (a narrow left one and a wide right one);
+                // each part goes in the column it was given on the website (L = left, M and R = right)
+                LinearLayout cols = new LinearLayout(requireContext());
+                cols.setOrientation(LinearLayout.HORIZONTAL);
+                cols.setBaselineAligned(false);
+                LinearLayout left = new LinearLayout(requireContext()), right = new LinearLayout(requireContext());
+                left.setOrientation(LinearLayout.VERTICAL);
+                right.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout.LayoutParams lpL = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 4f);
+                LinearLayout.LayoutParams lpR = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 6f);
+                lpL.rightMargin = ui.dp(6);
+                lpR.leftMargin = ui.dp(6);
+                cols.addView(left, lpL);
+                cols.addView(right, lpR);
+                org.json.JSONObject colJson;
+                try {
+                    colJson = new org.json.JSONObject(layoutPrefs().getString("col", "{}"));
+                } catch (Exception e) {
+                    colJson = new org.json.JSONObject();
+                }
+                LinearLayout saved = body;
+                body.addView(cols, ui.matchWrap(0, 0, 0, 0));
+                for (String sid : layoutOrder()) {
+                    Runnable r = parts.get(sid);
+                    if (r == null || hidden.contains(sid)) continue;
+                    body = "L".equals(WcaLayout.normalizeColumn(sid, colJson.optString(sid, null))) ? left : right;
+                    try {
+                        r.run();
+                    } finally {
+                        body = saved;
+                    }
+                }
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -1477,13 +1715,24 @@ public class WcaResultsFragment extends Fragment {
 
     /** Progress in each event over the competitions, as a graph (smooth, zoomable, tap a point) or a table. */
     private void addProgressCard(final List<WcaStats.Comp> comps) {
+        addProgressCard(comps, null);
+    }
+
+    /**
+     * @param fixedMode null for the Past results card (it has its own Graph / Table switch); "graph" or "table" for the
+     *                  Graph and Table tabs of Previous results, which show the same data in one fixed view.
+     */
+    private void addProgressCard(final List<WcaStats.Comp> comps, final String fixedMode) {
         final List<String> evs = new ArrayList<>();
         for (WcaStats.Comp c : comps) {
             for (WcaStats.EvRow r : c.ev) {
                 if ((r.hs || r.ha) && !"333mbf".equals(r.ev) && !evs.contains(r.ev)) evs.add(r.ev);
             }
         }
-        if (evs.isEmpty()) return;
+        if (evs.isEmpty()) {
+            if (fixedMode != null) body.addView(ui.text("No results to show yet.", 14, false, 0.85f), ui.matchWrap(0, 8, 0, 0));
+            return;
+        }
         Collections.sort(evs, new Comparator<String>() {
             @Override
             public int compare(String a, String b) {
@@ -1523,7 +1772,7 @@ public class WcaResultsFragment extends Fragment {
                     evRow.addView(pill, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 6, 0));
                 }
                 String[] modes = {"Graph", "Table"};
-                for (int i = 0; i < 2; i++) {
+                for (int i = 0; i < 2 && fixedMode == null; i++) {
                     final boolean table = i == 1;
                     TextView pill = ui.pill(modes[i], table == progressTable);
                     pill.setOnClickListener(v -> {
@@ -1534,7 +1783,8 @@ public class WcaResultsFragment extends Fragment {
                 }
                 final List<WcaStats.Pt> pts = WcaStats.points(comps, progressEv);
                 final boolean showAvg = !"333fm".equals(progressEv);
-                if (progressTable) {
+                final boolean asTable = fixedMode != null ? "table".equals(fixedMode) : progressTable;
+                if (asTable) {
                     drawProgressTable(holder, pts, showAvg);
                 } else if (pts.size() < 2) {
                     holder.addView(ui.text("Not enough data to show a graph for this event. It needs results from at least two competitions.",
@@ -2067,10 +2317,12 @@ public class WcaResultsFragment extends Fragment {
                     && championshipLevel(compName(r.optString("competition_id")), historyIso) != 0) hasPods = true;
         }
         if ((historyTab.equals("records") && !hasRecs) || (historyTab.equals("podiums") && !hasPods)) historyTab = "results";
-        if (hasRecs || hasPods) {
+        {
+            // The tabs are always there: Results, Records and Podiums as before, plus Graph and Table (the Past results
+            // graph and table, built from the same results)
             LinearLayout tabs = new LinearLayout(requireContext());
             tabs.setOrientation(LinearLayout.HORIZONTAL);
-            String[][] defs = {{"results", "Results"}, {"records", "Records"}, {"podiums", "Championship podiums"}};
+            String[][] defs = {{"results", "Results"}, {"records", "Records"}, {"podiums", "Championship podiums"}, {"graph", "Graph"}, {"table", "Table"}};
             for (final String[] d : defs) {
                 if (d[0].equals("records") && !hasRecs) continue;
                 if (d[0].equals("podiums") && !hasPods) continue;
@@ -2082,6 +2334,10 @@ public class WcaResultsFragment extends Fragment {
             tabScroll.setHorizontalScrollBarEnabled(false);
             tabScroll.addView(tabs);
             body.addView(tabScroll, ui.matchWrap(0, 0, 0, 6));
+        }
+        if (historyTab.equals("graph") || historyTab.equals("table")) {
+            addProgressCard(WcaStats.walk(results, compInfo == null ? new java.util.HashMap<String, String[]>() : compInfo), historyTab);
+            return;
         }
         if (historyTab.equals("records") || historyTab.equals("podiums")) {
             tabMode = true;

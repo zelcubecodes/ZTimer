@@ -1573,3 +1573,8 @@ html.zt-dark .zw-rpop{background:#1f1f1f}
 .zw-hbar.on{display:block}
 .zw-hbar>div{height:1px}
 @media(max-width:640px){.zw-ht{min-width:720px}.zw-hcomp{width:150px}.zw-hsolves{width:250px}.zw-hl{padding:7px 10px;font-size:13px}}
+
+/* trainer popup: the same height on every tab (the sets scroll inside it), like the app */
+.zapp .zapp-card:has(.ztr-grid){height:min(600px,84vh);max-height:none;display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.zapp .zapp-card:has(.ztr-grid) .zapp-head,.zapp .zapp-card:has(.ztr-grid) .ztr-tabs{flex:none}
+.zapp .zapp-card:has(.ztr-grid) .ztr-grid{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}

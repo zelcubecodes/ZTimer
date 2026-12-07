@@ -74,6 +74,23 @@
         android:textColorHighlight="?colorAccent"
         android:textIsSelectable="false" />
 
+    <!-- the difference from the previous solve, directly under the time, like on the website: "(-0.17)" -->
+    <TextView
+        android:id="@+id/diffText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/chronometer"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="-32dp"
+        android:alpha=".8"
+        android:fontFamily="@font/lato_bold"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:textColor="?colorTimerText"
+        android:textSize="16sp"
+        android:visibility="visible"
+        tools:text="(-0.17)" />
+
     <TextView
         android:id="@+id/lapTimeText"
         android:layout_width="wrap_content"
@@ -118,7 +135,7 @@
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:paddingTop="16dp"
+        android:paddingTop="30dp"
         android:layout_centerHorizontal="true"
         android:layout_alignBaseline="@id/chronometer"
         android:orientation="horizontal">

@@ -10,6 +10,7 @@ import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.items.Theme;
 import com.hatopigeon.cubictimer.utils.ThemeUtils;
 import com.hatopigeon.cubictimer.utils.TTIntent;
+import com.hatopigeon.cubictimer.wca.WcaLayout;
 import com.hatopigeon.cubictimer.wca.WcaStore;
 
 import org.json.JSONObject;
@@ -87,11 +88,20 @@ final class SettingsSync {
         o.put("cube", cube);
         for (Object[] s : SWITCHES) o.put((String) s[0], p.getBoolean(keyOf(c, (String) s[1]), (Boolean) s[2]));
         WcaStore wca = new WcaStore(c);
-        JSONObject layout;
-        try {
-            layout = new JSONObject(wca.getLayoutJson());
-        } catch (Exception e) {
-            layout = new JSONObject();
+        JSONObject layout = new JSONObject();
+        android.content.SharedPreferences lp = c.getSharedPreferences("wca_layout", Context.MODE_PRIVATE);
+        if (lp.getInt("hidden_v", 0) >= 2) {
+            // The competitor page was customized: send the order, what is switched off and the website's columns
+            List<String> order = WcaLayout.normalizeOrder(java.util.Arrays.asList(lp.getString("order", "").split(",")));
+            java.util.Set<String> hidden = WcaLayout.normalizeHidden(java.util.Arrays.asList(lp.getString("hidden", "").split(",")));
+            JSONObject hide = new JSONObject(), colIn = new JSONObject(), col = new JSONObject();
+            try {
+                colIn = new JSONObject(lp.getString("col", "{}"));
+            } catch (Exception ignored) {
+            }
+            for (String h : hidden) hide.put(h, 1);
+            for (String id : WcaLayout.DEFAULT_ORDER) col.put(id, WcaLayout.normalizeColumn(id, colIn.optString(id, null)));
+            layout.put("v", 3).put("order", new org.json.JSONArray(order)).put("hide", hide).put("col", col);
         }
         o.put("wcaLayout", layout);
         // every star is its own setting (sc:<competition id>, sp:<WCA ID>), so stars added on two devices both survive
@@ -153,7 +163,30 @@ final class SettingsSync {
         for (Object[] s : SWITCHES) if (m.has((String) s[0])) e.putBoolean(keyOf(c, (String) s[1]), m.getBoolean((String) s[0]));
         e.apply();
         WcaStore wca = new WcaStore(c);
-        if (m.has("wcaLayout") && m.optJSONObject("wcaLayout") != null) wca.setLayoutJson(m.getJSONObject("wcaLayout").toString());
+        JSONObject lay = m.optJSONObject("wcaLayout");
+        if (lay != null) {
+            android.content.SharedPreferences lp = c.getSharedPreferences("wca_layout", Context.MODE_PRIVATE);
+            if (lay.has("order") || lay.has("v")) {
+                List<String> order = new ArrayList<>();
+                org.json.JSONArray oa = lay.optJSONArray("order");
+                if (oa != null) for (int i = 0; i < oa.length(); i++) order.add(oa.optString(i));
+                List<String> hide = new ArrayList<>();
+                JSONObject ho = lay.optJSONObject("hide");
+                if (ho != null) {
+                    Iterator<String> hk = ho.keys();
+                    while (hk.hasNext()) {
+                        String k = hk.next();
+                        if (ho.optInt(k, 0) != 0 || ho.optBoolean(k, false)) hide.add(k);
+                    }
+                }
+                JSONObject col = lay.optJSONObject("col");
+                lp.edit().putString("order", android.text.TextUtils.join(",", WcaLayout.normalizeOrder(order)))
+                        .putString("hidden", android.text.TextUtils.join(",", WcaLayout.normalizeHidden(hide)))
+                        .putString("col", col == null ? "{}" : col.toString()).putInt("hidden_v", 2).apply();
+            } else {
+                lp.edit().clear().apply();   // "reset layout" on another device
+            }
+        }
         Iterator<String> keys = m.keys();
         while (keys.hasNext()) {
             String k = keys.next();

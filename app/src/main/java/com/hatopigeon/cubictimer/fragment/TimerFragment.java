@@ -82,6 +82,7 @@ import com.hatopigeon.cubictimer.utils.CountdownWarning;
 import com.hatopigeon.cubictimer.utils.DefaultPrefs;
 import com.hatopigeon.cubictimer.utils.Prefs;
 import com.hatopigeon.cubictimer.utils.PuzzleUtils;
+import com.hatopigeon.cubictimer.utils.SolveDiff;
 import com.hatopigeon.cubictimer.utils.ScrambleGenerator;
 import com.hatopigeon.cubictimer.utils.TTIntent;
 import com.hatopigeon.cubictimer.utils.ThemeUtils;
@@ -338,6 +339,8 @@ public class TimerFragment extends BaseFragment
     ChronometerMilli chronometer;
     @BindView(R.id.lapTimeText)
     TextView lapTimeText;
+    @BindView(R.id.diffText)
+    TextView diffText;
     @BindView(R.id.scramble_box)
     CardView scrambleBox;
     @BindView(R.id.scramble_text)
@@ -481,6 +484,7 @@ public class TimerFragment extends BaseFragment
                                 PuzzleUtils.convertTimeToString(currentSolve.getTime(),
                                         PuzzleUtils.FORMAT_SMALL_MILLI_TIMER, currentPuzzle)));
                         hideButtons(true, true);
+                        showDiff();
                         broadcastNewSolve();
                         declareRecordTimes(currentSolve);
                     }
@@ -616,7 +620,7 @@ public class TimerFragment extends BaseFragment
                                     if (!isRunning)
                                         chronometer.reset(); // Reset to "0.00".
                                     congratsText.setVisibility(View.GONE);
-                                    lapTimeText.setText("");
+                                    lapTimeText.setText(""); if (diffText != null) diffText.setText("");
                                     broadcast(CATEGORY_TIME_DATA_CHANGES, ACTION_TIMES_MODIFIED);
                                 }
                                 hideButtons(true, true);
@@ -632,6 +636,7 @@ public class TimerFragment extends BaseFragment
                     currentSolve = PuzzleUtils.applyPenalty(currentSolve, PENALTY_DNF);
                     chronometer.setPenalty(PuzzleUtils.PENALTY_DNF);
                     dbHandler.updateSolve(currentSolve);
+                    showDiff();
                     hideButtons(true, false);
                     broadcast(CATEGORY_TIME_DATA_CHANGES, ACTION_TIMES_MODIFIED);
                     break;
@@ -640,6 +645,7 @@ public class TimerFragment extends BaseFragment
                         currentSolve = PuzzleUtils.applyPenalty(currentSolve, PENALTY_PLUSTWO);
                         chronometer.setPenalty(PuzzleUtils.PENALTY_PLUSTWO);
                         dbHandler.updateSolve(currentSolve);
+                        showDiff();
                         broadcast(CATEGORY_TIME_DATA_CHANGES, ACTION_TIMES_MODIFIED);
                     }
                     hideButtons(true, false);
@@ -667,6 +673,7 @@ public class TimerFragment extends BaseFragment
                     currentSolve = PuzzleUtils.applyPenalty(currentSolve, NO_PENALTY);
                     chronometer.setPenalty(PuzzleUtils.NO_PENALTY);
                     dbHandler.updateSolve(currentSolve);
+                    showDiff();
                     hideButtons(false, true);
                     broadcast(CATEGORY_TIME_DATA_CHANGES, ACTION_TIMES_MODIFIED);
                     break;
@@ -1436,6 +1443,25 @@ public class TimerFragment extends BaseFragment
 
         currentSolve.setId(CubicTimer.getDBHandler().addSolve(currentSolve));
         currentPenalty = NO_PENALTY;
+        showDiff();
+    }
+
+    /**
+     * Shows "(-0.17)" under the time: this solve minus the previous one in the same puzzle and category, the same way
+     * the website does it (see {@link SolveDiff}). Shows nothing for the first solve or when either one is a DNF.
+     */
+    private void showDiff() {
+        if (diffText == null) return;
+        diffText.setText("");
+        if (currentSolve == null || currentSolve.getId() <= 0) return;
+        long[] prev = CubicTimer.getDBHandler().getPreviousSolveInfo(currentSolve.getPuzzle(), currentSolve.getSubtype(), currentSolve.getId());
+        if (prev == null) return;
+        Long d = SolveDiff.diff(
+                SolveDiff.rawTime(currentSolve.getTime(), currentSolve.getPenalty() == PENALTY_PLUSTWO),
+                currentSolve.getPenalty() == PENALTY_DNF,
+                SolveDiff.rawTime(prev[0], prev[1] == PENALTY_PLUSTWO),
+                prev[1] == PENALTY_DNF);
+        if (d != null) diffText.setText(SolveDiff.format(d));
     }
 
     public void addTimeManually() {
@@ -1882,7 +1908,7 @@ public class TimerFragment extends BaseFragment
         params.leftMargin = 0;
         startTimerLayout.requestLayout();
 
-        lapTimeText.setText("");
+        lapTimeText.setText(""); if (diffText != null) diffText.setText("");
 
         if (scrambleEnabled) {
             if (!currentPuzzle.equals(PuzzleUtils.TYPE_333FMC)) {
@@ -2006,7 +2032,7 @@ public class TimerFragment extends BaseFragment
         stopChronometer();
 
         chronometer.reset(); // Show "0.00".
-        lapTimeText.setText("");
+        lapTimeText.setText(""); if (diffText != null) diffText.setText("");
         isCanceled = true;
         currentPenalty = NO_PENALTY;
     }

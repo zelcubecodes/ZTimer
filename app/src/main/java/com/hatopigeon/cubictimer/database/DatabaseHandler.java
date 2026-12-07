@@ -214,6 +214,22 @@ public class DatabaseHandler extends SQLiteOpenHelper {
         }
     }
 
+    /**
+     * The solve recorded just before this one in the same puzzle and category (not archived): {stored time, penalty}, or null.
+     * Used for the "(-0.17)" difference under the timer.
+     */
+    public long[] getPreviousSolveInfo(String type, String subtype, long solveId) {
+        Cursor c = getReadableDatabase().rawQuery("SELECT " + KEY_TIME + ", " + KEY_PENALTY + " FROM " + TABLE_TIMES
+                + " WHERE " + KEY_TYPE + " = ? AND " + KEY_SUBTYPE + " = ? AND " + KEY_ID + " < ? AND (" + KEY_HISTORY + " IS NULL OR "
+                + KEY_HISTORY + " = 0) ORDER BY " + KEY_ID + " DESC LIMIT 1",
+                new String[] { type, subtype == null ? "" : subtype, String.valueOf(solveId) });
+        try {
+            return c.moveToFirst() ? new long[] { c.getLong(0), Solve.getPenalty(c.getInt(1)) } : null;
+        } finally {
+            c.close();
+        }
+    }
+
     /** Makes sure every solve has an id (a solve stored by some other path would not have one). */
     public void ensureUids() {
         SQLiteDatabase db = getWritableDatabase();
