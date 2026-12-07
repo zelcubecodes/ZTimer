@@ -1,0 +1,21 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+crowdin.properties
+keystore.properties
+*.jks
+*.keystore
+local.properties
+# signing keys and anything that can unlock them: never commit these
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.b64
+keystore.properties
+SECRETS*.txt
+ZTimer-SIGNING-PRIVATE*
