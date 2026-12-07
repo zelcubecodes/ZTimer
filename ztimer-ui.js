@@ -858,6 +858,8 @@
     ['Square-1', [['CSP', 'sqrcsp', 'Square-1 CSP'], ['PLL', 'sq1pll', 'Square-1 PLL']]],
     ['FTO', [['TCP', 'ftotcp', 'FTO TCP'], ['L3T', 'ftol3t', 'FTO L3T'], ['L4T', 'ftol4t', 'FTO L4T']]]
   ];
+  /* what the app shows for each trainer: the name under the icon and the few characters inside it (from TrainerSets.java) */
+  var T_NAMES = {"pll":["PLL","PLL"],"oll":["OLL","OLL"],"lsll2":["LSLL","LSLL"],"ll":["Last Layer","LL"],"zbll":["ZBLL","ZBLL"],"coll":["COLL","COLL"],"zbls":["ZBLS","ZBLS"],"wvls":["WVLS","WVLS"],"vls":["VLS","VLS"],"f2l":["Solved Cross","F2L"],"easyc":["Easy Cross","Easy"],"easyxc":["Easy XCross","EasyX"],"2gen":["2-gen R,U","R,U"],"2genl":["2-gen L,U","L,U"],"3gen_F":["3-gen F,R,U","FRU"],"3gen_L":["3-gen R,U,L","RUL"],"RrU":["3-gen R,r,U","RrU"],"sbrx":["2nd Block","2BLK"],"cmll":["CMLL","CMLL"],"lse":["LSE","LSE"],"lsemu":["LSE <M, U>","MU"],"4edge":["4x4x4 Edges","4E"],"444ctud":["UDc","UDc"],"444ud3c":["UD3","UD3"],"444l8e":["L8E","L8E"],"444poll":["4x4 POLL","POLL"],"444ppll":["4x4 PPLL","PPLL"],"444cto":["4x4 Centers","Cntr"],"5edge":["5x5x5 Edges","5E"],"6edge":["6x6x6 Edges","6E"],"7edge":["7x7x7 Edges","7E"],"minx2g":["Minx 2-gen","R,U"],"mlsll":["Minx LS+LL","LS+LL"],"mgmpll":["Minx PLL","PLL"],"mgmll":["Minx LL","LL"],"mgms2l":["Minx S2L","S2L"],"pyrl4e":["Pyra L4E","L4E"],"pyr4c":["Pyra 4 tips","Tips"],"pyrnb":["Pyra No bar","NoB"],"skbnb":["Skewb No bar","NoB"],"skbll":["Skewb LL","LL"],"222eg":["2x2 EG","EG"],"222eg0":["2x2 CLL","CLL"],"222eg1":["2x2 EG1","EG1"],"222eg2":["2x2 EG2","EG2"],"222lsall":["2x2 LS","LS"],"222nb":["2x2 No bar","NoB"],"sqrcsp":["Sq-1 CSP","CSP"],"sq1pll":["Sq-1 PLL","PLL"],"ftotcp":["FTO TCP","TCP"],"ftol3t":["FTO L3T","L3T"],"ftol4t":["FTO L3T+LBT","LBT"]};
   function findSet(id) { var r = null; T_FAM.forEach(function (f) { f[1].forEach(function (s) { if (s[1] === id) r = s; }); }); return r; }
   /* the star the app draws on a trainer set: yellow, on the top right corner of the icon */
   /* the eye (show) and the crossed out eye (hide), like on password fields */
@@ -1025,9 +1027,9 @@
     var cp = currentPuzzle(), curName = sessSel().find('option:selected').text(), pp = parseSess(curName);
     if (!cat && kernel.getProp('scrType') === id && (!pp[1] || pp[0] === pname)) { if (done) done(true); return; }
     cat = cat || getLast()[id] || 'Normal';
-    var name = pname + ' / ' + cat, s = findSess(name);
+    var name = pname + ' / ' + cat, legacy = id === '333' && cat === 'Normal' ? findSess('1') : null, s = findSess(name) || legacy;
     function finish() {
-      var t = findSess(name);
+      var t = findSess(name) || legacy;
       if (!t) { toast('Could not open that category.'); if (done) done(false); return; }
       goSession(t.v); setLast(id, cat);
       setTimeout(function () { if (kernel.getProp('scrType') !== id) kernel.setProp('scrType', id); if (done) done(true); }, 80);
@@ -1135,15 +1137,16 @@
     var sig = cnt + ':' + sum + ':' + kernel.getProp('scrType');
     if (sig === lastSig) return;
     lastSig = sig;
-    var a = solves(), r = compute(a), st = kernel.getProp('scrType');
+    var a = solves(), r = compute(a), st = kernel.getProp('scrType'), avgPb = null;
     var okT = a.filter(function (x) { return x.t !== Infinity; }).map(function (x) { return x.t; }), worst = okT.length ? Math.max.apply(null, okT) : null;
     if (prev && prev.st === st && a.length === prev.n + 1 && prev.n >= 4 && prev.best != null && r.best != null && r.best < prev.best && a[a.length - 1].t === r.best) {
       if (zs('bestSingle')) pbBurst('Congratulations!<br>You\u2019ve just beaten your previous personal best by ' + pretty(prev.best - r.best));
-    } else if (prev && prev.st === st && a.length === prev.n + 1 && prev.ao5 != null && r.ao5 != null && r.ao5 !== Infinity && r.ao5 === r.bao5 && r.ao5 < prev.bao5) {
-      if (zs('bestAvg')) pbBurst('<b>New average best!</b><br>ao5 ' + pretty(r.ao5));
+    } else if (zs('bestAvg') && (avgPb = newAvgBest(prev, r, st, a.length))) {
+      /* small and quiet, like the app: what happened, then which average and its value (the average's name underlined) */
+      pbBurst('<b>New average best!</b><br><u>' + avgPb[0] + '</u> ' + pretty(avgPb[1]));
     } else if (zs('worstSingle') && prev && prev.st === st && a.length === prev.n + 1 && prev.n >= 4 && prev.worst != null && worst != null && worst > prev.worst && a[a.length - 1].t === worst)
       pbBurst('<b>New worst time</b><br>' + pretty(worst));
-    prev = { st: st, n: a.length, best: r.best, ao5: r.ao5, bao5: r.bao5, worst: worst };
+    prev = { st: st, n: a.length, best: r.best, ao5: r.ao5, bao5: r.bao5, ao12: r.ao12, bao12: r.bao12, ao100: r.ao100, bao100: r.bao100, worst: worst };
     var ok = a.filter(function (x) { return x.t !== Infinity; }).map(function (x) { return x.t; }), sd = null;
     if (ok.length > 1) { var mu = r.mean; sd = Math.sqrt(ok.reduce(function (q, x) { return q + (x - mu) * (x - mu); }, 0) / ok.length); }
     var mo3 = null;
@@ -1205,19 +1208,25 @@
   }
   var burstT = null;
   /* PB message like the app: ripple behind the timer, then a bold centred message under the scramble box until the next solve starts */
+  /* the longest average that just became the best one: ['Ao12', value], or null */
+  function newAvgBest(prev, r, st, n) {
+    if (!prev || prev.st !== st || n !== prev.n + 1) return null;
+    var kinds = [['Ao100', 'ao100', 'bao100'], ['Ao12', 'ao12', 'bao12'], ['Ao5', 'ao5', 'bao5']];
+    for (var i = 0; i < kinds.length; i++) {
+      var cur = r[kinds[i][1]], best = r[kinds[i][2]], before = prev[kinds[i][2]];
+      if (cur != null && cur !== Infinity && cur === best && before != null && before !== Infinity && cur < before) return [kinds[i][0], cur];
+    }
+    return null;
+  }
   function hideCongrats() { $('#zcongrats').removeClass('show'); }
   function pbBurst(html) {
-    var lcd = $('#lcd'), r = lcd.length ? lcd[0].getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-    if (!r.width) r = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-    var box = $('#zburst');
-    if (!box.length) box = $('<div id="zburst"><i></i><i></i><i></i></div>').appendTo('body');
-    box.css({ left: r.left + r.width / 2, top: r.top + r.height / 2 });
-    box.removeClass('go'); void box[0].offsetWidth; box.addClass('go');
-    clearTimeout(burstT); burstT = setTimeout(function () { box.removeClass('go'); }, 2900);
+    /* a small notice under the scramble; it fades by itself and never takes the focus or blocks the timer */
     var msg = $('#zcongrats');
-    if (!msg.length) msg = $('<div id="zcongrats"></div>').appendTo('body');
+    if (!msg.length) msg = $('<div id="zcongrats" role="status" aria-live="polite"></div>').appendTo('body');
     var sc = $('#scrambleDiv'), sb = sc.length ? sc[0].getBoundingClientRect().bottom : 150;
-    msg.html(html).css('top', (sb + 16) + 'px').addClass('show');
+    msg.removeClass('show'); void msg[0].offsetWidth;
+    msg.html(html).css('top', (sb + 10) + 'px').addClass('show');
+    clearTimeout(burstT); burstT = setTimeout(hideCongrats, 4200);
   }
   $(document).on('keydown touchstart mousedown', function (e) { if ($('#zcongrats').hasClass('show') && !$(e.target).closest('#zcongrats').length) hideCongrats(); });
   function toast(html, action) {
@@ -1613,11 +1622,13 @@
     var body = p.find('.zp-body').empty(), c = currentPuzzle(), curV = sessSel().val(), id = kernel.getProp('scrType');
     p.find('.zp-sub').text(c.name);
     body.append($('<h3 class="zp-h">Categories</h3>'));
-    var any = false;
+    catDupBanner(body, body, function () { renderSessions(p); });
+    var any = false, seenLabel = {};
     sessionsList().forEach(function (s) {
       var pp = parseSess(s.name), mine = pp[1] ? pp[0] === c.name : s.v === curV;
       if (!mine) return; any = true;
       var label = pp[1] || (/^\d+$/.test(s.name) ? 'Normal' : s.name);
+      if (seenLabel[label]) return; seenLabel[label] = 1;   /* a category is listed once */
       $('<div class="zrow zsessrow2"></div>').toggleClass('cur', s.v === curV).append($('<span class="zs-n"></span>').text(label), s.v === curV ? $('<span class="zs-c">current</span>') : '')
         .on('click', function () { goSession(s.v); setLast(id, label); setTimeout(function () { show(mode); }, 120); }).appendTo(body);
     });
@@ -1670,35 +1681,77 @@
     setTimeout(function () { lastSig = ''; if (done) done(); }, 250);
   }
   function renameSession(v, id, pname, newLabel, done) {
-    var name = pname + ' / ' + newLabel;
+    var name = pname + ' / ' + newLabel, ex = findSess(name);
+    if (ex && ex.v !== v) {
+      /* a category with that name exists: they become one category (the solves of both are kept) */
+      if (!confirm('"' + newLabel + '" already exists. Move these solves into it?')) return;
+      Promise.all([storage.get(parseInt(ex.v, 10)), storage.get(parseInt(v, 10))]).then(function (r) {
+        var out = (r[0] || []).concat(r[1] || []).sort(function (a, b) { return (a[3] || 0) - (b[3] || 0); });
+        replaceSession(ex.v, name, id, out, function () { removeSession(v, function () { var s2 = findSess(name); if (s2) goSession(s2.v); setLast(id, newLabel); solveVer++; if (done) done(); }); });
+      });
+      return;
+    }
     Promise.resolve(storage.get(parseInt(v, 10))).then(function (times) {
       var n = stats.getSessionManager().importSessions([{ name: name, opt: { scrType: id }, times: times || [] }]);
       if (!n) { toast('Could not rename that category.'); return; }
       setTimeout(function () { removeSession(v, function () { var s2 = findSess(name); if (s2) goSession(s2.v); setLast(id, newLabel); if (done) done(); }); }, 200);
     });
   }
+  /* two categories with the same name are one category: offer to put them together (a backup file is saved first) */
+  function saveBackupFile(groups) {
+    try {
+      var blob = new Blob([JSON.stringify({ app: 'ZTimer web', made: new Date().toISOString(), note: 'Sessions as they were before merging duplicate categories', groups: groups })], { type: 'application/json' }),
+        a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ztimer-before-category-merge.json'; document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    } catch (e) {}
+  }
+  function catDupBanner(host, listEl, again) {
+    host.children('.zdupcat').remove();
+    var Z = window.ZTSync; if (!Z || !Z.categories) return;
+    var plan = Z.categories.plan(Z.categories.sessions(window.ZT_BRIDGE)); if (!plan.length) return;
+    var n = plan.reduce(function (a, g) { return a + g.sessions.length - 1; }, 0);
+    $('<div class="zdupcat"></div>').append($('<span></span>').text(n + (n === 1 ? ' category exists' : ' categories exist') + ' twice under the same name.'),
+      $('<button class="zm-btn pri"></button>').text('Merge').on('click', function () {
+        confirmDialog('Merge duplicate categories?', 'Solves of categories with the same puzzle and name are put together in one category. No solve is deleted. A backup file is saved first.', 'Merge', function () {
+          Z.categories.merge(window.ZT_BRIDGE, function (b) { saveBackupFile(b); return Promise.resolve(); }).then(function (r) {
+            solveVer++; lastSig = '';
+            var cur = kernel.getProp('scrType'), k = Object.keys(r.newV).filter(function (q) { return q.indexOf(cur + '|') === 0; })[0];
+            if (k) goSession(r.newV[k]);
+            toast(r.merged ? 'Merged ' + r.merged + (r.merged === 1 ? ' category' : ' categories') + (r.skipped ? ', ' + r.skipped + ' left as they were' : '') : 'Nothing was changed');
+            autoSync(); setTimeout(function () { again(); updateBar(); }, 200);
+          });
+        });
+      })).prependTo(host);
+  }
   function openCategoryDialog() {
     var c = currentPuzzle(), id = kernel.getProp('scrType'), curV = sessSel().val();
     var add = $('<button class="zapp-new"></button>').append($('<span>+</span>'), document.createTextNode(' New'));
     var d = appDialog('Select a category', add), list = $('<div class="zapp-list"></div>').appendTo(d.card);
     function fill() {
-      list.empty(); curV = sessSel().val(); var any = false;
+      list.empty(); curV = sessSel().val(); var any = false, seenLabel = {};
       sessionsList().forEach(function (s) {
         var pp = parseSess(s.name), mine = pp[1] ? pp[0] === c.name : (s.v === curV || (c.name === '3x3x3' && s.name === '1'));
         if (!mine) return; any = true;
-        var label = pp[1] || (/^\d+$/.test(s.name) ? 'Normal' : s.name), row = $('<div class="zapp-row"></div>').toggleClass('cur', s.v === curV).text(label).appendTo(list);
+        var label = pp[1] || (/^\d+$/.test(s.name) ? 'Normal' : s.name);
+        if (seenLabel[label]) { if (s.v === curV) list.children().filter(function () { return $(this).text() === label; }).addClass('cur'); return; }   /* a category is listed once */
+        seenLabel[label] = 1;
+        var row = $('<div class="zapp-row"></div>').toggleClass('cur', s.v === curV).text(label).appendTo(list);
         longPress(row, function () {
           popMenu(row, [['Rename', function () { askText('Enter a new name', label, function (nn) { renameSession(s.v, id, c.name, nn, function () { fill(); updateBar(); }); }); }],
             ['Remove', function () { if (confirm('Remove "' + label + '"? Its solves are deleted too.')) removeSession(s.v, function () { fill(); updateBar(); }); }]]);
         }, function () { goSession(s.v); setLast(id, label); d.close(); setTimeout(updateBar, 150); });
       });
       if (!any) list.append($('<p class="zp-note"></p>').text('No categories yet.'));
+      catDupBanner(d.card, list, fill);
     }
     add.on('click', function () { askText('Enter a category name', '', function (n) { d.close(); usePuzzle(id, c.name, n, function () { setTimeout(updateBar, 150); }); }); });
     fill();
   }
+  /* the app's family colours (PuzzleSelectDialog): fill and text for each family in turn */
+  var T_FILL = ['#BBDEFB', '#E1BEE7', '#FFE0B2', '#C8E6C9', '#F8BBD0'], T_TEXT = ['#1E66E0', '#7B1FA2', '#E65100', '#2E7D32', '#C2185B'];
   function openTrainerDialog() {
-    var cur = kernel.getProp('scrType'), d = appDialog('Select a trainer'), tabs = $('<div class="ztabs2 zscroll zapp-tabs"></div>').appendTo(d.card), grid = $('<div class="ztiles zpuz zapp-grid"></div>').appendTo(d.card);
+    var cur = kernel.getProp('scrType'), d = appDialog('Select a trainer'), tabs = $('<div class="ztr-tabs" role="tablist"></div>').appendTo(d.card), grid = $('<div class="ztiles zpuz zapp-grid ztr-grid"></div>').appendTo(d.card);
+    var famOf = {}; T_FAM.forEach(function (f, i) { f[1].forEach(function (x) { famOf[x[1]] = i; }); });
     var stars = getStars(), fams = T_FAM.slice(), st = [];
     T_FAM.forEach(function (f) { f[1].forEach(function (x) { if (stars.indexOf(x[1]) >= 0) st.push(x); }); });
     fams.unshift(['Starred', st]);
@@ -1706,14 +1759,15 @@
     /* the popup opens on the page it was left on: Starred stays Starred */
     var lastTab = lsGet('ztTrTab'); if (lastTab) { fams.forEach(function (f, i) { if (f[0] === lastTab) fi = i; }); }
     function fill(i) {
-      tabs.children().removeClass('on').eq(i).addClass('on'); grid.empty(); lsPut('ztTrTab', fams[i][0]);
+      tabs.children().removeClass('on').attr('aria-selected', 'false').eq(i).addClass('on').attr('aria-selected', 'true'); grid.empty(); lsPut('ztTrTab', fams[i][0]);
+      var sel = tabs.children().eq(i)[0]; if (sel && sel.scrollIntoView) { try { sel.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); } catch (e) {} }
       fams[i][1].forEach(function (x) {
-        var star = getStars().indexOf(x[1]) >= 0;
-        var t = $('<div class="ztile zpt zset" role="button" tabindex="0"></div>').toggleClass('on', cur === x[1])
-          .append($('<span class="zpw"></span>').append($('<span class="zpl"></span>').text(x[0].length > 5 ? x[0].slice(0, 4) : x[0]).css({ background: '#AACCFF', color: '#5599FF' }), star ? $('<span class="zstar2 on static"></span>').html(STAR_SVG) : ''), $('<b></b>').text(x[0])).appendTo(grid);
+        var star = getStars().indexOf(x[1]) >= 0, nm = T_NAMES[x[1]] || [x[0], x[0]], f = (famOf[x[1]] || 0) % T_FILL.length;
+        var t = $('<div class="ztile zpt zset" role="button" tabindex="0"></div>').toggleClass('on', cur === x[1]).attr('title', nm[0])
+          .append($('<span class="zpw"></span>').append($('<span class="zpl"></span>').text(nm[1]).css({ background: T_FILL[f], color: T_TEXT[f] }).toggleClass('zpl-s', nm[1].length > 4).toggleClass('zpl-xs', nm[1].length > 6), star ? $('<span class="zstar2 on static"></span>').html(STAR_SVG) : ''), $('<b></b>').text(nm[0])).appendTo(grid);
         longPress(t, function () {
           var a = getStars(), k = a.indexOf(x[1]); if (k >= 0) a.splice(k, 1); else a.push(x[1]); setStars(a);
-          toast(k >= 0 ? 'Removed from starred' : '<b>Starred</b><br>' + x[0]); fams[0][1] = []; T_FAM.forEach(function (f) { f[1].forEach(function (y) { if (a.indexOf(y[1]) >= 0) fams[0][1].push(y); }); });
+          toast(k >= 0 ? 'Removed from starred' : '<b>Starred</b><br>' + nm[0]); fams[0][1] = []; T_FAM.forEach(function (f2) { f2[1].forEach(function (y) { if (a.indexOf(y[1]) >= 0) fams[0][1].push(y); }); });
           fill(i);
         }, function () {
           d.close();
@@ -1723,9 +1777,11 @@
           });
         });
       });
-      if (i === 0) grid.append($('<p class="zp-note zstar-hint"></p>').text('Press and hold a set to star it.'));
+      if (i === 0) grid.append($('<p class="zp-note zstar-hint"></p>').text(fams[0][1].length ? 'Press and hold a set to star it.' : 'Nothing starred yet. Press and hold a set to star it.'));
     }
-    fams.forEach(function (f, i) { $('<button class="zt2"></button>').text(f[0]).on('click', function () { fill(i); }).appendTo(tabs); });
+    /* two rows that scroll sideways together: a column holds two tabs (Starred / CFOP, Roux / Big cubes, ...) */
+    fams.forEach(function (f, i) { $('<button class="ztr-tab" role="tab"></button>').text(f[0]).on('click', function () { fill(i); }).appendTo(tabs); });
+    tabs.on('wheel', function (e) { var o = e.originalEvent; if (o && Math.abs(o.deltaY) > Math.abs(o.deltaX)) { tabs[0].scrollLeft += o.deltaY; e.preventDefault(); } });
     fill(fi);
   }
 
@@ -1828,7 +1884,7 @@
     });
   }
   window.ZT_AUTOSYNC = function () { autoSync(); };
-  window.ZT_BRIDGE = { settingsSync: settingsSync, sessionsList: sessionsList, sessSel: sessSel, findSess: findSess, goSession: goSession, parseSess: parseSess, puzzleName: puzzleName, replaceSession: replaceSession };
+  window.ZT_BRIDGE = { settingsSync: settingsSync, sessionsList: sessionsList, sessSel: sessSel, findSess: findSess, goSession: goSession, parseSess: parseSess, puzzleName: puzzleName, replaceSession: replaceSession, removeSession: removeSession };
   function ago(t) { if (!t) return 'never'; var m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; }
   /* turns pasted or loaded text from other timers into solves: one time per line, like 12.34, 1:02.45, DNF or 9.87+ */
   function parseTimeList(text) {
@@ -2172,7 +2228,6 @@
     makePage('trainerpick', 'Trainer', 'trainer'); makePage('wca', 'WCA', 'wca'); makePage('puzzles', 'Puzzle', 'category'); makePage('themes', 'Theme', 'palette'); makePage('scheme', 'Color scheme', 'imgpref'); makePage('sync', 'Sync', 'sync'); makePage('options', 'Options', 'settings'); makePage('sessions', 'Category', 'books'); makePage('backup', 'Export/Import', 'share');
     actionbar = $('<div id="zactionbar"></div>').append(
       barBtn('settings', 'Menu', function () { openDrawer(); }),
-      barBtn('bluetooth', 'Bluetooth cube', openBluetooth).addClass('za-bt'),
       barBtn('keyboard', 'How times are entered', openInputDialog).addClass('za-input'),
       barBtn('trainer', 'Timer or trainer solves', toggleScope).addClass('za-scope'),
       $('<div class="za-title" role="button" tabindex="0"></div>').append($('<b class="za-name"></b>'), $('<span class="za-cat"></span>'))

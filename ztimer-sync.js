@@ -407,6 +407,69 @@
     });
   }
 
+
+  /* ---- categories ----
+     A category is identified by the puzzle type and the category name (that is also how the app and the server identify it),
+     not by csTimer's session number. Two sessions of the same puzzle with the same category name are one category. */
+  function catKey(scr, name, parse) {
+    var pp = parse(name);
+    if (/^\d+$/.test(name)) return scr + '|Normal';
+    if (!pp[1]) return null;                       /* a custom session name: left alone, never merged */
+    return scr + '|' + pp[1].replace(/\s+/g, ' ').trim();
+  }
+  function catSessions(B) {
+    var meta = sessionMeta();
+    return B.sessionsList().filter(function (s) { return /^\d+$/.test(s.v); }).map(function (s) {
+      var m = meta[parseInt(s.v, 10)] || {}, scr = (m.opt && m.opt.scrType) || '333';
+      return { v: s.v, name: s.name, scr: scr, key: catKey(scr, s.name, B.parseSess) };
+    });
+  }
+  /* groups of sessions that are really one category. The one named "Puzzle / Category" is kept in preference to a numbered one. */
+  function planCategoryMerge(sessions) {
+    var by = {};
+    sessions.forEach(function (s) { if (s.key) (by[s.key] = by[s.key] || []).push(s); });
+    return Object.keys(by).filter(function (k) { return by[k].length > 1; }).map(function (k) {
+      var list = by[k].slice().sort(function (a, b) { var na = /^\d+$/.test(a.name) ? 1 : 0, nb = /^\d+$/.test(b.name) ? 1 : 0; return na - nb || (+a.v) - (+b.v); });
+      return { key: k, scr: list[0].scr, sessions: list };
+    });
+  }
+  function findCategoryDuplicates(B) {
+    var groups = planCategoryMerge(catSessions(B));
+    return Promise.all(groups.map(function (g) {
+      return Promise.all(g.sessions.map(function (s) { return Promise.resolve(storage.get(parseInt(s.v, 10))).then(function (t) { return (t || []).length; }); })).then(function (n) {
+        return { key: g.key, name: g.sessions[0].name, sessions: g.sessions.length, solves: n.reduce(function (a, b) { return a + b; }, 0) };
+      });
+    }));
+  }
+  /* Merges every duplicate category into one session. Nothing is removed until the merged session exists and holds every solve:
+     if anything does not add up, that group is left exactly as it was. */
+  function mergeCategories(B, onBackup) {
+    var groups = planCategoryMerge(catSessions(B)), done = { merged: 0, moved: 0, skipped: 0, newV: {} }, chain = Promise.resolve();
+    function readAll(g) { return Promise.all(g.sessions.map(function (s) { return Promise.resolve(storage.get(parseInt(s.v, 10))).then(function (t) { return t || []; }); })); }
+    if (onBackup) chain = chain.then(function () { return Promise.all(groups.map(readAll)).then(function (all) { return onBackup(groups.map(function (g, i) { return { key: g.key, sessions: g.sessions.map(function (s, j) { return { v: s.v, name: s.name, scr: s.scr, times: all[i][j] }; }) }; })); }); });
+    groups.forEach(function (g) {
+      chain = chain.then(function () {
+        return readAll(g).then(function (all) {
+          var total = all.reduce(function (n, t) { return n + t.length; }, 0), merged = [].concat.apply([], all).map(function (e, i) { return { e: e, i: i }; })
+            .sort(function (a, b) { return ((a.e[3] || 0) - (b.e[3] || 0)) || a.i - b.i; }).map(function (x) { return x.e; });
+          var keep = g.sessions[0], name = /^\d+$/.test(keep.name) ? B.puzzleName(g.scr) + ' / Normal' : keep.name, old = {};
+          g.sessions.forEach(function (s) { old[s.v] = 1; });
+          return new Promise(function (res) { B.replaceSession(null, name, g.scr, merged, res); }).then(function () {
+            var made = catSessions(B).filter(function (s) { return s.name === name && s.scr === g.scr && !old[s.v]; })[0];
+            if (!made) { done.skipped++; return; }
+            return Promise.resolve(storage.get(parseInt(made.v, 10))).then(function (t) {
+              if (!t || t.length !== total) { done.skipped++; return; }       /* does not add up: leave the old sessions alone (the extra one is harmless) */
+              var c2 = Promise.resolve();
+              g.sessions.forEach(function (s) { c2 = c2.then(function () { return new Promise(function (r2) { B.removeSession(s.v, r2); }); }); });
+              return c2.then(function () { done.merged++; done.moved += total; done.newV[g.key] = made.v; });
+            });
+          });
+        });
+      });
+    });
+    return chain.then(function () { return done; });
+  }
+
   function makeCode() {
     var a = new Uint8Array(20); crypto.getRandomValues(a);
     var ch = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = '';
@@ -416,6 +479,7 @@
   window.ZTSync = {
     configured: configured, state: function () { return st; }, makeCode: makeCode, sync: sync, poll: poll,
     findDuplicates: findDuplicates, removeDuplicates: removeDuplicates,
+    categories: { find: findCategoryDuplicates, merge: mergeCategories, plan: planCategoryMerge, sessions: catSessions },
     /* the ids stay: they are what recognises the same solves on the server when the same code is entered again */
     setCode: function (c) { c = String(c || '').trim().toUpperCase(); if (c.length < 16) return false; st.code = c; st.since = null; st.hashes = {}; persist(); return true; },
     signOut: function () { st = { map: {}, hashes: {} }; persist(); },

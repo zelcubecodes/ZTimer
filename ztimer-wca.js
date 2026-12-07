@@ -257,18 +257,19 @@
   /* progress per event: a smooth graph you can zoom and tap, or a table. Lower times are lower on the graph, so getting faster goes down. */
   /* a small rounded "PB" tag above the point, the same badge the timer shows */
   function pbMark(x, y, cls) { return '<g class="' + cls + '"><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="2.8" class="zw-pbdot"/><rect x="' + (x - 13).toFixed(1) + '" y="' + (y - 24).toFixed(1) + '" width="26" height="14" rx="4.5"/><text x="' + x.toFixed(1) + '" y="' + (y - 13.6).toFixed(1) + '" text-anchor="middle">PB</text></g>'; }
-  function drawProgress(box, comps) {
+  /* mode (optional): 'graph' or 'table' fixes the view (used by the Graph and Table tabs of Previous results); without it the card has its own Graph / Table switch */
+  function drawProgress(box, comps, mode) {
     var have = {}; comps.forEach(function (c) { c.ev.forEach(function (r) { if (r.hs || r.ha) have[r.ev] = 1; }); });
     var evs = EVENTS.filter(function (e) { return have[e[0]] && e[0] !== '333mbf'; });
-    if (!evs.length) return;
-    var st = { ev: have['333'] ? '333' : evs[0][0], table: false, sel: -1, start: 0, span: 1 }, card = $('<div class="zw-card zw-prog"></div>').appendTo(box);
+    if (!evs.length) { if (mode) box.append($('<p class="zw-note"></p>').text('No results to show yet.')); return; }
+    var st = { ev: have['333'] ? '333' : evs[0][0], table: mode === 'table', sel: -1, start: 0, span: 1 }, card = $('<div class="zw-card zw-prog"></div>').appendTo(box);
     card.append($('<span class="zw-kick"></span>').text('Past results'));
     var pe = $('<div class="zw-pills zw-evs"></div>').appendTo(card), pm = $('<div class="zw-pills"></div>').appendTo(card), area = $('<div></div>').appendTo(card);
     function pointsOf() { var out = []; comps.forEach(function (c) { c.ev.forEach(function (r) { if (r.ev === st.ev && (r.hs || r.ha)) out.push({ id: c.id, s: r.s, a: r.a, cs: r.cs, ca: r.ca, ns: r.ns, na: r.na }); }); }); return out; }
     function render() {
       pe.empty(); pm.empty(); area.empty();
       evs.forEach(function (e) { $('<button class="zw-ev"></button>').append($('<span class="zpi zpi-ev-' + e[0] + ' zev"></span>')).toggleClass('on', e[0] === st.ev).attr('title', e[1]).on('click', function () { st.ev = e[0]; st.sel = -1; st.start = 0; st.span = 0; render(); }).appendTo(pe); });
-      ['Graph', 'Table'].forEach(function (n, i) { $('<button class="zw-pill"></button>').text(n).toggleClass('on', (i === 1) === st.table).on('click', function () { st.table = i === 1; render(); }).appendTo(pm); });
+      if (!mode) ['Graph', 'Table'].forEach(function (n, i) { $('<button class="zw-pill"></button>').text(n).toggleClass('on', (i === 1) === st.table).on('click', function () { st.table = i === 1; render(); }).appendTo(pm); });
       var pts = pointsOf(), noAvg = st.ev === '333fm';
       if (st.table) return table(pts, noAvg);
       if (pts.length < 2) { area.append($('<p class="zw-note" style="color:var(--zt-ink)"></p>').text('Not enough data to show a graph for this event. It needs results from at least two competitions.')); return; }
@@ -442,7 +443,7 @@
     var pos = {}; order.forEach(function (c, i) { pos[c] = i; });
     var st = { tab: 'results', ev: evSet['333'] ? '333' : evs[0][0], shown: 15, scope: 'world' }, wrap = $('<div></div>').appendTo(box), pods = null, curTb = null;
     function hasPods() { return pods && Object.keys(pods).some(function (k) { return (pods[k] || []).length; }); }
-    function tabsInto(tb) { tb.empty(); var T = [['results', 'Results'], ['comps', 'Competitions'], ['records', 'Records']]; if (hasPods()) T.push(['podiums', 'Championship Podiums']); T.push(['map', 'Map']); T.forEach(function (t) { $('<button class="zw-wtab"></button>').text(t[1]).toggleClass('on', st.tab === t[0]).on('click', function () { st.tab = t[0]; st.shown = 15; draw(); }).appendTo(tb); }); }
+    function tabsInto(tb) { tb.empty(); var T = [['results', 'Results'], ['comps', 'Competitions'], ['records', 'Records']]; if (hasPods()) T.push(['podiums', 'Championship Podiums']); T.push(['graph', 'Graph'], ['table', 'Table']); T.push(['map', 'Map']); T.forEach(function (t) { $('<button class="zw-wtab"></button>').text(t[1]).toggleClass('on', st.tab === t[0]).on('click', function () { st.tab = t[0]; st.shown = 15; draw(); }).appendTo(tb); }); }
     if (ctx && ctx.id) v1Person(ctx.id).then(function (v) { pods = v && v.championship_podium_results; if (hasPods() && curTb && curTb.closest('body').length) tabsInto(curTb); });
     function line(cls, cells) { var r = $('<div class="zw-hl ' + cls + '"></div>'); cells.forEach(function (c) { r.append(c); }); return r; }
     function cell(cls, txt) { return $('<span class="zw-hc ' + cls + '"></span>').text(txt == null ? '' : txt); }
@@ -465,6 +466,7 @@
       wrap.empty().append($('<h4 class="zw-h"></h4>').text('Results'));
       var tb = $('<div class="zw-wtabs"></div>').appendTo(wrap); curTb = tb; tabsInto(tb);
       if (st.tab === 'podiums' && hasPods()) { drawChampPodiums(wrap, pods, onComp); return; }
+      if (st.tab === 'graph' || st.tab === 'table') { drawProgress(wrap, walkComps(R), st.tab); return; }   /* the same graph and table as Past results, from the same results */
       if (st.tab === 'map' && ctx && ctx.id) { drawMap(wrap, ctx.id, onComp); return; }
       if (st.tab === 'comps') {
         var lim = Math.min(st.shown, order.length);
@@ -1161,27 +1163,39 @@
     function regionPicker(host, onPick) {
       var cur = '', items = [], wrap = $('<div class="zw-rsel"></div>').appendTo(host),
         btn = $('<button type="button" class="zw-fsel zw-rbtn" aria-haspopup="listbox" aria-label="Region"></button>').appendTo(wrap),
-        pop = $('<div class="zw-rpop" role="listbox"></div>').appendTo(wrap).hide();
-      function find(v) { for (var i = 0; i < items.length; i++) if (items[i].v === v) return items[i]; return null; }
+        pop = $('<div class="zw-rpop" role="listbox"></div>').appendTo(wrap).hide(), q = null, list = null;
+      function find(v) { for (var i = 0; i < items.length; i++) if (items[i].v === v && items[i].kind !== 'head') return items[i]; return null; }
       function paint() {
         var it = find(cur) || items[0] || { label: 'All regions' };
         btn.empty().append(it.iso ? flagEl(it.iso) : '', $('<span class="zw-rl"></span>').text(it.label), $('<i class="zw-rc"></i>'));
       }
       function close() { pop.slideUp(120); btn.removeClass('open'); $(document).off('mousedown.zwr touchstart.zwr keydown.zwr'); }
-      function open() {
-        pop.empty(); var grp = null;
+      /* the search matches country names, and a continent's name brings in all its countries */
+      function draw() {
+        var t = (q.val() || '').trim().toLowerCase(), contHit = {}, countryHit = {}, n = 0;
+        items.forEach(function (it) { if ((it.kind === 'cont' || it.kind === 'head') && t && it.label.toLowerCase().indexOf(t) >= 0) contHit[it.cont] = 1; });
+        items.forEach(function (it) { if (it.kind === 'country' && (!t || it.label.toLowerCase().indexOf(t) >= 0 || contHit[it.cont])) countryHit[it.cont] = 1; });
+        list.empty();
         items.forEach(function (it) {
-          if (it.group && it.group !== grp) { grp = it.group; $('<div class="zw-rg"></div>').text(grp).appendTo(pop); }
-          $('<div class="zw-ro" role="option"></div>').toggleClass('on', it.v === cur).append(it.iso ? flagEl(it.iso) : '', $('<span></span>').text(it.label)).on('click', function () {
+          var show = it.kind === 'all' ? !t : (it.kind === 'cont' || it.kind === 'head') ? (!t || contHit[it.cont] || countryHit[it.cont]) : (!t || it.label.toLowerCase().indexOf(t) >= 0 || contHit[it.cont]);
+          if (!show) return; n++;
+          if (it.kind === 'head') { $('<div class="zw-rg"></div>').text(it.label).appendTo(list); return; }
+          $('<div class="zw-ro" role="option"></div>').addClass('k-' + it.kind).toggleClass('on', it.v === cur).append(it.iso ? flagEl(it.iso) : '', $('<span></span>').text(it.label)).on('click', function () {
             var ch = it.v !== cur; cur = it.v; paint(); close(); if (ch) onPick(cur);
-          }).appendTo(pop);
+          }).appendTo(list);
         });
-        btn.addClass('open'); pop.slideDown(120);
-        var on = pop.find('.on')[0]; if (on) pop[0].scrollTop = Math.max(0, on.offsetTop - 60);
+        if (!n) $('<div class="zw-rg"></div>').text('No country found').appendTo(list);
+      }
+      function open() {
+        pop.empty();
+        q = $('<input type="search" class="zw-rq" placeholder="Search countries" autocomplete="off" spellcheck="false" aria-label="Search countries">').appendTo(pop).on('input', draw);
+        list = $('<div class="zw-rlist"></div>').appendTo(pop); draw();
+        btn.addClass('open'); pop.slideDown(120, function () { if (window.matchMedia && !matchMedia('(pointer:coarse)').matches) q[0].focus(); });
+        var on = list.find('.on')[0]; if (on) list[0].scrollTop = Math.max(0, on.offsetTop - 80);
         $(document).on('mousedown.zwr touchstart.zwr', function (e) { if (!$(e.target).closest(wrap).length) close(); }).on('keydown.zwr', function (e) { if (e.which === 27) close(); });
       }
       btn.on('click', function () { if (pop.is(':visible')) close(); else open(); });
-      return { val: function (v) { if (v === undefined) return cur; cur = v; paint(); }, set: function (list) { items = list; paint(); } };
+      return { val: function (v) { if (v === undefined) return cur; cur = v; paint(); }, set: function (l) { items = l; paint(); } };
     }
     function compsView() {
       if (sub) return openComp(sub, 'comps');
@@ -1191,9 +1205,16 @@
       /* filters: region and time side by side, then the events */
       var rowSel = $('<div class="zw-fgrid"></div>').appendTo(fbox), reg = regionPicker(rowSel, function (v) { compsF.region = v; go(); }), tim = $('<select class="zw-fsel" aria-label="Time"></select>').appendTo(rowSel);
       function fillRegion() {
-        var items = [{ v: '', label: 'All regions' }];
-        CONTINENTS.forEach(function (c) { if (CONT_IDS[c[0]]) items.push({ v: 'c:' + CONT_IDS[c[0]], label: c[1], group: 'Continents' }); });
-        if (countryList && countryList.length) countryList.forEach(function (c) { items.push({ v: 'i:' + c.iso2, label: c.name, iso: c.iso2, group: 'Countries' }); });
+        /* every country is listed once, under its continent; choosing the continent itself filters by the whole continent */
+        var items = [{ v: '', label: 'All regions', kind: 'all' }], byCont = {}, known = {};
+        (countryList || []).forEach(function (c) { (byCont[c.continentId] = byCont[c.continentId] || []).push(c); });
+        CONTINENTS.forEach(function (c) {
+          var id = CONT_IDS[c[0]]; if (!id) return; known[id] = 1;
+          items.push({ v: 'c:' + id, label: c[1], kind: 'cont', cont: id });
+          (byCont[id] || []).forEach(function (k) { items.push({ v: 'i:' + k.iso2, label: k.name, iso: k.iso2, kind: 'country', cont: id }); });
+        });
+        var rest = []; Object.keys(byCont).forEach(function (id) { if (!known[id]) rest = rest.concat(byCont[id]); });
+        if (rest.length) { items.push({ v: '', label: 'Other', kind: 'head', cont: '_' }); rest.forEach(function (k) { items.push({ v: 'i:' + k.iso2, label: k.name, iso: k.iso2, kind: 'country', cont: '_' }); }); }
         reg.set(items); reg.val(compsF.region);
       }
       fillRegion(); loadCountries(fillRegion);
@@ -1592,4 +1613,41 @@
     setView('results');
     return { stop: stopTimer };
   };
+
+  /* ---- wide tables: the sideways scroll bar follows you down the table ----
+     A long table's own scroll bar is at its very bottom. Each wide table gets a thin bar that sticks to the bottom of the
+     screen for as long as any of the table is visible, and the table can also be dragged sideways with the mouse.
+     Touch and trackpads already scroll sideways anywhere on the table; page scrolling is untouched (no nested vertical scroll). */
+  function enhanceHScroll(sc) {
+    if (sc.data('zhs')) return; sc.data('zhs', 1);
+    var inner = $('<div></div>'), bar = $('<div class="zw-hbar" aria-hidden="true"></div>').append(inner).insertAfter(sc), lock = false;
+    function size() {
+      var over = sc[0].scrollWidth > sc[0].clientWidth + 2;
+      bar.toggleClass('on', over); inner.css('width', sc[0].scrollWidth + 'px'); bar[0].scrollLeft = sc[0].scrollLeft;
+    }
+    sc.on('scroll.zhs', function () { if (lock) { lock = false; return; } if (bar[0].scrollLeft !== sc[0].scrollLeft) { lock = true; bar[0].scrollLeft = sc[0].scrollLeft; } });
+    bar.on('scroll.zhs', function () { if (lock) { lock = false; return; } if (sc[0].scrollLeft !== bar[0].scrollLeft) { lock = true; sc[0].scrollLeft = bar[0].scrollLeft; } });
+    if (window.ResizeObserver) { var ro = new ResizeObserver(size); ro.observe(sc[0]); if (sc.children()[0]) ro.observe(sc.children()[0]); } else { $(window).on('resize', size); }
+    setTimeout(size, 0);
+    /* mouse: drag the table sideways (not when the press starts on a link or button) */
+    var drag = null;
+    sc.on('pointerdown.zhs', function (e) {
+      var o = e.originalEvent || e; if (o.pointerType !== 'mouse' || o.button !== 0 || $(o.target).closest('a,button,input,select,textarea,.zw-ev').length) return;
+      drag = { x: o.clientX, left: sc[0].scrollLeft, moved: false };
+    });
+    $(document).on('pointermove.zhs', function (e) {
+      if (!drag) return; var o = e.originalEvent || e, dx = o.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) > 5) { drag.moved = true; sc.addClass('zw-panning'); }
+      if (drag.moved) { sc[0].scrollLeft = drag.left - dx; e.preventDefault(); }
+    }).on('pointerup.zhs pointercancel.zhs', function () { if (drag && drag.moved) { var s = sc; setTimeout(function () { s.removeClass('zw-panning'); }, 0); } drag = null; });
+    sc.on('click.zhs', function (e) { if (sc.hasClass('zw-panning')) { e.preventDefault(); e.stopPropagation(); } });
+  }
+  function watchHScroll() {
+    var queued = false;
+    function scan() { queued = false; $('.zw-hscroll').each(function () { enhanceHScroll($(this)); }); }
+    new MutationObserver(function () { if (!queued) { queued = true; (window.requestAnimationFrame || setTimeout)(scan); } }).observe(document.body, { childList: true, subtree: true });
+    scan();
+  }
+  $(function () { try { watchHScroll(); } catch (e) {} });
+  if (window.ZT_TEST) window.ZT_WCA_TEST = { drawHistory: drawHistory, drawProgress: drawProgress, walkComps: walkComps };
 })();
