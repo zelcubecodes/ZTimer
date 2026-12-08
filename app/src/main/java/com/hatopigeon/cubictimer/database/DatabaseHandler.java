@@ -105,6 +105,9 @@ public class DatabaseHandler extends SQLiteOpenHelper {
             + KEY_HISTORY + " BOOLEAN,"
             + KEY_UID + " TEXT"
             + ")";
+    // Statistics, the solve list and the "difference from the previous solve" all ask for one puzzle and category at a time
+    private static final String CREATE_INDEX_TYPE_SUBTYPE =
+        "CREATE INDEX IF NOT EXISTS times_type_subtype ON " + TABLE_TIMES + "(" + KEY_TYPE + ", " + KEY_SUBTYPE + ")";
     private static final String CREATE_INDEX_UID =
         "CREATE UNIQUE INDEX IF NOT EXISTS times_uid ON " + TABLE_TIMES + "(" + KEY_UID + ")";
     private static final String CREATE_TABLE_ALGS  =
@@ -227,6 +230,19 @@ public class DatabaseHandler extends SQLiteOpenHelper {
             return c.moveToFirst() ? new long[] { c.getLong(0), Solve.getPenalty(c.getInt(1)) } : null;
         } finally {
             c.close();
+        }
+    }
+
+    @Override
+    public void onOpen(SQLiteDatabase db) {
+        super.onOpen(db);
+        // created here (not only in onCreate/onUpgrade) so databases that are already up to date get it too
+        if (!db.isReadOnly()) {
+            try {
+                db.execSQL(CREATE_INDEX_TYPE_SUBTYPE);
+            } catch (SQLException ignored) {
+                // an index is only a speed-up: never stop the app over it
+            }
         }
     }
 

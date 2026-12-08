@@ -39,7 +39,8 @@
 
   function archAll() { try { return JSON.parse(localStorage.ztArchive || '{}'); } catch (e) { return {}; } }
   function load() { try { return JSON.parse(localStorage.ztSync || '{}'); } catch (e) { return {}; } }
-  function save(s) { try { localStorage.ztSync = JSON.stringify(s); } catch (e) {} }
+  /* returns false when the browser has no room left (localStorage is about 5 MB for the whole site) */
+  function save(s) { try { localStorage.ztSync = JSON.stringify(s); return true; } catch (e) { return false; } }
   /* st.map used to hold one uid per key; it now holds a list (several real solves can share a key) */
   function norm(s) {
     s.map = s.map || {}; s.hashes = s.hashes || {};
@@ -47,7 +48,7 @@
     return s;
   }
   var st = norm(load());
-  function persist() { save(st); }
+  function persist() { return save(st); }
   function configured() { return !!(CFG.url && CFG.key); }
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -359,10 +360,10 @@
       });
     }).then(function () {
       if (nickSaved !== null) st.nick = nickSaved;
-      st.last = Date.now(); st.err = ''; st.held = held; persist();
+      st.last = Date.now(); st.err = ''; st.held = held; var saved = persist();
       /* the settings (theme, colours, timer options, stars, layouts) travel with the solves; a problem here never breaks the solve sync */
       var sp = B && B.settingsSync ? B.settingsSync(function (fn, body) { return rpc(body, fn); }, st.code).catch(function () { return false; }) : Promise.resolve(false);
-      return sp.then(function (changed) { busy = false; return { sent: sent, got: got, applied: applied, held: held, settings: !!changed }; });
+      return sp.then(function (changed) { busy = false; return { sent: sent, got: got, applied: applied, held: held, settings: !!changed, saved: saved }; });
     }).catch(function (e) { busy = false; st.err = e && e.message || ''; persist(); throw e; });
   }
 

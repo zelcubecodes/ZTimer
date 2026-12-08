@@ -1751,6 +1751,7 @@
   var T_FILL = ['#BBDEFB', '#E1BEE7', '#FFE0B2', '#C8E6C9', '#F8BBD0'], T_TEXT = ['#1E66E0', '#7B1FA2', '#E65100', '#2E7D32', '#C2185B'];
   function openTrainerDialog() {
     var cur = kernel.getProp('scrType'), d = appDialog('Select a trainer'), tabs = $('<div class="ztr-tabs" role="tablist"></div>').appendTo(d.card), grid = $('<div class="ztiles zpuz zapp-grid ztr-grid"></div>').appendTo(d.card);
+    d.card.addClass('zapp-trainer');
     var famOf = {}; T_FAM.forEach(function (f, i) { f[1].forEach(function (x) { famOf[x[1]] = i; }); });
     var stars = getStars(), fams = T_FAM.slice(), st = [];
     T_FAM.forEach(function (f) { f[1].forEach(function (x) { if (stars.indexOf(x[1]) >= 0) st.push(x); }); });
@@ -1940,7 +1941,7 @@
         syncB.find('svg').addClass('zspin'); syncB.find('span').text('Syncing...'); status.removeClass('ok err').text('Talking to the server...');
         S.sync(window.ZT_BRIDGE).then(function (r) {
           if (r.busy) { rest(); status.text('Already syncing...'); return; }
-          status.addClass('ok').text('Done. Sent ' + r.sent + ', received ' + r.got + '.' + (r.held ? ' ' + r.held + ' duplicate copies are not synced (see below).' : '')); flashBtn(syncB, 'check', 'Synced', 'sync', 'Sync now');
+          status.addClass('ok').text('Done. Sent ' + r.sent + ', received ' + r.got + '.' + (r.held ? ' ' + r.held + ' duplicate copies are not synced (see below).' : '') + (r.saved === false ? ' Warning: this browser has no storage room left, so the sync progress could not be saved. Syncing still works but starts over each time. Free some space (for example clear other site data).' : '')); flashBtn(syncB, 'check', 'Synced', 'sync', 'Sync now');
           if (r.applied) toast('Added ' + r.applied + ' solves from your other devices');
         }, function (e) { rest(); syncB.find('span').text('Try again'); anim(syncB, 'zshake'); status.addClass('err').text(e.message || 'Could not sync.'); });
       });

@@ -1537,7 +1537,7 @@ html.zt-dark .zw-rpop{background:#1f1f1f}
 .ztr-grid .zpl.zpl-s{font-size:12.5px}
 .ztr-grid .zpl.zpl-xs{font-size:10.5px}
 .ztr-grid .zstar-hint{grid-column:1/-1;text-align:center;margin:6px 0 0}
-@media(min-width:700px){.zapp .zapp-card:has(.ztr-grid){width:min(560px,100%)}}
+@media(min-width:700px){.zapp .zapp-trainer{width:min(560px,100%)}}
 
 /* ---- the "new best" notice: small and quiet ---- */
 #zburst{display:none!important}
@@ -1575,6 +1575,6 @@ html.zt-dark .zw-rpop{background:#1f1f1f}
 @media(max-width:640px){.zw-ht{min-width:720px}.zw-hcomp{width:150px}.zw-hsolves{width:250px}.zw-hl{padding:7px 10px;font-size:13px}}
 
 /* trainer popup: the same height on every tab (the sets scroll inside it), like the app */
-.zapp .zapp-card:has(.ztr-grid){height:min(600px,84vh);max-height:none;display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
-.zapp .zapp-card:has(.ztr-grid) .zapp-head,.zapp .zapp-card:has(.ztr-grid) .ztr-tabs{flex:none}
-.zapp .zapp-card:has(.ztr-grid) .ztr-grid{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.zapp .zapp-trainer{height:min(600px,84vh);max-height:none;display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.zapp .zapp-trainer .zapp-head,.zapp .zapp-trainer .ztr-tabs{flex:none}
+.zapp .zapp-trainer .ztr-grid{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}

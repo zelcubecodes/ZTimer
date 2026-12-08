@@ -599,7 +599,7 @@ public class WcaResultsFragment extends Fragment {
         // Events: a competition must hold every event chosen
         box.addView(ui.text("Events (all chosen events must be held)", 12, true, 0.7f), ui.matchWrap(2, 6, 2, 4));
         final android.widget.GridLayout grid = new android.widget.GridLayout(requireContext());
-        grid.setColumnCount(6);
+        grid.setColumnCount(isWideScreen() ? 9 : 6);
         final List<android.widget.ImageView> chips = new ArrayList<>();
         for (final String ev : FILTER_EVENTS) {
             final android.widget.ImageView chip = new android.widget.ImageView(requireContext());
@@ -845,7 +845,7 @@ public class WcaResultsFragment extends Fragment {
                                 + (o.optString("city").isEmpty() ? "" : "  \u00B7  " + o.optString("city"));
                         LinearLayout card = ui.card(false);
                         card.addView(hitRow(h, true, true));
-                        body.addView(card, ui.matchWrap(0, 3, 0, 3));
+                        addAdaptive(body, card);
                     }
                     if (body.getChildCount() == 0) {
                         status.setText("No competitions found.");
@@ -948,6 +948,41 @@ public class WcaResultsFragment extends Fragment {
             });
         }
         return extras;
+    }
+
+    /**
+     * Adds a card to a list. On a phone it is one card per row; on a tablet or in landscape the cards go two to a row
+     * (an odd last card keeps half the width instead of stretching). Cards keep their order, left to right, top to bottom.
+     */
+    private void addAdaptive(LinearLayout into, View card) {
+        if (!isWideScreen()) {
+            into.addView(card, ui.matchWrap(0, 3, 0, 3));
+            return;
+        }
+        int n = into.getChildCount();
+        if (n > 0 && "pair".equals(into.getChildAt(n - 1).getTag())) {
+            LinearLayout last = (LinearLayout) into.getChildAt(n - 1);
+            if (last.getChildCount() == 2 && "spacer".equals(last.getChildAt(1).getTag())) {
+                last.removeViewAt(1);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                lp.leftMargin = ui.dp(4);
+                last.addView(card, lp);
+                return;
+            }
+        }
+        LinearLayout pair = new LinearLayout(requireContext());
+        pair.setOrientation(LinearLayout.HORIZONTAL);
+        pair.setBaselineAligned(false);
+        pair.setTag("pair");
+        LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        first.rightMargin = ui.dp(4);
+        pair.addView(card, first);
+        View spacer = new View(requireContext());
+        spacer.setTag("spacer");
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, 1, 1f);
+        sp.leftMargin = ui.dp(4);
+        pair.addView(spacer, sp);
+        into.addView(pair, ui.matchWrap(0, 3, 0, 3));
     }
 
     /** True on tablets and in landscape: wide enough for the page to use two columns, like the website. */
@@ -2668,7 +2703,7 @@ public class WcaResultsFragment extends Fragment {
                     : "No recent competitions yet.", 13, false, 0.8f), ui.matchWrap(4, 6, 4, 6));
         }
         for (String[] c : shown) {
-            body.addView(compCard(c[0], c[1].isEmpty() ? c[0] : c[1]), ui.matchWrap(0, 3, 0, 3));
+            addAdaptive(body, compCard(c[0], c[1].isEmpty() ? c[0] : c[1]));
         }
     }
 
@@ -2741,7 +2776,7 @@ public class WcaResultsFragment extends Fragment {
                     : "No recent competitors yet.", 13, false, 0.8f), ui.matchWrap(4, 6, 4, 6));
         }
         for (String[] c : shown) {
-            body.addView(personCard(c[0], c[1].isEmpty() ? c[0] : c[1]), ui.matchWrap(0, 3, 0, 3));
+            addAdaptive(body, personCard(c[0], c[1].isEmpty() ? c[0] : c[1]));
         }
     }
 
