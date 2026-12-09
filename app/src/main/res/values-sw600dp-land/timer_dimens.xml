@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tablet in landscape: the time on the left, a side panel (scramble picture and statistics) on the right -->
+<resources>
+    <dimen name="timer_text_max">171sp</dimen>
+    <dimen name="timer_panel_width">330dp</dimen>
+    <dimen name="timer_land_img_w">200dp</dimen>
+    <dimen name="timer_land_img_h">160dp</dimen>
+    <dimen name="timer_land_img_margin">65dp</dimen>
+    <dimen name="timer_side_margin">24dp</dimen>
+    <dimen name="timer_chrono_height">220dp</dimen>
+    <item name="timer_text_scale" format="float" type="dimen">1.9</item>
+    <dimen name="timer_land_spacer_h">160dp</dimen>
+</resources>

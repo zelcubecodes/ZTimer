@@ -822,9 +822,13 @@ public class TimerFragment extends BaseFragment
         scrambleText.setTextSize(TypedValue.COMPLEX_UNIT_PX, scrambleText.getTextSize() * scrambleTextSize);
 
         if (advancedEnabled) {
+            // 90sp on a phone; tablets have a bigger base (see values-sw600dp/timer_dimens.xml)
+            TypedValue textScale = new TypedValue();
+            getResources().getValue(R.dimen.timer_text_scale, textScale, true);
+            float base = 90 * textScale.getFloat();
             chronometer.setAutoSizeTextTypeUniformWithConfiguration(
-                    (int) (90 * timerTextSize) / 2,
-                    (int) (90 * timerTextSize),
+                    (int) (base * timerTextSize) / 2,
+                    (int) (base * timerTextSize),
                     2,
                     TypedValue.COMPLEX_UNIT_SP);
 

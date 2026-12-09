@@ -985,6 +985,366 @@ public class WcaResultsFragment extends Fragment {
         into.addView(pair, ui.matchWrap(0, 3, 0, 3));
     }
 
+    // ---------------------------------------------------------------- arranging the competitor page
+
+    /** True while the competitor page is being arranged (see {@link #renderEditor()}). */
+    private boolean editing;
+    private View draggedTile;
+    private float dragScreenY;
+    private boolean autoScrolling;
+
+    /** How many columns the competitor page has on this screen: 1 on a phone, 2 on a tablet, 3 on a wide screen. */
+    private int layoutColumns() {
+        int w = getResources().getConfiguration().screenWidthDp;
+        return w >= 960 ? 3 : w >= 720 ? 2 : 1;
+    }
+
+    private WcaLayoutModel loadLayoutModel() {
+        java.util.Map<String, String> cols = new java.util.HashMap<>();
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(layoutPrefs().getString("col", "{}"));
+            Iterator<String> it = o.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                cols.put(k, o.optString(k, null));
+            }
+        } catch (Exception ignored) {
+        }
+        return new WcaLayoutModel(layoutOrder(), layoutHidden(), cols, layoutPrefs().getInt("hidden_v", 0) >= 2);
+    }
+
+    private void saveLayoutModel(WcaLayoutModel m) {
+        org.json.JSONObject col = new org.json.JSONObject();
+        try {
+            for (java.util.Map.Entry<String, String> e : m.columns().entrySet()) col.put(e.getKey(), e.getValue());
+        } catch (Exception ignored) {
+        }
+        layoutPrefs().edit().putString("order", android.text.TextUtils.join(",", m.order()))
+                .putString("hidden", android.text.TextUtils.join(",", m.hidden()))
+                .putString("col", col.toString()).putInt("hidden_v", 2).apply();
+        // the arrangement travels to the website and the other devices with the next sync
+        com.hatopigeon.cubictimer.sync.SyncManager.scheduleSoon(requireContext(), 2500);
+    }
+
+    private String sectionTitle(String sid) {
+        for (String[] sec : SECTIONS) if (sec[0].equals(sid)) return sec[1];
+        return sid;
+    }
+
+    private String sectionHint(String sid) {
+        switch (sid) {
+            case "card": return "Name, WCA ID, country, medals and records";
+            case "top": return "Where you stand in the world, your continent and country";
+            case "upcoming": return "Competitions coming up";
+            case "history": return "Results, records, podiums, graph and table";
+            case "pr": return "Your single and average in every event";
+            case "progress": return "Your results over time";
+            case "kinch": return "Kinch score across events";
+            case "sor": return "Sum of ranks";
+            default: return "";
+        }
+    }
+
+    /**
+     * The page while it is being arranged, like a phone's home screen in edit mode: every part is a tile. Press and hold
+     * a tile, then drag it to another place or column; tap the eye to hide it, and tap a hidden tile to bring it back.
+     * Everything is saved the moment you let go, and "Done" returns to the page.
+     */
+    private void renderEditor() {
+        final WcaLayoutModel model = loadLayoutModel();
+        final int columns = layoutColumns();
+        final LinearLayout root = new LinearLayout(requireContext());
+        root.setOrientation(LinearLayout.VERTICAL);
+        body.addView(root, ui.matchWrap(0, 0, 0, 0));
+
+        // A clear banner: you are arranging, here is how, and here is the way out
+        LinearLayout banner = new LinearLayout(requireContext());
+        banner.setOrientation(LinearLayout.VERTICAL);
+        banner.setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(12));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor((ui.accent & 0x00FFFFFF) | 0x26000000);
+        bg.setStroke(ui.dp(2), ui.accent);
+        bg.setCornerRadius(ui.dp(WcaUi.R_OUTER));
+        banner.setBackground(bg);
+        banner.addView(ui.text("Arranging your page", 18, true, 1f));
+        banner.addView(ui.text(columns == 1
+                ? "Press and hold a part, then drag it up or down. Tap the eye to hide it."
+                : "Press and hold a part, then drag it to another place or column. Tap the eye to hide it.", 13, false, 0.85f), ui.matchWrap(0, 4, 0, 10));
+        LinearLayout buttons = new LinearLayout(requireContext());
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setGravity(Gravity.END);
+        TextView reset = ui.pill("Reset", false);
+        reset.setOnClickListener(v -> {
+            layoutPrefs().edit().clear().apply();
+            com.hatopigeon.cubictimer.sync.SyncManager.scheduleSoon(requireContext(), 2500);
+            render();
+        });
+        buttons.addView(reset, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
+        TextView done = ui.pill("Done", true);
+        done.setOnClickListener(v -> {
+            editing = false;
+            render();
+            scroll.post(() -> scroll.scrollTo(0, 0));
+        });
+        buttons.addView(done);
+        banner.addView(buttons, ui.matchWrap(0, 0, 0, 0));
+        root.addView(banner, ui.matchWrap(0, 4, 0, 8));
+
+        // the columns (the same ones the page uses), then the tray of hidden parts
+        final LinearLayout colsRow = new LinearLayout(requireContext());
+        colsRow.setOrientation(LinearLayout.HORIZONTAL);
+        colsRow.setBaselineAligned(false);
+        final String[] letters = columns == 1 ? new String[]{"L"} : columns == 2 ? new String[]{"L", "R"} : new String[]{"L", "M", "R"};
+        final String[] titles = columns == 1 ? new String[]{""} : columns == 2 ? new String[]{"Left", "Right"} : new String[]{"Left", "Middle", "Right"};
+        final java.util.Map<String, LinearLayout> zones = new java.util.LinkedHashMap<>();
+        final java.util.Map<String, LinearLayout> zoneBoxes = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < letters.length; i++) {
+            LinearLayout box = new LinearLayout(requireContext());
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
+            if (!titles[i].isEmpty()) {
+                TextView t = ui.text(titles[i].toUpperCase(Locale.ROOT), 11, true, 0.7f);
+                t.setPadding(ui.dp(8), ui.dp(2), 0, ui.dp(4));
+                box.addView(t);
+            }
+            LinearLayout zone = new LinearLayout(requireContext());
+            zone.setOrientation(LinearLayout.VERTICAL);
+            zone.setMinimumHeight(ui.dp(96));
+            zone.setTag(letters[i]);
+            box.addView(zone, ui.matchWrap(0, 0, 0, 0));
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            blp.leftMargin = i == 0 ? 0 : ui.dp(6);
+            colsRow.addView(box, blp);
+            zones.put(letters[i], zone);
+            zoneBoxes.put(letters[i], box);
+        }
+        root.addView(colsRow, ui.matchWrap(0, 0, 0, 0));
+        TextView trayTitle = ui.text("HIDDEN", 11, true, 0.7f);
+        trayTitle.setPadding(ui.dp(14), ui.dp(10), 0, ui.dp(2));
+        root.addView(trayTitle);
+        final LinearLayout tray = new LinearLayout(requireContext());
+        tray.setOrientation(LinearLayout.VERTICAL);
+        tray.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(6));
+        tray.setMinimumHeight(ui.dp(64));
+        tray.setTag("H");
+        root.addView(tray, ui.matchWrap(0, 0, 0, 12));
+
+        final Runnable[] refill = new Runnable[1];
+        final android.view.View.OnDragListener listener = (v, ev) -> {
+            String zoneTag = v.getTag() instanceof String ? (String) v.getTag() : "";
+            switch (ev.getAction()) {
+                case android.view.DragEvent.ACTION_DRAG_STARTED:
+                    return ev.getClipDescription() != null && "ztimer-part".equals(ev.getClipDescription().getLabel());
+                case android.view.DragEvent.ACTION_DRAG_ENTERED:
+                    dropGlow(v, true);
+                    return true;
+                case android.view.DragEvent.ACTION_DRAG_LOCATION: {
+                    int[] loc = new int[2];
+                    v.getLocationOnScreen(loc);
+                    dragScreenY = loc[1] + ev.getY();
+                    if (!"H".equals(zoneTag)) moveDropLine((LinearLayout) v, ev.getY());
+                    return true;
+                }
+                case android.view.DragEvent.ACTION_DRAG_EXITED:
+                    dropGlow(v, false);
+                    removeDropLine((LinearLayout) v);
+                    return true;
+                case android.view.DragEvent.ACTION_DROP: {
+                    String sid = ev.getClipData().getItemAt(0).getText().toString();
+                    LinearLayout zone = (LinearLayout) v;
+                    if ("H".equals(zoneTag)) {
+                        model.hide(sid);
+                    } else {
+                        int at = dropLineIndex(zone, ev.getY());
+                        String before = null;
+                        int seen = 0;
+                        for (int i = 0; i < zone.getChildCount(); i++) {
+                            Object t = zone.getChildAt(i).getTag();
+                            if (!(t instanceof String) || zone.getChildAt(i) == draggedTile) continue;
+                            if (seen == at) { before = (String) t; break; }
+                            seen++;
+                        }
+                        model.move(sid, columns == 1 ? null : zoneTag, before);
+                    }
+                    removeDropLine(zone);
+                    dropGlow(v, false);
+                    saveLayoutModel(model);
+                    return true;
+                }
+                case android.view.DragEvent.ACTION_DRAG_ENDED:
+                    dropGlow(v, false);
+                    removeDropLine((LinearLayout) v);
+                    if (draggedTile != null) draggedTile.setAlpha(1f);
+                    draggedTile = null;
+                    autoScrolling = false;
+                    if (refill[0] != null && ev.getResult()) {
+                        body.removeCallbacks(refill[0]);
+                        body.post(refill[0]);
+                    }
+                    return true;
+                default:
+                    return false;
+            }
+        };
+        for (LinearLayout z : zones.values()) z.setOnDragListener(listener);
+        tray.setOnDragListener(listener);
+
+        refill[0] = () -> {
+            for (String letter : letters) {
+                LinearLayout zone = zones.get(letter);
+                zone.removeAllViews();
+                List<String> ids = model.visibleIn(letter, columns);
+                for (String sid : ids) zone.addView(editorTile(sid, false, model, refill), ui.matchWrap(0, 3, 0, 3));
+                if (ids.isEmpty()) {
+                    TextView empty = ui.text("Drop a part here", 13, false, 0.6f);
+                    empty.setGravity(Gravity.CENTER);
+                    empty.setPadding(0, ui.dp(30), 0, ui.dp(30));
+                    zone.addView(empty, ui.matchWrap(0, 0, 0, 0));
+                }
+            }
+            tray.removeAllViews();
+            List<String> off = model.hiddenList();
+            for (String sid : off) tray.addView(editorTile(sid, true, model, refill), ui.matchWrap(0, 3, 0, 3));
+            if (off.isEmpty()) {
+                TextView none = ui.text("Nothing is hidden. Drag a part here to hide it.", 13, false, 0.6f);
+                none.setGravity(Gravity.CENTER);
+                none.setPadding(ui.dp(8), ui.dp(16), ui.dp(8), ui.dp(16));
+                tray.addView(none, ui.matchWrap(0, 0, 0, 0));
+            }
+        };
+        refill[0].run();
+    }
+
+    /** One part as a tile: a round badge, its name and what it shows, and an eye to hide it (or a plus to bring it back). */
+    private View editorTile(final String sid, final boolean hiddenTile, final WcaLayoutModel model, final Runnable[] refill) {
+        LinearLayout tile = new LinearLayout(requireContext());
+        tile.setOrientation(LinearLayout.HORIZONTAL);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setPadding(ui.dp(10), ui.dp(10), ui.dp(6), ui.dp(10));
+        tile.setTag(sid);
+        // the tile sits in a box with 6dp of padding, so its corners are the box's radius minus that padding
+        tile.setBackground(ui.rounded((ui.safe & 0x00FFFFFF) | (hiddenTile ? 0x10000000 : 0x22000000), ui.dp(Math.max(6, (int) WcaUi.R_OUTER - 6))));
+        tile.setAlpha(hiddenTile ? 0.75f : 1f);
+        TextView badge = ui.text(sectionTitle(sid).substring(0, 1), 16, true, 1f);
+        badge.setGravity(Gravity.CENTER);
+        badge.setTextColor(0xFFFFFFFF);
+        badge.setBackground(ui.rounded(ui.accent, ui.dp(18)));
+        tile.addView(badge, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)));
+        LinearLayout text = new LinearLayout(requireContext());
+        text.setOrientation(LinearLayout.VERTICAL);
+        text.addView(ui.text(sectionTitle(sid), 15, true, 1f));
+        text.addView(ui.text(sectionHint(sid), 12, false, 0.75f));
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.leftMargin = ui.dp(10);
+        tile.addView(text, tlp);
+        TextView action = ui.text(hiddenTile ? "+" : "\uD83D\uDC41", 20, true, 1f);   // plus, or an eye
+        action.setGravity(Gravity.CENTER);
+        action.setContentDescription(hiddenTile ? "Show " + sectionTitle(sid) : "Hide " + sectionTitle(sid));
+        action.setOnClickListener(v -> {
+            if (hiddenTile) model.show(sid); else model.hide(sid);
+            saveLayoutModel(model);
+            refill[0].run();
+        });
+        tile.addView(action, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
+        tile.setOnLongClickListener(v -> {
+            draggedTile = v;
+            dragScreenY = 0;
+            android.content.ClipData data = android.content.ClipData.newPlainText("ztimer-part", sid);
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            if (v.startDragAndDrop(data, new View.DragShadowBuilder(v), v, 0)) {
+                v.setAlpha(0.3f);
+                startAutoScroll();
+                return true;
+            }
+            draggedTile = null;
+            return false;
+        });
+        return tile;
+    }
+
+    /** A soft glow on the column or tray a part is being dragged over. */
+    private void dropGlow(View zone, boolean on) {
+        zone.setBackground(on ? ui.rounded((ui.accent & 0x00FFFFFF) | 0x33000000, ui.dp(Math.max(6, (int) WcaUi.R_OUTER - 6))) : null);
+    }
+
+    /** The thin line that shows where a dragged part will land. */
+    private static final String DROP_LINE = "dropline";
+
+    private void removeDropLine(LinearLayout zone) {
+        for (int i = zone.getChildCount() - 1; i >= 0; i--) {
+            if (DROP_LINE.equals(zone.getChildAt(i).getTag())) zone.removeViewAt(i);
+        }
+    }
+
+    /** The place in a column (counting only its parts) where a part dropped at height {@code y} would go. */
+    private int dropLineIndex(LinearLayout zone, float y) {
+        int lineH = 0;
+        int linePos = -1;
+        for (int i = 0; i < zone.getChildCount(); i++) {
+            if (DROP_LINE.equals(zone.getChildAt(i).getTag())) {
+                linePos = zone.getChildAt(i).getTop();
+                lineH = zone.getChildAt(i).getHeight() + ui.dp(6);
+            }
+        }
+        List<Float> centers = new ArrayList<>();
+        for (int i = 0; i < zone.getChildCount(); i++) {
+            View c = zone.getChildAt(i);
+            if (!(c.getTag() instanceof String) || DROP_LINE.equals(c.getTag()) || c == draggedTile) continue;
+            float center = (c.getTop() + c.getBottom()) / 2f;
+            if (linePos >= 0 && c.getTop() > linePos) center -= lineH;   // the line pushes the parts below it down
+            centers.add(center);
+        }
+        float[] arr = new float[centers.size()];
+        for (int i = 0; i < arr.length; i++) arr[i] = centers.get(i);
+        return WcaLayoutModel.dropIndex(arr, y);
+    }
+
+    private void moveDropLine(LinearLayout zone, float y) {
+        int want = dropLineIndex(zone, y);
+        // where the line currently is, counting only parts
+        int have = -1, seen = 0;
+        for (int i = 0; i < zone.getChildCount(); i++) {
+            View c = zone.getChildAt(i);
+            if (DROP_LINE.equals(c.getTag())) { have = seen; break; }
+            if (c.getTag() instanceof String && c != draggedTile) seen++;
+        }
+        if (have == want) return;
+        removeDropLine(zone);
+        View line = new View(requireContext());
+        line.setTag(DROP_LINE);
+        line.setBackground(ui.rounded(ui.accent, ui.dp(2)));
+        int pos = 0, parts = 0;
+        for (; pos < zone.getChildCount(); pos++) {
+            View c = zone.getChildAt(pos);
+            if (c.getTag() instanceof String && c != draggedTile) {
+                if (parts == want) break;
+                parts++;
+            }
+        }
+        zone.addView(line, pos, ui.matchWrap(8, 2, 8, 2));
+        line.getLayoutParams().height = ui.dp(4);
+    }
+
+    /** Scrolls the page while a part is dragged near its top or bottom edge, so far-away places can be reached. */
+    private void startAutoScroll() {
+        autoScrolling = true;
+        final Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                if (!autoScrolling || scroll == null || !isAdded()) return;
+                if (dragScreenY > 0) {
+                    int[] loc = new int[2];
+                    scroll.getLocationOnScreen(loc);
+                    int zone = ui.dp(80), top = loc[1], bottom = loc[1] + scroll.getHeight();
+                    if (dragScreenY < top + zone) scroll.scrollBy(0, -Math.max(4, (int) ((top + zone - dragScreenY) / zone * ui.dp(14))));
+                    else if (dragScreenY > bottom - zone) scroll.scrollBy(0, Math.max(4, (int) ((dragScreenY - (bottom - zone)) / zone * ui.dp(14))));
+                }
+                scroll.postDelayed(this, 16);
+            }
+        };
+        scroll.post(tick);
+    }
+
     /** True on tablets and in landscape: wide enough for the page to use two columns, like the website. */
     private boolean isWideScreen() {
         return getResources().getConfiguration().screenWidthDp >= 720;
@@ -1233,6 +1593,7 @@ public class WcaResultsFragment extends Fragment {
         leave.setContentDescription("Back to competitors");
         leave.setOnClickListener(v -> {
             onProfile = false;
+            editing = false;
             setQuery("");
             showPeopleHome();
             scroll.post(() -> scroll.scrollTo(0, 0));
@@ -1241,6 +1602,7 @@ public class WcaResultsFragment extends Fragment {
         TextView pill = ui.pill("Compare with a friend", false);
         pill.setOnClickListener(v -> {
             onProfile = false;
+            editing = false;
             status.setText("");
             footer.setText("");
             extras().showPicker(body, id);
@@ -1248,7 +1610,11 @@ public class WcaResultsFragment extends Fragment {
         });
         row.addView(pill, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
         TextView custom = ui.pill("Customize", false);
-        custom.setOnClickListener(v -> showCustomizeDialog());
+        custom.setOnClickListener(v -> {
+            editing = true;
+            render();
+            scroll.post(() -> scroll.scrollTo(0, 0));
+        });
         row.addView(custom);
         body.addView(row, ui.matchWrap(0, 4, 0, 4));
     }
@@ -1264,6 +1630,7 @@ public class WcaResultsFragment extends Fragment {
             JSONObject p = new JSONObject(profileJson).optJSONObject("person");
             if (p != null && !p.optString("name").isEmpty()) name = p.optString("name");
             onProfile = false;
+            editing = false;
             body.removeAllViews();
             status.setText("");
             footer.setText("");
@@ -1513,7 +1880,7 @@ public class WcaResultsFragment extends Fragment {
             final String idF = id;
             final JSONObject prJson = root.optJSONObject("personal_records");
             final JSONObject personF = person;
-            addCompareButton(idF);
+            if (!editing) addCompareButton(idF);
             // Every part of this page can be moved and switched off (see "Customize"), so each one is a small block of its own.
             java.util.Map<String, Runnable> parts = new java.util.HashMap<>();
             parts.put("card", () -> body.addView(headCard, ui.matchWrap(0, 4, 0, 4)));
@@ -1524,44 +1891,46 @@ public class WcaResultsFragment extends Fragment {
             parts.put("progress", () -> addProgressCard(walked));
             parts.put("kinch", () -> extras().addKinchCard(body, prJson));
             parts.put("sor", () -> extras().addSumRanksCard(body, personF, prJson));
-            java.util.Set<String> hidden = layoutHidden();
-            if (!isWideScreen()) {
-                // phones in portrait: one column, in the saved order
-                for (String sid : layoutOrder()) {
+            if (editing) {
+                renderEditor();
+                return;
+            }
+            // The page is laid out in the columns the arrangement asks for: one on a phone, two on a tablet, three on a wide
+            // screen. The editor below uses exactly the same columns, so the page looks the way it was arranged.
+            WcaLayoutModel model = loadLayoutModel();
+            int columns = layoutColumns();
+            if (columns == 1) {
+                for (String sid : model.visibleIn("L", 1)) {
                     Runnable r = parts.get(sid);
-                    if (r != null && !hidden.contains(sid)) r.run();
+                    if (r != null) r.run();
                 }
             } else {
-                // tablets and landscape: two columns side by side like the website (a narrow left one and a wide right one);
-                // each part goes in the column it was given on the website (L = left, M and R = right)
                 LinearLayout cols = new LinearLayout(requireContext());
                 cols.setOrientation(LinearLayout.HORIZONTAL);
                 cols.setBaselineAligned(false);
-                LinearLayout left = new LinearLayout(requireContext()), right = new LinearLayout(requireContext());
-                left.setOrientation(LinearLayout.VERTICAL);
-                right.setOrientation(LinearLayout.VERTICAL);
-                LinearLayout.LayoutParams lpL = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 4f);
-                LinearLayout.LayoutParams lpR = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 6f);
-                lpL.rightMargin = ui.dp(6);
-                lpR.leftMargin = ui.dp(6);
-                cols.addView(left, lpL);
-                cols.addView(right, lpR);
-                org.json.JSONObject colJson;
-                try {
-                    colJson = new org.json.JSONObject(layoutPrefs().getString("col", "{}"));
-                } catch (Exception e) {
-                    colJson = new org.json.JSONObject();
-                }
+                String[] letters = columns == 2 ? new String[]{"L", "R"} : new String[]{"L", "M", "R"};
                 LinearLayout saved = body;
                 body.addView(cols, ui.matchWrap(0, 0, 0, 0));
-                for (String sid : layoutOrder()) {
-                    Runnable r = parts.get(sid);
-                    if (r == null || hidden.contains(sid)) continue;
-                    body = "L".equals(WcaLayout.normalizeColumn(sid, colJson.optString(sid, null))) ? left : right;
-                    try {
-                        r.run();
-                    } finally {
-                        body = saved;
+                int added = 0;
+                for (String letter : letters) {
+                    List<String> ids = model.visibleIn(letter, columns);
+                    if (ids.isEmpty()) continue;      // an empty column gives its room to the others
+                    LinearLayout column = new LinearLayout(requireContext());
+                    column.setOrientation(LinearLayout.VERTICAL);
+                    float weight = columns == 2 ? ("L".equals(letter) ? 4f : 6f) : ("R".equals(letter) ? 4f : 3f);
+                    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight);
+                    clp.leftMargin = added == 0 ? 0 : ui.dp(6);
+                    cols.addView(column, clp);
+                    added++;
+                    for (String sid : ids) {
+                        Runnable r = parts.get(sid);
+                        if (r == null) continue;
+                        body = column;
+                        try {
+                            r.run();
+                        } finally {
+                            body = saved;
+                        }
                     }
                 }
             }
@@ -2757,6 +3126,7 @@ public class WcaResultsFragment extends Fragment {
         if (body == null) return;
         peopleHomeShown = true;
         onProfile = false;
+            editing = false;
         openId = null;
         body.removeAllViews();
         footer.setText("");
@@ -2899,6 +3269,7 @@ public class WcaResultsFragment extends Fragment {
     /** The competition page: details, competitors and psych sheets, events, schedule and podiums. */
     private void showCompetitionPage(final String cid, final String name) {
         onProfile = false;
+            editing = false;
         compHomeShown = false;
         store.addRecentComp(cid, name);
         body.removeAllViews();

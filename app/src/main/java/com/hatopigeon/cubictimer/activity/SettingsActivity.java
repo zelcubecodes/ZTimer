@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
@@ -104,6 +105,33 @@ public class SettingsActivity extends AppCompatActivity {
         }
 
         InsetsUtils.applySafeInsetsPadding(findViewById(R.id.activity_settings), false);
+
+        // After turning the screen from wide to narrow there is no detail pane any more: drop that fragment, or the
+        // fragment manager would try to put it into a container that does not exist.
+        if (savedInstanceState != null && findViewById(R.id.settings_detail_container) == null) {
+            androidx.fragment.app.Fragment stale = getSupportFragmentManager().findFragmentByTag("fragment_detail");
+            if (stale != null) getSupportFragmentManager().beginTransaction().remove(stale).commitNowAllowingStateLoss();
+        }
+    }
+
+    /** True when the screen is wide enough for the two-pane layout (the list on the left, the opened section on the right). */
+    public boolean isTwoPane() {
+        return findViewById(R.id.settings_detail_container) != null;
+    }
+
+    /** Shows one settings section (identified by its PreferenceScreen key) in the right-hand pane. */
+    public void showDetail(String screenKey) {
+        if (!isTwoPane() || screenKey == null) return;
+        SettingsFragment detail = new SettingsFragment();
+        Bundle args = new Bundle();
+        args.putBoolean(SettingsFragment.ARG_DETAIL, true);
+        args.putString(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, screenKey);
+        detail.setArguments(args);
+        getSupportFragmentManager().beginTransaction()
+                .replace(R.id.settings_detail_container, detail, "fragment_detail")
+                .commitAllowingStateLoss();
+        View empty = findViewById(R.id.settings_detail_empty);
+        if (empty != null) empty.setVisibility(View.GONE);
     }
 
     public void onRecreateRequired() {
@@ -123,6 +151,13 @@ public class SettingsActivity extends AppCompatActivity {
     }
 
     public static class SettingsFragment extends PreferenceFragmentCompat {
+
+        /** Argument: this fragment is the right-hand pane of the two-pane layout (it shows one section). */
+        static final String ARG_DETAIL = "detail_pane";
+
+        private boolean isDetailPane() {
+            return getArguments() != null && getArguments().getBoolean(ARG_DETAIL, false);
+        }
 
         // Variables used to handle back button behavior
         // Stores last PreferenceScreen opened
@@ -358,15 +393,25 @@ public class SettingsActivity extends AppCompatActivity {
                 }
             }
 
-            mainScreen = getPreferenceScreen();
+            // In the right-hand pane the opened section is the whole page: there is no "main" screen to go back to
+            mainScreen = isDetailPane() ? null : getPreferenceScreen();
+            if (isDetailPane()) return;
 
             // Optionally jump straight to one sub-screen (for example the background image settings)
             String openScreen = requireActivity().getIntent().getStringExtra(EXTRA_OPEN_SCREEN);
             if (openScreen != null && lastPreferenceScreen == null) {
                 Preference target = findPreference(openScreen);
                 if (target instanceof PreferenceScreen) {
-                    lastPreferenceScreen = mainScreen;
-                    setPreferenceScreen((PreferenceScreen) target);
+                    if (((SettingsActivity) requireActivity()).isTwoPane()) {
+                        // wide screen: the section opens in the right-hand pane
+                        final String key = target.getKey();
+                        new Handler(Looper.getMainLooper()).post(() -> {
+                            if (isAdded()) ((SettingsActivity) requireActivity()).showDetail(key);
+                        });
+                    } else {
+                        lastPreferenceScreen = mainScreen;
+                        setPreferenceScreen((PreferenceScreen) target);
+                    }
                 }
             }
         }
@@ -498,6 +543,11 @@ public class SettingsActivity extends AppCompatActivity {
 
         @Override
         public void onNavigateToScreen(PreferenceScreen preferenceScreen) {
+            if (!isDetailPane() && ((SettingsActivity) requireActivity()).isTwoPane() && preferenceScreen.getKey() != null) {
+                // wide screen: the list stays where it is and the section opens next to it
+                ((SettingsActivity) requireActivity()).showDetail(preferenceScreen.getKey());
+                return;
+            }
             lastPreferenceScreen = getPreferenceScreen();
             setPreferenceScreen(preferenceScreen);
         }

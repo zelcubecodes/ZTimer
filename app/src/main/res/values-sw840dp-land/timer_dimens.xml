@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Large tablet in landscape -->
+<resources>
+    <dimen name="timer_text_max">216sp</dimen>
+    <dimen name="timer_panel_width">420dp</dimen>
+    <dimen name="timer_land_img_w">290dp</dimen>
+    <dimen name="timer_land_img_h">232dp</dimen>
+    <dimen name="timer_land_img_margin">65dp</dimen>
+    <dimen name="timer_side_margin">32dp</dimen>
+    <dimen name="timer_chrono_height">300dp</dimen>
+    <item name="timer_text_scale" format="float" type="dimen">2.4</item>
+    <dimen name="timer_land_spacer_h">240dp</dimen>
+</resources>

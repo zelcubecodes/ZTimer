@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sizes of the timer screen. These are the phone values (the screen looked exactly like this before they were resources).
+     values-sw600dp and values-sw840dp make everything larger and roomier on tablets. -->
+<resources>
+    <dimen name="timer_text_max">90sp</dimen>
+    <dimen name="timer_side_margin">8dp</dimen>
+    <dimen name="timer_chrono_side">32dp</dimen>
+    <dimen name="timer_chrono_height">140dp</dimen>
+    <dimen name="timer_diff_offset">-32dp</dimen>
+    <dimen name="timer_diff_text">16sp</dimen>
+    <dimen name="timer_lap_text">16sp</dimen>
+    <dimen name="timer_stats_text">12sp</dimen>
+    <dimen name="timer_stats_margin">16dp</dimen>
+    <dimen name="timer_img_w">84dp</dimen>
+    <dimen name="timer_img_h">68dp</dimen>
+    <dimen name="timer_qa_pad">30dp</dimen>
+    <!-- the biggest size of the time (the code multiplies its own 90sp by this) -->
+    <item name="timer_text_scale" format="float" type="dimen">1.0</item>
+    <!-- used by the landscape tablet layout only -->
+    <dimen name="timer_panel_width">0dp</dimen>
+    <dimen name="timer_land_img_w">0dp</dimen>
+    <dimen name="timer_land_img_h">0dp</dimen>
+    <dimen name="timer_land_img_margin">0dp</dimen>
+    <dimen name="timer_land_spacer_h">0dp</dimen>
+</resources>

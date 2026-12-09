@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Large tablets (840dp and wider) -->
+<resources>
+    <dimen name="timer_text_max">189sp</dimen>
+    <dimen name="timer_side_margin">140dp</dimen>
+    <dimen name="timer_chrono_side">64dp</dimen>
+    <dimen name="timer_chrono_height">280dp</dimen>
+    <dimen name="timer_diff_offset">-58dp</dimen>
+    <dimen name="timer_diff_text">24sp</dimen>
+    <dimen name="timer_lap_text">24sp</dimen>
+    <dimen name="timer_stats_text">18sp</dimen>
+    <dimen name="timer_stats_margin">48dp</dimen>
+    <dimen name="timer_img_w">170dp</dimen>
+    <dimen name="timer_img_h">136dp</dimen>
+    <dimen name="timer_qa_pad">58dp</dimen>
+    <item name="timer_text_scale" format="float" type="dimen">2.1</item>
+</resources>

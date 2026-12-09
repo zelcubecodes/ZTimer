@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tablets (600dp and wider): a bigger, roomier timer screen -->
+<resources>
+    <dimen name="timer_text_max">153sp</dimen>
+    <dimen name="timer_side_margin">56dp</dimen>
+    <dimen name="timer_chrono_side">48dp</dimen>
+    <dimen name="timer_chrono_height">220dp</dimen>
+    <dimen name="timer_diff_offset">-46dp</dimen>
+    <dimen name="timer_diff_text">20sp</dimen>
+    <dimen name="timer_lap_text">20sp</dimen>
+    <dimen name="timer_stats_text">16sp</dimen>
+    <dimen name="timer_stats_margin">32dp</dimen>
+    <dimen name="timer_img_w">140dp</dimen>
+    <dimen name="timer_img_h">112dp</dimen>
+    <dimen name="timer_qa_pad">46dp</dimen>
+    <item name="timer_text_scale" format="float" type="dimen">1.7</item>
+</resources>
