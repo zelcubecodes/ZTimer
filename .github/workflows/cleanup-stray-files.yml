@@ -1,0 +1,73 @@
+name: Clean up stray files
+# One-time tidy-up. Some files were uploaded loose into the main folder instead of their own folders. The real copies are
+# already in the right place (the build uses those), so these loose copies are only clutter. This removes them and moves
+# two notes into docs/. It touches nothing else (it leaves build-apk.yml alone: that one you move into .github/workflows yourself). Run it once from the Actions tab, then you can delete this workflow.
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Remove the loose copies (main folder only)
+        run: |
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            if [ -f "./$f" ]; then git rm -q -- "./$f" && echo "removed $f"; fi
+          done <<'LIST'
+          AndroidManifest.xml
+          DatabaseHandler.java
+          MainActivity.java
+          SelectionTracker.java
+          SelectionTrackerTest.java
+          SettingsSync.java
+          Solve.java
+          SolveDiff.java
+          SolveDiffTest.java
+          SyncDialog.java
+          SyncIdentity.java
+          SyncManager.java
+          SyncReconciler.java
+          SyncReconcilerTest.java
+          TTIntent.java
+          TimeCursorAdapter.java
+          TimerFragment.java
+          TimerFragmentMain.java
+          TimerListFragment.java
+          WcaLayout.java
+          WcaLayoutTest.java
+          WcaProgressChart.java
+          WcaResultsFragment.java
+          WcaStore.java
+          backup_rules.xml
+          bar_js.py
+          bar_test.py
+          cust_test.py
+          data_extraction_rules.xml
+          download
+          fragment_timer (1).xml
+          fragment_timer.xml
+          graph_test.py
+          hs_test.py
+          ic_eye_off.xml
+          ic_eye_on.xml
+          item_qa_buttons.xml
+          pb_shot.py
+          region-picker.test.js
+          settings-stars.test.js
+          sync-web.test.js
+          trainer-names.test.js
+          trainer_shot.py
+          ztimer_cleanup_duplicates.sql
+          ztimer_duplicates_report.sql
+          ztimer_sync.sql
+          LIST
+          mkdir -p docs
+          [ -f SIGNING.md ] && git mv SIGNING.md docs/SIGNING.md || true
+          [ -f MIGRATING-USERS.md ] && git mv MIGRATING-USERS.md docs/MIGRATING-USERS.md || true
+      - name: Save
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --cached --quiet; then echo "Nothing to clean up."; else git commit -q -m "Remove files that were uploaded to the wrong place" && git push; fi
