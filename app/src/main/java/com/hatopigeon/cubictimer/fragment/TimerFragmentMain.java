@@ -1281,7 +1281,8 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
         if (trainer) {
             updateTrainerHeader();
             fade(navButtonHistory, false);
-            fade(navButtonBluetooth, false);
+            // the Bluetooth timer works in the trainer too (it drives whichever timer is showing)
+            fade(navButtonBluetooth, smartTimerEnabled);
             fade(puzzleNumber, false);
             return;
         }
@@ -1411,8 +1412,9 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
     }
 
     private void updateBluetoothButton() {
-        if (currentPage == TIMER_PAGE) {
-            if (!smartTimerEnabled || isTimeDisabled(currentPuzzle)) {
+        if (currentPage == TIMER_PAGE || currentPage == TRAINER_PAGE) {
+            // the trainer has its own puzzle, so the Timer tab's puzzle (for example multi-blind) does not decide there
+            if (!smartTimerEnabled || (currentPage == TIMER_PAGE && isTimeDisabled(currentPuzzle))) {
                 navButtonBluetooth.animate()
                         .withStartAction(() -> navButtonBluetooth.setEnabled(false))
                         .alpha(0)

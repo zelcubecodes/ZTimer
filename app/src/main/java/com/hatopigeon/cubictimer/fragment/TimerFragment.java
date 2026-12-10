@@ -569,6 +569,34 @@ public class TimerFragment extends BaseFragment
         return isTrainerMode() == onTrainerPage;
     }
 
+    /**
+     * The timer (this one, or the other one of the Timer and Trainer tabs) whose tab is showing right now, or null when
+     * neither is (for example on the times list). An external timer is connected through one of them but drives this one.
+     */
+    private TimerFragment visibleTimer() {
+        TimerFragmentMain main = findMain();
+        if (main == null) return isOnOwnPage() ? this : null;
+        for (Fragment f : main.getChildFragmentManager().getFragments()) {
+            if (f instanceof TimerFragment && f.isAdded() && ((TimerFragment) f).isOnOwnPage()) {
+                return (TimerFragment) f;
+            }
+        }
+        return null;
+    }
+
+    /** The other timer fragment, if the Bluetooth timer is connected through that one instead of this one. */
+    private TimerFragment bleConnectedElsewhere() {
+        TimerFragmentMain main = findMain();
+        if (main == null) return null;
+        for (Fragment f : main.getChildFragmentManager().getFragments()) {
+            if (f instanceof TimerFragment && f != this && f.isAdded()) {
+                TimerFragment t = (TimerFragment) f;
+                if (t.bleClientManager != null && t.bleClientManager.isConnected()) return t;
+            }
+        }
+        return null;
+    }
+
     /** True if this timer's own tab is the one showing. Used by the external timer handlers. */
     private boolean isOnOwnPage() {
         TimerFragmentMain main = findMain();
@@ -3040,6 +3068,13 @@ public class TimerFragment extends BaseFragment
             return;
         }
 
+        // Connected through the other timer (Timer tab <-> Trainer tab)? Then the button disconnects it, like it does here.
+        TimerFragment holder = bleConnectedElsewhere();
+        if (holder != null) {
+            holder.disconnectBle();
+            return;
+        }
+
         if (isScanning) {
             Log.d(TAG, "BLE Scan : " + "canceled due to scanning");
             return;
@@ -3676,8 +3711,11 @@ public class TimerFragment extends BaseFragment
                 && PuzzleUtils.isInspectionEnabled(currentPuzzle);
         final int inspectionTime = Prefs.getInt(R.string.pk_inspection_time, 15);
 
-        // If current page is not TIMER, do nothing
-        if (!isOnOwnPage()) {
+        // The Bluetooth timer is connected through one of the two timers (the Timer tab's or the Trainer tab's), but it
+        // drives whichever of them is on screen. When neither is showing (the list, the graph...) nothing happens.
+        TimerFragment target = visibleTimer();
+        if (target != this) {
+            if (target != null) target.updateGanTimer(state, time);
             return;
         }
 
