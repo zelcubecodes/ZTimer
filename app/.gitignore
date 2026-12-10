@@ -1,2 +1,11 @@
 /build
 /release
+# signing keys and anything that can unlock them: never commit these
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.b64
+keystore.properties
+SECRETS*.txt
+ZTimer-SIGNING-PRIVATE*
