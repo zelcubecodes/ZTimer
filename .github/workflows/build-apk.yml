@@ -1,26 +1,107 @@
-- name: Verify the signature
-  run: |
-    set -e
-    apk=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
-    apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
 
-    # Capture both stdout and stderr because apksigner may print certificate details to stderr.
-    "$apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/certs.txt" 2>&1
+name: Build release APK
 
-    cat "$RUNNER_TEMP/certs.txt"
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
 
-    got=$(sed -nE 's/.*Signer #1 certificate SHA-256 digest: *([0-9A-Fa-f]+).*/\1/p' "$RUNNER_TEMP/certs.txt" | head -n 1 | tr 'A-F' 'a-f')
-    want=$(echo "$ZT_EXPECTED_CERT_SHA256" | tr -d ' ')
+jobs:
+  build:
+    runs-on: ubuntu-latest
 
-    if [ "$got" = "$ZT_REVOKED_CERT_SHA256" ]; then
-      echo "::error::The APK is signed with the OLD, compromised key. It must never be used."
-      exit 1
-    fi
+    env:
+      ZT_KEYSTORE_B64: ${{ secrets.ZT_KEYSTORE_B64 }}
+      ZT_STOREPASSWORD: ${{ secrets.ZT_STOREPASSWORD }}
+      ZT_KEYALIAS: ${{ secrets.ZT_KEYALIAS }}
+      ZT_KEYPASSWORD: ${{ secrets.ZT_KEYPASSWORD }}
+      ZT_EXPECTED_CERT_SHA256: "1F10BE370711257FF3096746EA43BE6D4DD2BF48AAE8D57593DF43E34CC401B4"
 
-    if [ "$got" != "$want" ]; then
-      echo "::error::The APK is not signed with the ZTimer release key (certificate $got)."
-      exit 1
-    fi
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    echo "Signed with the ZTimer release key."
-    cp "$apk" ZTimer.apk
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure release signing
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for secret in ZT_KEYSTORE_B64 ZT_STOREPASSWORD ZT_KEYALIAS ZT_KEYPASSWORD; do
+            if [ -z "${!secret:-}" ]; then
+              echo "::error::Missing GitHub Actions secret: $secret"
+              exit 1
+            fi
+          done
+
+          KEYSTORE="$RUNNER_TEMP/ztimer-release.jks"
+
+          printf '%s' "$ZT_KEYSTORE_B64" | base64 --decode > "$KEYSTORE"
+
+          test -s "$KEYSTORE"
+
+          echo "ZT_STOREFILE=$KEYSTORE" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --stacktrace
+
+      - name: Verify release signature
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APK=$(find app/build/outputs/apk/release -name "*.apk" -print -quit)
+
+          if [ -z "$APK" ]; then
+            echo "::error::Release APK not found."
+            exit 1
+          fi
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+
+          "$APKSIGNER" verify --verbose --print-certs "$APK" \
+            > "$RUNNER_TEMP/certs.txt" 2>&1
+
+          cat "$RUNNER_TEMP/certs.txt"
+
+          GOT=$(sed -nE 's/.*Signer #1 certificate SHA-256 digest: *([0-9A-Fa-f]+).*/\1/p' \
+            "$RUNNER_TEMP/certs.txt" | head -n 1 | tr 'A-F' 'a-f')
+
+          WANT=$(echo "$ZT_EXPECTED_CERT_SHA256" | tr -d ' :' | tr 'A-F' 'a-f')
+
+          if [ -z "$GOT" ]; then
+            echo "::error::Could not extract APK certificate fingerprint."
+            exit 1
+          fi
+
+          if [ "$GOT" != "$WANT" ]; then
+            echo "::error::APK was not signed with the expected ZTimer release key."
+            echo "Expected: $WANT"
+            echo "Actual:   $GOT"
+            exit 1
+          fi
+
+          echo "Release certificate verified successfully."
+          cp "$APK" ZTimer.apk
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZTimer-apk
+          path: ZTimer.apk
+          if-no-files-found: error
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/ztimer-release.jks"
