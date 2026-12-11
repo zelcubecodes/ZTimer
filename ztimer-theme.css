@@ -35,9 +35,9 @@ html:not(.m) .times:hover,html:not(.m) .click:hover,.times:active,.click:active{
 .selected{background:rgba(255,215,64,.25)!important}
 /* dialogs and popups: white cards like the app */
 .dialog,.popup{background:var(--zt-surface)!important;color:var(--zt-ink)!important;border:0!important;border-radius:20px!important;box-shadow:0 12px 40px rgba(0,0,80,.45)!important}
-.dialog *,.popup *{border-color:#e3e6f2!important}
+.dialog *,.popup *{border-color:var(--zt-line)!important}
 .dialog,.dialog table,.dialog td,.dialog th,.dialog span,.dialog div,.popup,.popup span,.popup div{color:var(--zt-ink)}
-.dialog .click,.dialog a,.popup .click,.popup a{color:#1959ff!important}
+.dialog .click,.dialog a,.popup .click,.popup a{color:var(--zt-link)!important}
 .dialog input[type=text],.dialog select,.dialog textarea,.popup input,.popup select{color:var(--zt-ink)!important;background:var(--zt-surface2)!important;border:1px solid var(--zt-line)!important;border-radius:10px!important}
 .dialog input[type=button],.dialog .buttonOK,.popup input[type=button]{color:var(--zt-onlink)!important;background:var(--zt-link)!important;border:0!important;border-radius:12px!important;padding:6px 16px!important;font-weight:700}
 .dialog .mybutton,.dialog .tab{color:var(--zt-ink)!important}
@@ -143,8 +143,8 @@ html:not(.m) #zactionbar{left:214px}
 /* scramble: white card with dark text */
 #scrambleDiv{top:72px!important;background:var(--zt-surface)!important;color:var(--zt-ink)!important;border:0!important;border-radius:14px!important;box-shadow:0 3px 10px rgba(0,0,60,.25)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.m #scrambleDiv{left:8px!important;right:8px!important;width:auto!important}
-#scrambleDiv,#scrambleDiv *{color:var(--zt-ink)!important;border-color:#e3e6f2!important}
-#scrambleDiv .click,#scrambleDiv a{color:#1959ff!important}
+#scrambleDiv,#scrambleDiv *{color:var(--zt-ink)!important;border-color:var(--zt-line)!important}
+#scrambleDiv .click,#scrambleDiv a{color:var(--zt-link)!important}
 #scrambleDiv select,#scrambleDiv input[type=text]{background:var(--zt-surface2)!important;color:var(--zt-ink)!important;border:1px solid var(--zt-line)!important;border-radius:10px!important}
 #scrambleDiv input.icon{color:var(--zt-ink)!important;background:transparent!important;border:0!important}
 #scrambleTxt{font-family:'Quicksand','Segoe UI',Roboto,Arial,sans-serif!important;font-weight:600!important}
@@ -947,10 +947,6 @@ html.zt-dark .zsync-hint.ok,html.zt-dark .zsync-stat.ok{color:#9db4ff!important}
 
 /* tap the scramble picture to see it big */
 #toolsDiv>div:first-of-type img,#toolsDiv>div:first-of-type canvas,#toolsDiv>div:first-of-type svg{cursor:zoom-in}
-.zzoom{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(10,12,40,0);cursor:zoom-out;transition:background .22s}
-.zzoom.on{background:rgba(10,12,40,.62)}
-.zzoom img{max-width:92vw;max-height:84vh;background:#fff;border-radius:18px;padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.5);transform:scale(.72);opacity:0;transition:transform .28s cubic-bezier(.2,1.2,.3,1),opacity .2s}
-.zzoom.on img{transform:scale(1);opacity:1}
 
 /* sync: hide and show the code */
 .zsync-code.hid{letter-spacing:.12em;opacity:.85}
@@ -1406,10 +1402,9 @@ html.zp-bar .za-input{display:none!important}
 .zsbar:not(.zselbar) .zbtn,.zsbar:not(.zselbar) .zbtn .zi{color:#1b1b2f!important}
 .zsbar:not(.zselbar) .zsb-sep{background:#d9ddee!important}
 
-/* the scramble picture, big: style.css hides every img, so the zoom image is shown explicitly; it grows in like in the app */
-.zzoom img{display:block!important;width:auto;height:auto;min-width:min(78vw,520px);object-fit:contain;transform:scale(.4);opacity:0;transition:transform .32s cubic-bezier(.2,1.1,.3,1),opacity .2s}
-.zzoom.on img{transform:scale(1);opacity:1}
-@media (prefers-reduced-motion:reduce){.zzoom img{transition:opacity .15s;transform:none}}
+/* the scramble picture, big: same as the app, no dimming, blur, card or shadow. The picture is moved from its spot by script. style.css hides every img, so it is shown explicitly. */
+.zzoom{position:fixed;inset:0;z-index:100000;background:transparent;cursor:zoom-out}
+.zzoom img{display:block!important;position:absolute;transform-origin:0 0;max-width:none;object-fit:contain;will-change:transform}
 
 /* competitor page: independent columns; the side columns stay in view while the wide one scrolls */
 .zw-pp{display:flex;align-items:flex-start;gap:14px}
@@ -1578,3 +1573,25 @@ html.zt-dark .zw-rpop{background:#1f1f1f}
 .zapp .zapp-trainer{height:min(600px,84vh);max-height:none;display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 .zapp .zapp-trainer .zapp-head,.zapp .zapp-trainer .ztr-tabs{flex:none}
 .zapp .zapp-trainer .ztr-grid{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+
+/* csTimer paints the case-group bars of the case-selection dialog with a fixed palette colour (pale pink); on dark themes the text became light on pink and unreadable. They follow the theme now. */
+.dialog .sflt div.sgrp,.popup .sflt div.sgrp{background:var(--zt-surface2)!important;color:var(--zt-ink)!important;border-radius:10px;margin:6px 4px 2px}
+.dialog .sflt div.sgrp *,.popup .sflt div.sgrp *{color:var(--zt-ink)!important}
+.dialog .sflt div.sgrp .click,.popup .sflt div.sgrp .click{color:var(--zt-link)!important}
+.dialog .sflt label,.dialog .sflt .bimg{color:var(--zt-ink)!important}
+
+/* ---- per-scramble settings: the round button at the bottom left of the scramble card, and its pop-up ---- */
+#scrambleDiv input.icon.icon{display:none!important}
+.zscrl{position:absolute;left:8px;bottom:5px;display:flex}
+.zscrl .zsb{width:34px;height:34px}
+html.zt-silent .dialog,html.zt-silent .dialog *{visibility:hidden!important;transition:none!important;animation:none!important}
+.zscr-set{margin:4px 0;padding:0;box-shadow:none!important;background:transparent!important;border:0!important}
+.zscr-set .zopt{margin:0}
+.zapp-head .zscr-name{margin-left:auto;font-size:13px;font-weight:600;color:var(--zt-muted);align-self:center}
+.zstep{display:flex;align-items:center;gap:6px;flex:none;margin-left:auto}
+.zstep-row{display:flex;align-items:center;gap:12px}
+.zstep-row .zo-t{flex:1 1 auto;min-width:0}
+.zstep-b{width:34px;height:34px;border:0;border-radius:50%;background:var(--zt-press);color:var(--zt-link);font:600 20px/1 Quicksand,'Segoe UI',Roboto,Arial,sans-serif;cursor:pointer;padding:0;transition:transform .12s ease,background .15s ease}
+.zstep-b:active{transform:scale(.92)}
+.zstep .zstep-in{width:54px!important;min-width:0;flex:0 0 54px;box-sizing:border-box;margin:0;height:34px;text-align:center;border:1px solid var(--zt-line);border-radius:10px;background:var(--zt-surface2);color:var(--zt-ink);font:600 16px Quicksand,'Segoe UI',Roboto,Arial,sans-serif;outline:0;transition:border-color .15s ease}
+.zstep-in:focus{border-color:var(--zt-link)}

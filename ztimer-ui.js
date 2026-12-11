@@ -70,13 +70,16 @@
     if (sc && contrastOf(sc, surface) >= 4.5) ink = sc;
     return { light: light, dark: dark, bar: '#' + t[3], vars: {
       '--zt-a': '#' + t[1], '--zt-b': '#' + t[2], '--zt-bar': '#' + t[3], '--zt-tab': '#' + t[4], '--zt-amber': '#' + t[5],
-      '--zt-fg': textColor(t, light), '--zt-onlink': '#ffffff', '--zt-link': dark ? '#5b8cff' : '#2962ff',
+      '--zt-fg': textColor(t, light), '--zt-onlink': dark ? '#0b1226' : '#ffffff', '--zt-link': dark ? '#5b8cff' : '#2962ff',
       '--zt-surface': surface, '--zt-surface2': dark ? '#2b2b2b' : '#f2f4fb', '--zt-line': dark ? '#333333' : '#e6e9f5', '--zt-ink': ink,
       '--zt-glass': light ? 'rgba(0,0,0,.07)' : (dark ? 'rgba(255,255,255,.08)' : 'rgba(10,12,90,.30)'),
       '--zt-shadow': light ? 'none' : '0 4px 24px rgba(0,0,40,.35)', '--zt-shadow2': light ? 'none' : '0 1px 6px rgba(0,0,40,.35)' } };
   }
   function textColor(t, light) {
-    return styleColor() || (light ? '#161616' : '#ffffff');
+    var sc = styleColor(); if (sc) return sc;
+    /* white text is used unless it would be hard to read on this theme's bars and gradient (Pinky Promises, Wandy Dusk, Tantalizing Torange) */
+    if (!light) { var low = [t[1], t[2], t[3], t[4]].some(function (h) { return contrastOf('ffffff', h) < 3.5; }); if (low) return '#161616'; }
+    return light ? '#161616' : '#ffffff';
   }
   function applyTheme(i, save) {
     var t = THEMES[i] || THEMES[0], v = themeVars(t), root = document.documentElement;
@@ -871,12 +874,45 @@
   }
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsPut(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  /* tap the scramble picture to see it big */
-  function openZoom(src) {
-    $('.zzoom').remove();
-    var ov = $('<div class="zzoom" role="dialog" aria-label="Scramble picture"></div>').append($('<img alt="Scramble">').attr('src', src)).appendTo('body');
-    function close() { ov.removeClass('on'); setTimeout(function () { ov.remove(); }, 200); $(document).off('keydown.zzoom'); }
-    requestAnimationFrame(function () { ov.addClass('on'); });
+  /* tap the scramble picture to see it big. Same as the app (zoomImageFromThumb): no dimming, blur or card;
+     the picture just grows from where it is to the free area under the scramble (250 ms, decelerating)
+     and shrinks back to its spot when tapped again. */
+  var zoomAnim = null;
+  function openZoom(src, thumb) {
+    if (zoomAnim) { try { zoomAnim.cancel(); } catch (e) {} zoomAnim = null; }
+    $('.zzoom').each(function () { if (this._zt && this._zt.restore) this._zt.restore(); $(this).remove(); });
+    var start = thumb && thumb.getBoundingClientRect ? thumb.getBoundingClientRect() : null;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var sc = document.getElementById('scrambleDiv'), top = sc ? Math.round(sc.getBoundingClientRect().bottom) : 0;
+    var nav = document.getElementById('zbar'), bot = nav && nav.getClientRects().length ? Math.round(nav.getBoundingClientRect().top) : vh;
+    var area = { l: 0, t: Math.max(0, Math.min(top, vh - 80)), w: vw, h: 0 }; area.h = Math.max(60, bot - area.t);
+    var ar = start && start.width && start.height ? start.width / start.height : 1.5;
+    var fw = area.w, fh = fw / ar;
+    if (fh > area.h) { fh = area.h; fw = fh * ar; }
+    var fl = area.l + (area.w - fw) / 2, ft = area.t + (area.h - fh) / 2;
+    var ov = $('<div class="zzoom" role="dialog" aria-label="Scramble picture"></div>');
+    var img = $('<img alt="Scramble">').attr('src', src).css({ left: fl + 'px', top: ft + 'px', width: fw + 'px', height: fh + 'px' }).appendTo(ov);
+    ov.appendTo('body');
+    var el = img[0], th = thumb && thumb.style ? thumb : null, old = th ? th.style.opacity : '', closing = false;
+    if (th) th.style.opacity = '0';
+    function restore() { if (th) th.style.opacity = old; $(document).off('keydown.zzoom'); }
+    ov[0]._zt = { restore: restore };
+    var reduce = false; try { reduce = window.matchMedia('(prefers-reduced-motion:reduce)').matches; } catch (e) {}
+    var ease = 'cubic-bezier(.33,.67,.67,1)', dur = reduce ? 0 : 250;
+    var from = start ? 'translate(' + (start.left - fl) + 'px,' + (start.top - ft) + 'px) scale(' + (start.width / fw) + ',' + (start.height / fh) + ')' : 'scale(.5)';
+    function run(a, b, done) {
+      if (!el.animate || !dur) { el.style.transform = b; done(); return; }
+      zoomAnim = el.animate([{ transform: a }, { transform: b }], { duration: dur, easing: ease, fill: 'forwards' });
+      zoomAnim.onfinish = function () { zoomAnim = null; done(); };
+      zoomAnim.oncancel = function () { zoomAnim = null; };
+    }
+    run(from, 'none', function () {});
+    function close() {
+      if (closing) return; closing = true;
+      if (zoomAnim) { try { zoomAnim.cancel(); } catch (e) {} zoomAnim = null; }
+      var cur = 'none';
+      run(cur, from, function () { restore(); ov.remove(); });
+    }
     ov.on('click', close); $(document).on('keydown.zzoom', function (e) { if (e.key === 'Escape') close(); });
   }
   /* the picture is a canvas or an svg (not an img), so turn whichever it is into an image first */
@@ -900,7 +936,7 @@
     var t = e.target && e.target.closest ? e.target.closest('#toolsDiv > div:first-of-type img, #toolsDiv > div:first-of-type canvas, #toolsDiv > div:first-of-type svg') : null;
     if (!t || $(t).closest('.zzoom').length) return;
     var s = zoomSource(t.tagName.toLowerCase() === 'svg' || !t.ownerSVGElement ? t : t.ownerSVGElement);
-    if (s) { e.stopPropagation(); openZoom(s); }
+    if (s) { e.stopPropagation(); openZoom(s, t.tagName.toLowerCase() === 'svg' || !t.ownerSVGElement ? t : t.ownerSVGElement); }
   }, true);
   var trFam = -1, trSet = null, trSel = null;
   function getStars() { try { var m = /(?:^|; )ztimerStars=([^;]*)/.exec(document.cookie); return m ? JSON.parse(decodeURIComponent(m[1])) : []; } catch (e) { return []; } }
@@ -1125,7 +1161,78 @@
         card.find('.title > nobr').eq(1).children('span').eq(1).click();
       }).appendTo(box);
     }
+    if (!card.children('.zscrl').length) {
+      $('<div class="zscrl"></div>').append($('<button class="zsb zsb-set" title="Scramble settings" aria-label="Scramble settings"></button>').append(icon('settings')).on('click', function () { openScrambleSettings(); })).appendTo(card);
+    }
+    card.children('.zscrl').toggle(scrRows().length > 0);
     card.find('.zsb-last').toggleClass('off', !spans.eq(0).hasClass('click'));
+  }
+
+  /* ---- Settings of the scramble type that is selected (the little gear at the bottom left of the scramble) ----
+     Each scramble type lists only what it supports. They use csTimer's own scramble code (its "length" box and its properties);
+     the number of cubes / the length is remembered per scramble type, like the app remembers the multi-blind count. */
+  /* official (fixed or random-state) scramblers: csTimer shows a length box for them but it changes nothing, so it is not offered */
+  var NO_LEN = ['555wca', '666wca', '777wca', 'mgmp', 'pyrso'];
+  var BIG_CUBE = /^(444|555|666|777|888|999|101010|111111|r\d{3,})/;
+  function scrDefLen(t) { var d = null; try { scrdata.forEach(function (g) { g[1].forEach(function (q) { if (q[1] === t) d = q[2]; }); }); } catch (e) {} return d; }
+  function scrLenOf(t) { var v = zs('scrLen_' + t), d = scrDefLen(t); return v == null || isNaN(+v) ? d : +v; }
+  /* csTimer keeps the length in a box of its own scramble-options window, so it is set there (the window is hidden for a moment) */
+  function applyScrLen(n) {
+    var g = document.querySelector('#scrambleDiv input.icon'); if (!g || g.disabled) return;
+    $('html').addClass('zt-silent'); g.click();
+    var tries = 0;
+    (function go() {
+      var inp = $('.dialog input[type=text]').first();
+      if (!inp.length) { if (tries++ < 20) { setTimeout(go, 30); return; } $('html').removeClass('zt-silent'); return; }
+      inp.val(n).trigger('change'); $('.dialog .buttonOK').first().click();
+      setTimeout(function () { $('html').removeClass('zt-silent'); }, 120);
+    })();
+  }
+  var scrLenTimer = null;
+  function setScrLen(t, n) { zsSet('scrLen_' + t, n); clearTimeout(scrLenTimer); scrLenTimer = setTimeout(function () { if (kernel.getProp('scrType') === t) applyScrLen(n); }, 350); }
+  /* csTimer puts its length box back to the default whenever the scramble type loads, so the saved length is applied again
+     once the first scramble of that type has arrived (once per load of the type) */
+  var scrSynced = {};
+  function syncScrLen() {
+    var t = kernel.getProp('scrType'), d = scrDefLen(t), v = zs('scrLen_' + t);
+    if (scrSynced[t] || !(d > 0)) return;
+    scrSynced[t] = 1;
+    if (v == null || +v === d || isNaN(+v)) return;
+    applyScrLen(+v);
+  }
+  function stepRow(title, sum, min, max, get, set) {
+    var row = $('<div class="zopt zstep-row"></div>'), text = $('<div class="zo-t"></div>').append($('<b></b>').text(title)), cur = get();
+    if (sum) text.append($('<span></span>').text(sum));
+    var inp = $('<input class="zstep-in" type="text" inputmode="numeric" maxlength="3" aria-label="' + title + '">').val(cur);
+    function put(v) { v = Math.max(min, Math.min(max, Math.round(+v) || min)); inp.val(v); set(v); }
+    var minus = $('<button class="zstep-b" aria-label="Fewer">\u2212</button>').on('click', function () { put((+inp.val() || min) - 1); }),
+      plus = $('<button class="zstep-b" aria-label="More">+</button>').on('click', function () { put((+inp.val() || min) + 1); });
+    inp.on('change', function () { put(inp.val()); }).on('input', function () { this.value = this.value.replace(/\D/g, ''); });
+    return row.append(text, $('<div class="zstep"></div>').append(minus, inp, plus));
+  }
+  function scrRows() {
+    var t = kernel.getProp('scrType'), rows = [], fs = findSet(t);
+    if (fs) {
+      if (caseData(fs[1])) rows.push({ t: 'go', title: 'Choose cases', sum: 'Pick which cases of this set you practise', fn: function () { trSet = fs; trSel = null; show('trainerpick'); } });
+      return rows;
+    }
+    var d = scrDefLen(t);
+    if (d > 0 && NO_LEN.indexOf(t) < 0) {
+      var cubes = t === 'r3ni' || t === 'r3';
+      rows.push({ t: 'step', title: cubes ? 'Number of cubes' : 'Scramble length', sum: cubes ? 'How many scrambles you get at once' : 'Number of moves in the scramble',
+        min: t === 'r3ni' ? 2 : 1, max: 999, get: function () { return scrLenOf(t); }, set: function (v) { setScrLen(t, v); } });
+    }
+    if (t === '444wca') rows.push(kSw('scrFast', 'Fast scrambles', 'Quicker, but not official random-state'));
+    if (BIG_CUBE.test(t)) rows.push(kSel('scrWide', 'Wide move notation', 'How wide moves are written', [['d', 'As generated'], ['w', 'Rw (WCA style)'], ['r', 'r (csTimer style)']]));
+    return rows;
+  }
+  function openScrambleSettings() {
+    var rows = scrRows(); if (!rows.length) return;
+    var cp = currentPuzzle(), d = appDialog('Scramble settings'), list = $('<div class="zocard zscr-set"></div>').appendTo(d.card);
+    d.card.find('.zapp-head').append($('<span class="zscr-name"></span>').text(cp.name));
+    rows.forEach(function (r) { list.append(r.t === 'step' ? stepRow(r.title, r.sum, r.min, r.max, r.get, r.set) : appRow(r, d.card)); });
+    d.card.append($('<div class="zm-btns"></div>').append($('<button class="zm-btn pri">Done</button>').on('click', d.close)));
+    d.ov.addClass('zscr-modal');
   }
   function placeCorners() { if (cornerR) cornerR.css('right', ''); }
 
@@ -1353,11 +1460,14 @@
     lastSig = '';
   }
   /* row builders for the app-style settings: every row has a title, a summary and a getter / setter */
-  function kSw(key, title, sum) { return { t: 'sw', title: title, sum: sum, get: function () { return !!kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return kernel.getProp(key) !== undefined; } }; }
+  /* Settings that exist and keep their saved values but currently do nothing on the website (the scramble card and the picture thumbnail are sized by the theme).
+     They are not shown. Remove a key from this list to show its row again when the customisation overhaul brings them back. */
+  var DORMANT = { scrSize: 1, scrAlign: 1, scrMono: 1, imgSize: 1 };
+  function kSw(key, title, sum) { return { t: 'sw', title: title, sum: sum, get: function () { return !!kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
   function zSw(key, title, sum) { return { t: 'sw', title: title, sum: sum, get: function () { return !!zs(key); }, set: function (v) { zsSet(key, v); } }; }
   function cSw(title, sum, get, set) { return { t: 'sw', title: title, sum: sum, get: get, set: set }; }
-  function kNum(key, title, sum, min, max) { return { t: 'num', title: title, sum: sum, min: min, max: max, get: function () { return +kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return kernel.getProp(key) !== undefined; } }; }
-  function kSel(key, title, sum, opts) { return { t: 'sel', title: title, sum: sum, opts: opts, get: function () { return kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return kernel.getProp(key) !== undefined; } }; }
+  function kNum(key, title, sum, min, max) { return { t: 'num', title: title, sum: sum, min: min, max: max, get: function () { return +kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
+  function kSel(key, title, sum, opts) { return { t: 'sel', title: title, sum: sum, opts: opts, get: function () { return kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
   function goRow(title, sum, fn) { return { t: 'go', title: title, sum: sum, fn: fn }; }
   function pickBgImage() {
     var f = $('<input type="file" accept="image/*" style="display:none">').appendTo('body');
@@ -1434,7 +1544,36 @@
         goRow('About and feedback', 'Credits, licence and links', function () { $('#leftbar .c5').click(); })]]]]
   ];
   var optQuery = '';
+  /* Tools that duplicate something ZTimer already has (or that nobody uses here) are hidden from the Tools lists.
+     Their code stays in cstimer.js so they can be brought back later by removing a name from this list. */
+  var HIDDEN_TOOLS = ['cfm', 'stats', 'trend', 'distribution', '7', 'trainstat', 'wca', 'giikerutil', 'mtrnm', 'syncseed'];
+  var TOOL_SWAP = { stats: 'hugestats', distribution: 'dlystat' };
+  var toolsBusy = false;
+  function cleanTools() {
+    if (toolsBusy) return; toolsBusy = true;
+    try {
+      var cur = null; try { cur = JSON.parse(kernel.getProp('toolsfunc')); } catch (e) {}
+      if (cur && cur.length) {
+        var fixed = cur.map(function (v, i) { return HIDDEN_TOOLS.indexOf(String(v)) < 0 ? v : (TOOL_SWAP[v] && cur.indexOf(TOOL_SWAP[v]) < 0 ? TOOL_SWAP[v] : (cur.indexOf('image') < 0 && i === 0 ? 'image' : 'scrgen')); });
+        /* no tool twice in a row of slots */
+        fixed = fixed.map(function (v, i) { return fixed.indexOf(v) === i ? v : ['image', 'scrgen', 'hugestats', 'dlystat'].filter(function (x) { return fixed.indexOf(x) < 0; })[0] || v; });
+        if (JSON.stringify(fixed) !== JSON.stringify(cur)) kernel.setProp('toolsfunc', JSON.stringify(fixed));
+      }
+      $('#toolsDiv select').each(function () {
+        var sel = this;
+        $(sel).find('option').each(function () { if (HIDDEN_TOOLS.indexOf(this.value) >= 0 && !this.selected) $(this).remove(); });
+      });
+    } catch (e) {}
+    toolsBusy = false;
+  }
+  var toolsTimer = null;
+  function watchTools() {
+    var host = document.getElementById('toolsDiv'); if (!host || host._ztw) return; host._ztw = 1;
+    new MutationObserver(function () { clearTimeout(toolsTimer); toolsTimer = setTimeout(cleanTools, 30); }).observe(host, { childList: true, subtree: true });
+    cleanTools();
+  }
   function openTools() {
+    watchTools();
     show(mode); $('html').addClass('zt-toolsfull');
     if (!$('#toolsDiv').is(':visible')) $('#leftbar .c6').click();
     if (!$('#ztools-done').length) $('<button id="ztools-done">Done</button>').on('click', function () { $('html').removeClass('zt-toolsfull'); }).appendTo('body');
@@ -2216,7 +2355,13 @@
   }
 
   function init() {
-    applyTheme(savedTheme(), false); applyZs(); migrateScheme(); autoWatch(); autoSoon(2500);
+    applyTheme(savedTheme(), false); applyZs(); migrateScheme(); watchTools();
+    try {
+      kernel.regListener('ztscrlen', 'property', function () { scrSynced = {}; setTimeout(scrambleButtons, 300); }, /^scrType$/);
+      kernel.regListener('ztscrlen2', 'scramble', function () { setTimeout(syncScrLen, 60); });
+    } catch (e) {}
+    /* on page load the first scramble comes from the cache before this listener exists */
+    setTimeout(syncScrLen, 1200); autoWatch(); autoSoon(2500);
     var z = $('#zbar');
     if (!z.length) return;
     bar = z.empty();
