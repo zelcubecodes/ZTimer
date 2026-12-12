@@ -202,7 +202,8 @@ public class MainActivity extends AppCompatActivity
         setTheme(ThemeUtils.getPreferredTheme());
 
         // Set text styling
-        if (!Prefs.getString(R.string.pk_text_style, "default").equals("default")) {
+        if (!Prefs.getString(R.string.pk_text_style, "default").equals("default")
+            && ThemeUtils.isTextStyleReadable(this, ThemeUtils.getPreferredTheme(), ThemeUtils.getPreferredTextStyle())) {
             getTheme().applyStyle(ThemeUtils.getPreferredTextStyle(), true);
         }
 

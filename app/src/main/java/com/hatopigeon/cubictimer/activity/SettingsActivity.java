@@ -80,7 +80,8 @@ public class SettingsActivity extends AppCompatActivity {
 
         // Same theme and text colour as the rest of the app (it used to be a fixed white theme)
         setTheme(ThemeUtils.getPreferredTheme());
-        if (!Prefs.getString(R.string.pk_text_style, "default").equals("default")) {
+        if (!Prefs.getString(R.string.pk_text_style, "default").equals("default")
+            && ThemeUtils.isTextStyleReadable(this, ThemeUtils.getPreferredTheme(), ThemeUtils.getPreferredTextStyle())) {
             getTheme().applyStyle(ThemeUtils.getPreferredTextStyle(), true);
         }
 

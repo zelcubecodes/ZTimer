@@ -179,7 +179,7 @@
     The "Base<Color>Theme" styles in extend "DefaultTheme", which may be defined differently in
     "values-v21/styles.xml".
     -->
-    <style name="BasePinkTheme" parent="DefaultTheme">
+    <style name="BasePinkTheme" parent="DefaultTheme.Light">
         <item name="colorMainGradientStart">#FF577E</item>
         <item name="colorMainGradientEnd">#FD61C0</item>
 
@@ -313,6 +313,8 @@
 
         <item name="colorChartExtra1">@color/md_indigo_700</item>
         <item name="colorAccent">#19c2ff</item>
+        <!-- the hot orange tab bar needs a stronger faded icon to stay visible -->
+        <item name="colorTabIconFaded">@color/tabFadedDarkStrong</item>
     </style>
 
     <style name="BaseDeepPurpleTheme" parent="DefaultTheme">
@@ -414,7 +416,7 @@
         <item name="colorAccent">@color/md_red_A200</item>
     </style>
 
-    <style name="WanderingDusk" parent="DefaultTheme">
+    <style name="WanderingDusk" parent="DefaultTheme.Light">
         <item name="colorMainGradientStart">#8e78ff</item>
         <item name="colorMainGradientEnd">#fc7d7b</item>
 

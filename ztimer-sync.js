@@ -438,7 +438,7 @@
     var groups = planCategoryMerge(catSessions(B));
     return Promise.all(groups.map(function (g) {
       return Promise.all(g.sessions.map(function (s) { return Promise.resolve(storage.get(parseInt(s.v, 10))).then(function (t) { return (t || []).length; }); })).then(function (n) {
-        return { key: g.key, name: g.sessions[0].name, sessions: g.sessions.length, solves: n.reduce(function (a, b) { return a + b; }, 0) };
+        return { key: g.key, name: g.sessions[0].name, sessions: g.sessions.length, populated: n.filter(function (x) { return x > 0; }).length, solves: n.reduce(function (a, b) { return a + b; }, 0) };
       });
     }));
   }

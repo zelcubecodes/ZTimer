@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.items.Theme;
@@ -245,11 +246,21 @@ class TextStyleListAdapter extends RecyclerView.Adapter<TextStyleListAdapter.Car
             holder.themeTitle.setTextColor(colorTimerText);
         }
 
+        // A text colour that can't be read on this theme is dimmed and can't be picked
+        final boolean readable = position == 0
+                || ThemeUtils.isTextStyleReadable(mContext, currentTheme, themeSet[position].getResId());
+        holder.themeCard.setAlpha(readable ? 1f : 0.35f);
+
         // Create onClickListener
         holder.themeCard.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 String newTheme;
+
+                if (!readable) {
+                    Toast.makeText(mContext, R.string.text_style_hard_to_read, Toast.LENGTH_SHORT).show();
+                    return;
+                }
 
                 newTheme = themeSet[position].getPrefName();
 

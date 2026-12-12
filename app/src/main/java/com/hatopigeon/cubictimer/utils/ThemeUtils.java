@@ -1,6 +1,7 @@
 package com.hatopigeon.cubictimer.utils;
 
 import android.content.Context;
+import androidx.core.graphics.ColorUtils;
 import android.content.res.TypedArray;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
@@ -85,6 +86,34 @@ public final class ThemeUtils {
      */
     public static int getPreferredTheme() {
         return getThemeStyleRes(Prefs.getString(R.string.pk_theme, "pixie_falls"));
+    }
+
+    /** A text colour needs at least this contrast against the theme background to be offered and used. */
+    public static final double MIN_TEXT_CONTRAST = 2.5;
+
+    /**
+     * Contrast of a text colour style (one of the "Text colour" choices) against the background of a theme.
+     * The worse of the two gradient ends counts, because the timer text sits on both.
+     *
+     * @param themeRes     the theme the text will be drawn on
+     * @param textStyleRes the text style (its colorTimerText)
+     * @return contrast ratio, 1 (invisible) to 21
+     */
+    public static double textStyleContrast(Context context, @StyleRes int themeRes, @StyleRes int textStyleRes) {
+        int start = fetchStyleableAttr(context, themeRes, R.styleable.BaseTwistyTheme,
+                R.styleable.BaseTwistyTheme_colorMainGradientStart, R.attr.colorMainGradientStart);
+        int end = fetchStyleableAttr(context, themeRes, R.styleable.BaseTwistyTheme,
+                R.styleable.BaseTwistyTheme_colorMainGradientEnd, R.attr.colorMainGradientEnd);
+        int text = fetchStyleableAttr(context, textStyleRes, R.styleable.BaseTwistyTheme,
+                R.styleable.BaseTwistyTheme_colorTimerText, R.attr.colorTimerText);
+        start = ColorUtils.setAlphaComponent(start, 255);
+        end = ColorUtils.setAlphaComponent(end, 255);
+        return Math.min(ColorUtils.calculateContrast(text, start), ColorUtils.calculateContrast(text, end));
+    }
+
+    /** True if the text colour can be read on the theme (the default text colour of a theme always can). */
+    public static boolean isTextStyleReadable(Context context, @StyleRes int themeRes, @StyleRes int textStyleRes) {
+        return textStyleContrast(context, themeRes, textStyleRes) >= MIN_TEXT_CONTRAST;
     }
 
     public static int getPreferredTextStyle() {

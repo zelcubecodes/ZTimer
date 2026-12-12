@@ -10,7 +10,8 @@
     <!-- MAIN APP COLORS -->
     <color name="primaryColor">#3F51B5</color>
     <color name="tabFadedDark">#B4FFFFFF</color>
-    <color name="tabFadedLight">#5C1A1A1A</color>
+    <color name="tabFadedLight">#A61A1A1A</color>
+    <color name="tabFadedDarkStrong">#CCFFFFFF</color>
 
 
     <!-- CUBE COLORS -->

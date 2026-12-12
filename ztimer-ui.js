@@ -58,14 +58,16 @@
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   }
   function contrastOf(a, b) { var x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
-  function styleColor() {
-    for (var k = 0; k < TEXT_STYLES.length; k++) if (TEXT_STYLES[k][0] === textStyle && TEXT_STYLES[k][1]) return TEXT_STYLES[k][1];
+  function styleColor(t) {
+    for (var k = 0; k < TEXT_STYLES.length; k++) if (TEXT_STYLES[k][0] === textStyle && TEXT_STYLES[k][1]) { var c = TEXT_STYLES[k][1]; return t && !textReadable(c, t) ? null : c; }
     return null;
   }
+  /* a text colour that cannot be read on a theme (under 2.5:1 on its background or bar) is not used there, like in the app */
+  function textReadable(col, t) { return Math.min(contrastOf(col, t[1]), contrastOf(col, t[2]), contrastOf(col, t[3])) >= 2.5; }
   /* a theme is dark when its bar is nearly black (Simply Black, Spotty Guy): its cards are dark too */
   function isDarkTheme(t) { return lumOf(t[3]) < 0.05; }
   function themeVars(t) {
-    var light = !!t[6], dark = isDarkTheme(t), sc = styleColor(), surface = dark ? '#1f1f1f' : '#ffffff', ink = dark ? '#ececec' : '#1b1b2f';
+    var light = !!t[6], dark = isDarkTheme(t), sc = styleColor(t), surface = dark ? '#1f1f1f' : '#ffffff', ink = dark ? '#ececec' : '#1b1b2f';
     /* the chosen text colour is used on cards as well, as long as it stays readable there */
     if (sc && contrastOf(sc, surface) >= 4.5) ink = sc;
     return { light: light, dark: dark, bar: '#' + t[3], vars: {
@@ -76,7 +78,7 @@
       '--zt-shadow': light ? 'none' : '0 4px 24px rgba(0,0,40,.35)', '--zt-shadow2': light ? 'none' : '0 1px 6px rgba(0,0,40,.35)' } };
   }
   function textColor(t, light) {
-    var sc = styleColor(); if (sc) return sc;
+    var sc = styleColor(t); if (sc) return sc;
     /* white text is used unless it would be hard to read on this theme's bars and gradient (Pinky Promises, Wandy Dusk, Tantalizing Torange) */
     if (!light) { var low = [t[1], t[2], t[3], t[4]].some(function (h) { return contrastOf('ffffff', h) < 3.5; }); if (low) return '#161616'; }
     return light ? '#161616' : '#ffffff';
@@ -241,7 +243,7 @@
         ['Sort by date, newest first', function () { sortMode = 'new'; renderSolves(p); }], ['Sort by date, oldest first', function () { sortMode = 'old'; renderSolves(p); }],
         zs('clearBtn') ? ['Delete all solves', function () {
           if (!a.length) return;
-          if (confirm('Delete all ' + a.length + ' solves in this session?')) { for (var k = 0; k < a.length; k++) kernel.pushSignal('ctrl', ['stats', 'undo']); setTimeout(function () { renderSolves(p); }, 300); }
+          confirmDialog('Delete all solves', 'Delete all ' + a.length + ' solves in this session?', 'Delete', function () { withConfirmYes(function () { for (var k = 0; k < a.length; k++) kernel.pushSignal('ctrl', ['stats', 'undo']); }); setTimeout(function () { renderSolves(p); }, 300); });
         }] : null, ['Category', function () { show('sessions'); }], ['Export or import', function () { show('backup'); }]].filter(Boolean));
     }).appendTo(tools);
     if (!a.length) { body.append($('<p class="zp-note"></p>').text(showArch ? 'Nothing archived here yet. Use the three dots on a solve to archive it.' : 'No solves in this session yet. Go to the Timer tab and do a solve.')); return; }
@@ -327,9 +329,11 @@
 
   /* ---- solve pop-up like the app's: time and date, comment, scramble, then penalty / comment / more ---- */
   /* csTimer keeps the real edit functions private, so actions borrow its own (invisible) solve dialog */
+  /* the comment box of csTimer's solve dialog (a text box; the first one that can be typed in) */
+  function cfmComment() { return $('.dialogcfm textarea, .dialogcfm input[type=text]:not([readonly])').first(); }
   function bridge(i, fn) {
     $('html').addClass('zt-bridge');
-    try { $('#stats tr[data="' + i + '"]').children().eq(1).click(); fn(); } catch (e) {}
+    try { $('#stats tr[data="' + i + '"]').children().eq(1).click(); withConfirmYes(fn); } catch (e) {}
     try { kernel.hideDialog(); } catch (e) {}
     $('html').removeClass('zt-bridge');
   }
@@ -340,7 +344,7 @@
   function archSave(list) { try { var all = JSON.parse(localStorage.ztArchive || '{}'); all[archKey()] = list; localStorage.ztArchive = JSON.stringify(all); } catch (e) { toast('Could not save the archive here.'); } }
   function archSolves() { return archList().map(function (r) { return { t: r.pen < 0 ? Infinity : r.ms + (r.pen > 0 ? r.pen : 0), pen: r.pen, raw: r.ms, scr: r.scr, cmt: r.cmt, ts: r.ts }; }); }
   function rawOf(i) { try { var q = stats.timesAt(i); return q[0][1]; } catch (e) { return 0; } }
-  function saveIdx(i) { bridge(i, function () { var ta = $('.dialogcfm textarea').first(); ta.val(ta.val()).trigger('input').trigger('change').trigger('blur'); }); }
+  function saveIdx(i) { bridge(i, function () { var ta = cfmComment(); ta.val(ta.val()).trigger('input').trigger('change').trigger('blur'); }); }
   function retrySolve(x) {
     show('timer');
     setTimeout(function () { try { kernel.pushSignal('scrfix', x.scr); toast('Scramble loaded in the timer'); } catch (e) {} }, 250);
@@ -588,6 +592,15 @@
   function scrImgSrc(scr) {
     try { var svg = image.draw([kernel.getProp('scrType'), scr]); return svg ? 'data:image/svg+xml;base64,' + btoa(svg.render()) : null; } catch (e) { return null; }
   }
+  /* Add time and Edit time used to store the time as {pen, ms} instead of a number (two functions shared one name), which broke the averages.
+     Solves saved that way are put right when the page opens and whenever a session is opened. */
+  function repairTimes() {
+    var bad = [], i = 0, q;
+    try { while ((q = stats.timesAt(i)) && i < 200000) { if (q[0] && q[0][1] !== null && typeof q[0][1] === 'object') bad.push(i); i++; } } catch (e) {}
+    bad.forEach(function (k) { var t = stats.timesAt(k), o = t[0][1], ms = +o.ms; t[0][1] = isNaN(ms) ? 0 : ms; if (!(t[0][0] === 0 || t[0][0] === -1 || t[0][0] === 2000)) t[0][0] = +o.pen || 0; saveIdx(k); });
+    if (bad.length) { lastSig = ''; solveVer++; }
+    return bad.length;
+  }
   function editTimeDialog(i, p) {
     var q = stats.timesAt(i), pen = q[0][0] < 0 ? -1 : (q[0][0] > 0 ? 2000 : 0);
     var ov = $('<div class="zmodal" style="z-index:90"></div>'), card = $('<div class="zm-card"></div>').appendTo(ov);
@@ -677,7 +690,7 @@
       ib('more', 'More', function () { menu.toggle(); }), $('<span class="zsd-sp"></span>'),
       arch ? '' : ib('edit', 'Edit time', function () { close(); editTimeDialog(i, p); }),
       arch ? '' : ib('comment', 'Comment', function () { commentDialog(x.cmt || '', function (txt) {
-        bridge(i, function () { $('.dialogcfm textarea').first().val(txt).trigger('input').trigger('change').trigger('blur'); });
+        bridge(i, function () { cfmComment().val(txt).trigger('input').trigger('change').trigger('blur'); });
         refresh();
       }); }),
       ib('flag', 'Penalty', function () { pen.toggle(); })));
@@ -778,7 +791,8 @@
   }
   function statCard(a, rerender) {
     var todayK = dayKey(Date.now() / 1000), td = a.filter(function (x) { return x.ts && dayKey(x.ts) === todayK; });
-    var gl = loadGlobal(a, function () { if (rerender) rerender(); });
+    /* the callback can run before this card is returned (when every session is already loaded), which re-entered the page render and doubled its sections: it waits one tick */
+    var gl = loadGlobal(a, function () { if (rerender) setTimeout(rerender, 0); });
     function bestAvg(arr, n) { return memo(arr, 'bestavg' + n, function () { return best(n === 3 ? mo3Series(arr) : avgSeries(arr, n)); }); }
     function oks(arr) { return arr.filter(function (x) { return x.t !== Infinity; }).map(function (x) { return x.t; }); }
     function dev(arr) { var o = oks(arr); if (o.length < 2) return null; var m = o.reduce(function (s, v) { return s + v; }, 0) / o.length; return Math.sqrt(o.reduce(function (s, v) { return s + (v - m) * (v - m); }, 0) / o.length); }
@@ -1037,7 +1051,7 @@
   function getLast() { try { var m = /(?:^|; )ztimerLast=([^;]*)/.exec(document.cookie); return m ? JSON.parse(decodeURIComponent(m[1])) : {}; } catch (e) { return {}; } }
   function setLast(id, cat) { var l = getLast(); l[id] = cat; try { document.cookie = 'ztimerLast=' + encodeURIComponent(JSON.stringify(l)) + ';max-age=31536000;path=/;SameSite=Lax'; } catch (e) {} }
   function findSess(name) { var r = null; sessionsList().forEach(function (s) { if (s.name === name) r = s; }); return r; }
-  function goSession(v) { sessSel().val(v).trigger('change'); }
+  function goSession(v) { sessSel().val(v).trigger('change'); setTimeout(repairTimes, 400); }
   /* switch to the session of this puzzle and category, creating it the first time; done(ok) runs afterwards */
   var mgrWanted = false, mgrWantedAt = 0;
   function hideStaleMgr() {
@@ -1382,10 +1396,10 @@
     $('<p class="zo-lead"></p>').text('Used for the timer, bars, labels, menus and settings. Colours that would be hard to read on a card are kept to the bars.').appendTo(c2);
     var tg = $('<div class="ztextgrid"></div>').appendTo(c2), tt = THEMES[cur], tv = themeVars(tt);
     TEXT_STYLES.forEach(function (ts) {
-      var on = ts[0] === textStyle, col = ts[1] || (tt[6] ? '#161616' : '#ffffff'), low = contrastOf(col, '#' + tt[3]) < 3;
-      $('<button class="ztext"></button>').toggleClass('on', on).toggleClass('low', low).attr('title', low ? 'Hard to read on this theme' : ts[0])
+      var on = ts[0] === textStyle, col = ts[1] || (tt[6] ? '#161616' : '#ffffff'), low = contrastOf(col, '#' + tt[3]) < 3, bad = !!ts[1] && !textReadable(col, tt);
+      $('<button class="ztext"></button>').toggleClass('on', on && !bad).toggleClass('low', low).toggleClass('bad', bad).attr('title', bad ? 'Hard to read on this theme' : low ? 'Hard to read on this theme' : ts[0])
         .append($('<span class="ztx-a"></span>').text('Aa').css({ color: col, background: '#' + tt[3] }), $('<span class="ztx-n"></span>').text(ts[0]))
-        .on('click', function () { textStyle = ts[0]; applyTheme(cur, true); renderThemes(p); }).appendTo(tg);
+        .on('click', function () { if (bad) { toast('This text colour is hard to read on this theme'); return; } textStyle = ts[0]; applyTheme(cur, true); renderThemes(p); }).appendTo(tg);
     });
     /* --- bars --- */
     var bars = $('<div class="zocard"></div>').append($('<h3></h3>').text('Bars')).appendTo(wrap);
@@ -1773,9 +1787,7 @@
     });
     if (!any) body.append($('<p class="zp-note"></p>').text('No categories yet.'));
     body.append($('<button class="zshare"></button>').append(icon('edit'), $('<span>New category</span>')).on('click', function () {
-      var n = (prompt('Category name (for example Normal, One-handed, Practice)') || '').trim().replace(/\s*\/\s*/g, '-');
-      if (!n) return;
-      usePuzzle(id, c.name, n, function () { show(mode); });
+      askText('New category', '', function (n) { usePuzzle(id, c.name, n, function () { show(mode); }); }, 'For example Normal, One-handed, Practice');
     }));
     body.append($('<button class="zshare"></button>').append(icon('settings'), $('<span>Rename, merge or delete</span>')).css('margin-top', '10px').on('click', function () {
       mgrWanted = true; mgrWantedAt = Date.now(); $('.zt-stale').removeClass('zt-stale');
@@ -1808,13 +1820,14 @@
     el.on('touchstart mousedown', start).on('touchend touchmove touchcancel mouseup mouseleave', stop)
       .on('contextmenu', function (e) { e.preventDefault(); }).on('click', function (e) { if (fired) { fired = false; e.preventDefault(); return; } tap(e); });
   }
-  function askText(title, initial, cb) {
-    var d = appDialog(title), inp = $('<input type="text" maxlength="32" style="font-size:16px">').val(initial || '').appendTo(d.card);
+  function askText(title, initial, cb, placeholder) {
+    var d = appDialog(title), inp = $('<input type="text" maxlength="32" style="font-size:16px">').val(initial || '').attr('placeholder', placeholder || '').appendTo(d.card);
     function ok() { var v = inp.val().trim().replace(/\s*\/\s*/g, '-'); if (v.length < 2) { inp.css('border-color', '#d32f2f'); return; } d.close(); cb(v); }
     d.card.append($('<div class="zm-btns"></div>').append($('<button class="zm-btn">Cancel</button>').on('click', d.close), $('<button class="zm-btn pri">Done</button>').on('click', ok)));
     inp.on('keydown', function (e) { if (e.which === 13) ok(); }); setTimeout(function () { inp.focus(); }, 60);
   }
-  function withConfirmYes(fn) { var oc = $.confirm; $.confirm = function () { return true; }; try { fn(); } finally { $.confirm = oc; } }
+  /* csTimer asks the browser (confirm / prompt) before it deletes; ZTimer asks its own question first, so the browser's boxes are answered here */
+  function withConfirmYes(fn) { var oc = $.confirm, op = $.prompt; $.confirm = function () { return true; }; $.prompt = function (m, d) { return d == null ? '1' : String(d); }; try { fn(); } finally { $.confirm = oc; $.prompt = op; } }
   function removeSession(v, done) {
     withConfirmYes(function () { sessSel().val(v).trigger('change'); sessSel().val('del').trigger('change'); });
     setTimeout(function () { lastSig = ''; if (done) done(); }, 250);
@@ -1823,11 +1836,10 @@
     var name = pname + ' / ' + newLabel, ex = findSess(name);
     if (ex && ex.v !== v) {
       /* a category with that name exists: they become one category (the solves of both are kept) */
-      if (!confirm('"' + newLabel + '" already exists. Move these solves into it?')) return;
-      Promise.all([storage.get(parseInt(ex.v, 10)), storage.get(parseInt(v, 10))]).then(function (r) {
+      confirmDialog('Category exists', '\u201c' + newLabel + '\u201d already exists. Move these solves into it?', 'Move', function () { Promise.all([storage.get(parseInt(ex.v, 10)), storage.get(parseInt(v, 10))]).then(function (r) {
         var out = (r[0] || []).concat(r[1] || []).sort(function (a, b) { return (a[3] || 0) - (b[3] || 0); });
         replaceSession(ex.v, name, id, out, function () { removeSession(v, function () { var s2 = findSess(name); if (s2) goSession(s2.v); setLast(id, newLabel); solveVer++; if (done) done(); }); });
-      });
+      }); });
       return;
     }
     Promise.resolve(storage.get(parseInt(v, 10))).then(function (times) {
@@ -1847,8 +1859,15 @@
   function catDupBanner(host, listEl, again) {
     host.children('.zdupcat').remove();
     var Z = window.ZTSync; if (!Z || !Z.categories) return;
-    var plan = Z.categories.plan(Z.categories.sessions(window.ZT_BRIDGE)); if (!plan.length) return;
-    var n = plan.reduce(function (a, g) { return a + g.sessions.length - 1; }, 0);
+    /* csTimer starts with 15 empty numbered sessions that are all "Normal": only sessions that hold solves count as duplicates */
+    Z.categories.find(window.ZT_BRIDGE).then(function (groups) {
+      var real = groups.filter(function (g) { return g.populated >= 2; }); host.children('.zdupcat').remove(); if (!real.length) return;
+      var n = real.reduce(function (a, g) { return a + g.populated - 1; }, 0);
+      showDupBanner(host, listEl, again, n);
+    });
+  }
+  function showDupBanner(host, listEl, again, n) {
+    var Z = window.ZTSync;
     $('<div class="zdupcat"></div>').append($('<span></span>').text(n + (n === 1 ? ' category exists' : ' categories exist') + ' twice under the same name.'),
       $('<button class="zm-btn pri"></button>').text('Merge').on('click', function () {
         confirmDialog('Merge duplicate categories?', 'Solves of categories with the same puzzle and name are put together in one category. No solve is deleted. A backup file is saved first.', 'Merge', function () {
@@ -1877,7 +1896,7 @@
         var row = $('<div class="zapp-row"></div>').toggleClass('cur', s.v === curV).text(label).appendTo(list);
         longPress(row, function () {
           popMenu(row, [['Rename', function () { askText('Enter a new name', label, function (nn) { renameSession(s.v, id, c.name, nn, function () { fill(); updateBar(); }); }); }],
-            ['Remove', function () { if (confirm('Remove "' + label + '"? Its solves are deleted too.')) removeSession(s.v, function () { fill(); updateBar(); }); }]]);
+            ['Remove', function () { confirmDialog('Remove category', 'Remove \u201c' + label + '\u201d? Its solves are deleted too.', 'Remove', function () { removeSession(s.v, function () { fill(); updateBar(); }); }); }]]);
         }, function () { goSession(s.v); setLast(id, label); d.close(); setTimeout(updateBar, 150); });
       });
       if (!any) list.append($('<p class="zp-note"></p>').text('No categories yet.'));
@@ -2085,7 +2104,7 @@
         }, function (e) { rest(); syncB.find('span').text('Try again'); anim(syncB, 'zshake'); status.addClass('err').text(e.message || 'Could not sync.'); });
       });
       s.append(appRow({ t: 'sw', title: 'Sync automatically', sum: 'When the site opens, after each solve, and when you come back to it', get: function () { return st.auto !== false; }, set: function (v) { S.setAuto(v); } }, p));
-      ibtn('x', 'Stop syncing on this device', 'zsync-off').appendTo(s).on('click', function () { if (confirm('Stop syncing here? Your solves stay on this device and on the server.')) { S.signOut(); renderSync(p); } });
+      ibtn('x', 'Stop syncing on this device', 'zsync-off').appendTo(s).on('click', function () { confirmDialog('Stop syncing', 'Stop syncing here? Your solves stay on this device and on the server.', 'Stop syncing', function () { S.signOut(); renderSync(p); }); });
       /* exact copies left behind by an old sync bug are held back from syncing; here they can be looked at and removed */
       var dc = card('Duplicate solves').appendTo(body), dnote = $('<p class="zp-note"></p>').text('Checking...').appendTo(dc), dbtn = $('<span></span>').appendTo(dc);
       function checkDup() {
@@ -2102,7 +2121,7 @@
       }
       checkDup();
     }
-    var imp = $('<div class="zocard"></div>').append($('<h3>Import from other timers</h3>')).appendTo(body);
+    var imp = $('<div class="zocard zsy"></div>').append($('<h3>Import from other timers</h3>')).appendTo(body);
     imp.append($('<p class="zp-note"></p>').text('csTimer exports work from Export or import. For other timers, load a text or CSV file with one time per line (12.34, 1:02.45, DNF, 9.87+). The times go into the current category.'));
     imp.append($('<button class="zshare"></button>').append($('<span>Choose a file</span>')).on('click', function () {
       var f = $('<input type="file" accept=".txt,.csv,.tsv,text/plain" style="display:none">').appendTo('body');
@@ -2221,7 +2240,8 @@
     }
     out.push(cur); return out;
   }
-  function parseTime(s) {
+  /* one line of an imported file: a time, DNF or a time with + (the dialogs use parseTime above, which gives plain milliseconds) */
+  function parseTimeLine(s) {
     s = (s || '').trim(); if (!s) return null;
     if (/^dnf/i.test(s)) return { pen: -1, ms: 0 };
     var plus = /\+$/.test(s); s = s.replace(/\+$/, '').replace(',', '.');
@@ -2232,7 +2252,7 @@
   function importText(txt) {
     var lines = txt.split(/\r?\n/).slice(0, 5000), n = 0;
     lines.forEach(function (ln) {
-      var f = splitCsv(ln), t = parseTime(f[0]); if (!t) return;
+      var f = splitCsv(ln), t = parseTimeLine(f[0]); if (!t) return;
       var p2 = (f[1] || '').trim().toUpperCase(), raw = /^\d+$/.test((f[5] || '').trim()) ? +f[5] : null;
       if (p2 === 'DNF') t = { pen: -1, ms: raw != null ? raw : t.ms };
       else if (p2 === '+2') t = { pen: 2000, ms: raw != null ? raw : Math.max(0, t.ms - 2000) };
@@ -2361,7 +2381,8 @@
       kernel.regListener('ztscrlen2', 'scramble', function () { setTimeout(syncScrLen, 60); });
     } catch (e) {}
     /* on page load the first scramble comes from the cache before this listener exists */
-    setTimeout(syncScrLen, 1200); autoWatch(); autoSoon(2500);
+    setTimeout(syncScrLen, 1200);
+    setTimeout(repairTimes, 1500); autoWatch(); autoSoon(2500);
     var z = $('#zbar');
     if (!z.length) return;
     bar = z.empty();
@@ -2476,6 +2497,17 @@
       function setUndo(on) { qb.toggleClass('zundo', !!on); }
       var undo = $('<input type="button" id="zq-undo" class="zq zi-undo" title="Undo" aria-label="Undo">').css({ margin: '0 6px', padding: 0, width: '48px', height: '42px', minWidth: 0, cursor: 'pointer' }).appendTo(qb);
       function setPen(sig) { return function () { kernel.pushSignal('ctrl', ['stats', sig]); setTimeout(function () { showLast(); setUndo(true); }, 80); this.blur(); }; }
+      /* Delete: no question first; the notice has an Undo, like deleting from the solve list. Comment: the same dialog as in the solve list. */
+      qbtn('Delete').off('click').on('click', function () {
+        var l = lastSolve(); this.blur(); if (!l) { toast('No solve to delete yet.'); return; }
+        var sName = sessSel().find('option:selected').text(), sType = kernel.getProp('scrType'), entry = [[l[0][0], l[0][1]], l[1] || '', l[2] || '', l[3]];
+        withConfirmYes(function () { kernel.pushSignal('ctrl', ['stats', 'undo']); }); lastSig = ''; setUndo(false);
+        toast('Solve deleted', { label: 'Undo', fn: function () { restoreEntries(sName, sType, [entry], function () { rerenderPage(); }); } });
+      });
+      qbtn('Comment').off('click').on('click', function () {
+        var l = lastSolve(), n = solves().length; this.blur(); if (!l) { toast('No solve to comment on yet.'); return; }
+        commentDialog(l[2] || '', function (txt) { bridge(n - 1, function () { cfmComment().val(txt).trigger('input').trigger('change').trigger('blur'); }); lastSig = ''; });
+      });
       qbtn('DNF').off('click').on('click', setPen('DNF'));
       qbtn('Add 2').off('click').on('click', setPen('+2'));
       undo.on('click', function () { kernel.pushSignal('ctrl', ['stats', 'OK']); setTimeout(function () { showLast(); setUndo(false); }, 80); this.blur(); });
