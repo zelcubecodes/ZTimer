@@ -70,6 +70,7 @@ import com.hatopigeon.cubictimer.database.DatabaseHandler;
 import com.hatopigeon.cubictimer.fragment.dialog.AddTimeDialog;
 import com.hatopigeon.cubictimer.fragment.dialog.BottomSheetDetailDialog;
 import com.hatopigeon.cubictimer.fragment.dialog.CommentDialog;
+import com.hatopigeon.cubictimer.fragment.dialog.ScrambleSettingsDialog;
 import com.hatopigeon.cubictimer.items.Solve;
 import com.hatopigeon.cubictimer.layout.ChronometerMilli;
 import com.hatopigeon.cubictimer.puzzle.TrainerScrambler;
@@ -81,6 +82,7 @@ import com.hatopigeon.cubictimer.stats.StatisticsCache;
 import com.hatopigeon.cubictimer.utils.CountdownWarning;
 import com.hatopigeon.cubictimer.utils.DefaultPrefs;
 import com.hatopigeon.cubictimer.utils.Prefs;
+import com.hatopigeon.cubictimer.utils.CsPuzzles;
 import com.hatopigeon.cubictimer.utils.PuzzleUtils;
 import com.hatopigeon.cubictimer.utils.SolveDiff;
 import com.hatopigeon.cubictimer.utils.ScrambleGenerator;
@@ -364,6 +366,8 @@ public class TimerFragment extends BaseFragment
     AppCompatImageView scrambleButtonEdit;
     @BindView(R.id.scramble_button_manual_entry)
     AppCompatImageView scrambleButtonManualEntry;
+    @BindView(R.id.scramble_button_settings)
+    AppCompatImageView scrambleButtonSettings;
 
     @BindView(R.id.qa_remove)
     ImageView deleteButton;
@@ -708,6 +712,15 @@ public class TimerFragment extends BaseFragment
                 case R.id.scramble_button_reset:
                     broadcast(CATEGORY_UI_INTERACTIONS, ACTION_GENERATE_SCRAMBLE);
                     break;
+                case R.id.scramble_button_settings:
+                    // The settings of this puzzle (scramble length, number of 3x3s, wide moves). When one was
+                    // changed, the scramble that was made ahead is no longer right, so a new one is made.
+                    ScrambleSettingsDialog.show(mContext, currentPuzzle, () -> {
+                        prefetchedScramble = null;
+                        prefetchedKey = null;
+                        broadcast(CATEGORY_UI_INTERACTIONS, ACTION_GENERATE_SCRAMBLE);
+                    });
+                    break;
                 case R.id.scramble_button_edit:
                     {
                         CommentDialog commentDialog = CommentDialog.newInstance(
@@ -832,6 +845,7 @@ public class TimerFragment extends BaseFragment
         undoButton.setOnClickListener(buttonClickListener);
         scrambleButtonReset.setOnClickListener(buttonClickListener);
         scrambleButtonEdit.setOnClickListener(buttonClickListener);
+        scrambleButtonSettings.setOnClickListener(buttonClickListener);
 
         // Preferences //
         final boolean inspectionEnabled = Prefs.getBoolean(R.string.pk_inspection_enabled, false)
@@ -970,6 +984,7 @@ public class TimerFragment extends BaseFragment
             scrambleButtonReset.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonHint.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonManualEntry.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
+            scrambleButtonSettings.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
         }
 
         if (showHintsEnabled && currentPuzzle.equals(PuzzleUtils.TYPE_333) && scrambleEnabled) {
@@ -1961,6 +1976,7 @@ public class TimerFragment extends BaseFragment
                 scrambleProgress.setVisibility(View.GONE);
                 scrambleButtonEdit.setVisibility(View.GONE);
                 scrambleButtonReset.setVisibility(View.GONE);
+                showScrambleSettingsButton(false);
             }
         }
         if (sessionStatsEnabled) {
@@ -2439,9 +2455,17 @@ public class TimerFragment extends BaseFragment
         }
     }
 
-    /** Identifies what a scramble made ahead was made for, so it is never used for another puzzle. */
+    /** The little gear in the scramble box, only for the puzzles that have settings of their own. */
+    private void showScrambleSettingsButton(boolean show) {
+        if (scrambleButtonSettings == null) return;
+        scrambleButtonSettings.setVisibility(show && ScrambleSettingsDialog.hasSettings(currentPuzzle)
+                ? View.VISIBLE : View.GONE);
+    }
+
+    /** Identifies what a scramble made ahead was made for, so it is never used for another puzzle or setting. */
     private String scrambleKey() {
-        return currentPuzzle + "|" + currentMbldNum + "|" + System.identityHashCode(generator);
+        return currentPuzzle + "|" + currentMbldNum + "|" + CsPuzzles.lengthFor(CsPuzzles.get(currentPuzzle))
+                + "|" + System.identityHashCode(generator);
     }
 
     /**
@@ -2506,6 +2530,7 @@ public class TimerFragment extends BaseFragment
             scrambleButtonHint.setVisibility(View.GONE);
             scrambleButtonEdit.setVisibility(View.GONE);
             scrambleButtonReset.setVisibility(View.GONE);
+            showScrambleSettingsButton(false);
             scrambleButtonManualEntry.setVisibility(View.GONE);
             scrambleProgress.setVisibility(View.VISIBLE);
 
@@ -2600,6 +2625,7 @@ public class TimerFragment extends BaseFragment
         scrambleProgress.setVisibility(View.GONE);
         scrambleButtonEdit.setVisibility(View.VISIBLE);
         scrambleButtonReset.setVisibility(View.VISIBLE);
+        showScrambleSettingsButton(true);
 
         if (scrambleImgEnabled)
             generateScrambleImage();

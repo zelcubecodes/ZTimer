@@ -93,6 +93,24 @@
             tools:visibility="visible" />
 
         <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/scramble_button_settings"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_below="@id/scramble_text"
+            android:layout_alignParentLeft="true"
+            android:alpha=".85"
+            android:layout_marginLeft="4dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:background="?selectableItemBackgroundBorderless"
+            android:contentDescription="@string/scramble_settings"
+            app:srcCompat="@drawable/ic_outline_settings_24px"
+            android:tint="?colorItemListText"
+            android:padding="6dp"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
+        <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/scramble_button_manual_entry"
             android:layout_width="36dp"
             android:layout_height="36dp"

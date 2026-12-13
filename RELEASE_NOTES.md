@@ -60,6 +60,10 @@ Your solves should appear in Ztimer, in the same puzzles and categories. Keep yo
 - The popup is capped at 420dp wide so it stays compact on tablets.
 
 ### Scrambles
+- New **scramble settings** button (the small gear at the bottom left of the scramble box). It only shows for puzzles that have settings of their own, like the website:
+  - **Lots of 3x3s:** how many 3x3s you get in one scramble.
+  - **Scramble length** for the Non-WCA puzzles whose scramble can be longer or shorter (2x3x3, 3x3x4, 8x8 to 11x11, Gigaminx, Kilominx, Master Pyraminx, Square-2, Gear, Helicopter, Redi, Crazy 3x3, Ivy and Curvy Copter). It is remembered for each puzzle.
+  - **Wide move notation** for 4x4x4 and bigger (the same setting as in Settings > Scramble).
 - New setting **Wide move notation**: *Rw* (WCA style, default) or *r* (csTimer style). It applies everywhere wide moves show: Timer, solve details and shared text. Scramble pictures work in either style.
 - The next scramble is generated in the background while you solve, so it appears instantly after each solve (not used for multi-blind).
 - Scramble pictures now work for M/E/S slice moves, wide moves and cube rotations.
@@ -75,4 +79,6 @@ Your solves should appear in Ztimer, in the same puzzles and categories. Keep yo
 - Loading states: the Timer shows a spinner for "Generating scramble..." and the scramble picture pulses instead of disappearing. Rankings show pulsing placeholder rows, and already-opened rankings appear instantly and refresh behind the scenes. WCA "Loading..." and "Searching..." lines get a spinner, and competition pages show pulsing placeholder cards.
 
 ## Fixed
+- Tablets look like the phone version again, with bigger text (the time, the statistics and the lap times). The scramble picture sits in the middle at the bottom in landscape too.
+- The "(+2.00)" difference under the time sits a little lower so the digits no longer cover it.
 - The OLL and PLL trainer showed the inverse of the chosen case (for example Aa showed an Ab state). Each algorithm is now inverted first.

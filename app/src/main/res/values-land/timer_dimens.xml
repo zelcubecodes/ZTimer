@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phone in landscape: the time is a little smaller than in portrait, as before -->
+<resources>
+    <dimen name="timer_text_max">76sp</dimen>
+</resources>

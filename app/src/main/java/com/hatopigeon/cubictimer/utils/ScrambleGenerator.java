@@ -134,7 +134,7 @@ public class ScrambleGenerator {
     public String generateCsScramble(android.content.Context context) {
         CsPuzzles.Entry entry = CsPuzzles.get(puzzleType);
         if (entry == null) return null;
-        String scramble = CsTimer.get(context).getScramble(entry.csType, entry.length, -1);
+        String scramble = CsTimer.get(context).getScramble(entry.csType, CsPuzzles.lengthFor(entry), -1);
         // The Gigaminx and Kilominx scramble is several lines with a lot of padding.
         return scramble == null ? null : scramble.replaceAll("[ \\t]+\\n", "\n").replaceAll("\\n{2,}", "\n").trim();
     }

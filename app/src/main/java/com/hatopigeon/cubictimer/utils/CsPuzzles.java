@@ -257,6 +257,80 @@ public final class CsPuzzles {
         return ALL;
     }
 
+    // ---- Settings of one puzzle: how long its scramble is (or how many cubes there are) ----
+
+    /** The preference that holds the length the person chose for a csTimer scramble type. */
+    public static String lengthKey(String csType) {
+        return "cs_len_" + csType;
+    }
+
+    /**
+     * True if the length of this puzzle's scramble can be changed (the number of cubes for "Lots of
+     * 3x3s"). Only the puzzles of the Non-WCA tab whose scramble really gets longer or shorter.
+     */
+    public static boolean hasLength(Entry entry) {
+        return entry != null && entry.length > 0 && ALL.contains(entry);
+    }
+
+    /** True if the number is a count of cubes ("Lots of 3x3s") rather than a number of moves. */
+    public static boolean isCount(Entry entry) {
+        return entry != null && "r3".equals(entry.csType);
+    }
+
+    public static int minLength(Entry entry) {
+        return 1;
+    }
+
+    public static int maxLength(Entry entry) {
+        return isCount(entry) ? 99 : 999;
+    }
+
+    /** The length to use: the one the person chose, or csTimer's own default. */
+    public static int lengthFor(Entry entry) {
+        if (entry == null) return 0;
+        if (!hasLength(entry)) return entry.length;
+        try {
+            int v = Prefs.getPrefs().getInt(lengthKey(entry.csType), entry.length);
+            return Math.max(minLength(entry), Math.min(maxLength(entry), v));
+        } catch (Exception e) {
+            return entry.length;
+        }
+    }
+
+    /** Remembers the length of a puzzle. Choosing csTimer's default clears the choice. */
+    public static void setLength(Entry entry, int value) {
+        if (!hasLength(entry)) return;
+        int v = Math.max(minLength(entry), Math.min(maxLength(entry), value));
+        android.content.SharedPreferences.Editor ed = Prefs.getPrefs().edit();
+        if (v == entry.length) ed.remove(lengthKey(entry.csType)); else ed.putInt(lengthKey(entry.csType), v);
+        ed.apply();
+    }
+
+    /** True if the puzzle's scramble can have wide moves in the style chosen in the settings (4x4x4 and bigger). */
+    public static boolean hasWideMoves(String puzzleType) {
+        if (puzzleType == null) return false;
+        switch (puzzleType) {
+            case PuzzleUtils.TYPE_444:
+            case PuzzleUtils.TYPE_555:
+            case PuzzleUtils.TYPE_666:
+            case PuzzleUtils.TYPE_777:
+            case PuzzleUtils.TYPE_444BLD:
+            case PuzzleUtils.TYPE_555BLD:
+                return true;
+            default:
+                break;
+        }
+        if (!isCs(puzzleType)) return false;
+        String t = get(puzzleType).csType;
+        return t.equals("888") || t.equals("999") || t.equals("101010") || t.equals("111111")
+                || t.matches("r\\d{3,}") || t.equals("rmngf");
+    }
+
+    /** True if the puzzle has any setting of its own, so the scramble box shows the settings button. */
+    public static boolean hasSettings(String puzzleType) {
+        return hasLength(get(puzzleType)) || hasWideMoves(puzzleType);
+    }
+
     /** True if the puzzle type the app stores is one of the extra puzzles. */
     public static boolean isCs(String puzzleType) {
         return puzzleType != null && puzzleType.startsWith(PREFIX) && get(puzzleType) != null;

@@ -1,10 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!--
-    The timer on a tablet in landscape. The screen is split in two: on the left the scramble and the big time (with the
-    buttons under it), on the right a side panel with the scramble picture and the statistics, in the same order as on the
-    phone. Every view is a direct child of the root and has the same id as in the phone layouts: the code moves and
-    measures them against each other (touch areas, the slide away while timing).
--->
+<!-- Tablets in landscape use exactly the same screen as a phone in landscape (bigger text comes from values-sw600dp*/timer_dimens.xml).
+     Keep this file identical to ../layout-land/fragment_timer.xml (apart from this comment). -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -29,18 +24,9 @@
         app:rb_radius="64dp"
         app:rb_rippleAmount="1"
         app:rb_scale="10"
-        tools:visibility="gone"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clickable="false" />
-
-    <!-- the side panel's edge: an invisible marker the left side and the panel are measured from -->
-    <View
-        android:id="@+id/panelAnchor"
-        android:layout_width="@dimen/timer_panel_width"
-        android:layout_height="match_parent"
-        android:layout_alignParentRight="true"
-        android:visibility="invisible" />
 
     <include
         android:id="@+id/scramble_box"
@@ -48,68 +34,52 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentTop="true"
-        android:layout_alignParentLeft="true"
-        android:layout_toLeftOf="@id/panelAnchor"
-        android:layout_marginLeft="@dimen/timer_side_margin"
-        android:layout_marginRight="@dimen/timer_side_margin"
-        android:layout_marginTop="?actionBarPadding" />
+        android:layout_marginLeft="8dp"
+        android:layout_marginRight="8dp"
+        android:layout_marginTop="?actionBarPadding"/>
 
     <TextView
         android:id="@+id/congratsText"
-        android:layout_width="wrap_content"
+        android:layout_width="200dp"
         android:layout_height="wrap_content"
-        android:layout_alignWithParentIfMissing="true"
         android:layout_below="@id/scramble_box"
-        android:layout_alignLeft="@id/scramble_box"
-        android:layout_alignRight="@id/scramble_box"
+        android:layout_alignParentLeft="true"
+        android:layout_marginLeft="16dp"
         android:layout_marginTop="16dp"
+        android:layout_marginRight="16dp"
         android:layout_marginBottom="8dp"
         android:drawablePadding="16dp"
-        android:gravity="center"
+        android:gravity="left"
         android:text="@string/personal_best_message"
         android:textColor="?colorTimerText"
         android:textStyle="bold"
         android:visibility="gone"
         tools:visibility="visible" />
 
-    <!-- invisible: puts the bottom of the time a little above the exact middle of the screen, which leaves room for the
-         lap times and the buttons below it even on a 7 inch tablet -->
-    <View
-        android:id="@+id/clockSpacer"
-        android:layout_width="0dp"
-        android:layout_height="@dimen/timer_land_spacer_h"
-        android:layout_centerVertical="true"
-        android:layout_alignParentLeft="true"
-        android:visibility="invisible" />
-
     <com.hatopigeon.cubictimer.layout.ChronometerMilli
         android:id="@+id/chronometer"
         android:layout_width="match_parent"
         android:layout_height="@dimen/timer_chrono_height"
-        android:layout_alignParentLeft="true"
-        android:layout_toLeftOf="@id/panelAnchor"
-        android:layout_alignBottom="@id/clockSpacer"
-        android:layout_marginLeft="@dimen/timer_side_margin"
-        android:layout_marginRight="@dimen/timer_side_margin"
+        android:layout_centerInParent="true"
         android:alpha=".95"
         android:gravity="center"
         android:fontFamily="@font/lato_bold"
         android:text="42.35"
+        android:layout_marginLeft="@dimen/timer_chrono_side"
+        android:layout_marginRight="@dimen/timer_chrono_side"
         app:autoSizeTextType="uniform"
         app:autoSizeMaxTextSize="@dimen/timer_text_max"
-        android:textSize="76sp"
         android:textColor="?colorTimerText"
         android:textColorHighlight="?colorAccent"
         android:textIsSelectable="false" />
 
-    <!-- the difference from the previous solve, directly under the time: "(-0.17)" -->
+    <!-- the difference from the previous solve, directly under the time, like on the website: "(-0.17)" -->
     <TextView
         android:id="@+id/diffText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_below="@id/chronometer"
-        android:layout_alignLeft="@id/chronometer"
-        android:layout_alignRight="@id/chronometer"
+        android:layout_centerHorizontal="true"
         android:layout_marginTop="@dimen/timer_diff_offset"
         android:alpha=".8"
         android:fontFamily="@font/lato_bold"
@@ -121,16 +91,23 @@
         tools:text="(-0.17)" />
 
     <TextView
+        android:id="@+id/wrapTimeSize"
+        android:layout_width="480dp"
+        android:layout_height="wrap_content"
+        android:layout_alignTop="@id/chronometer"
+        android:layout_centerHorizontal="true"
+        android:text="" />
+
+    <TextView
         android:id="@+id/lapTimeText"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_below="@id/chronometer"
-        android:layout_alignLeft="@id/chronometer"
-        android:layout_alignRight="@id/chronometer"
-        android:layout_marginTop="40dp"
+        android:layout_alignTop="@id/chronometer"
+        android:layout_alignRight="@id/wrapTimeSize"
+        android:layout_marginTop="24dp"
         android:alpha=".85"
         android:fontFamily="@font/lato_bold"
-        android:gravity="center"
+        android:gravity="right"
         android:textColor="?colorTimerText"
         android:textSize="@dimen/timer_lap_text"
         android:lineSpacingMultiplier="1.3"
@@ -142,9 +119,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_above="@id/chronometer"
-        android:layout_alignLeft="@id/chronometer"
-        android:layout_alignRight="@id/chronometer"
-        android:gravity="center"
+        android:layout_centerHorizontal="true"
         android:textStyle="bold"
         android:text="Inspection"
         android:textAllCaps="true"
@@ -160,42 +135,34 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_alignBaseline="@id/chronometer"
-        android:layout_alignLeft="@id/chronometer"
-        android:layout_alignRight="@id/chronometer"
+        android:layout_centerHorizontal="true"
         android:visibility="gone"
         tools:visibility="visible" />
 
-    <LinearLayout
+    <ImageView
+        android:id="@+id/qa_undo"
+        app:srcCompat="@drawable/ic_outline_undo_24px"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:paddingTop="@dimen/timer_qa_pad"
-        android:layout_alignLeft="@id/chronometer"
-        android:layout_alignRight="@id/chronometer"
+        android:layout_centerHorizontal="true"
         android:layout_alignBaseline="@id/chronometer"
-        android:gravity="center_horizontal"
-        android:orientation="horizontal">
-        <ImageView
-            android:id="@+id/qa_undo"
-            app:srcCompat="@drawable/ic_outline_undo_24px"
-            android:layout_width="?qaButtonSize"
-            android:layout_height="?qaButtonSize"
-            android:background="?selectableItemBackgroundBorderless"
-            android:tint="?colorTimerText"
-            android:alpha=".9"
-            android:padding="7dp"
-            tools:visibility="visible"
-            android:visibility="gone"/>
-    </LinearLayout>
+        android:background="?selectableItemBackgroundBorderless"
+        android:tint="?colorTimerText"
+        android:alpha=".8"
+        android:paddingTop="24dp"
+        android:paddingBottom="8dp"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp"
+        tools:visibility="visible"
+        android:visibility="gone"/>
 
-    <!-- ===== the side panel: scramble picture at the top, then the statistics ===== -->
     <ImageView
         android:id="@+id/scramble_img"
-        android:layout_width="@dimen/timer_land_img_w"
-        android:layout_height="@dimen/timer_land_img_h"
-        android:layout_alignParentTop="true"
-        android:layout_alignRight="@id/panelAnchor"
-        android:layout_marginTop="?actionBarPadding"
-        android:layout_marginRight="@dimen/timer_land_img_margin"
+        android:layout_width="@dimen/timer_img_w"
+        android:layout_height="@dimen/timer_img_h"
+        android:layout_alignParentBottom="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginBottom="?tabBarPadding"
         android:scaleType="fitCenter"
         tools:background="@color/red_material" />
 
@@ -204,45 +171,29 @@
         app:mpb_progressStyle="circular"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_alignTop="@id/scramble_img"
-        android:layout_alignLeft="@id/scramble_img"
-        android:layout_alignRight="@id/scramble_img"
-        android:layout_alignBottom="@id/scramble_img"
+        android:layout_alignParentBottom="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginRight="16dp"
+        android:layout_marginLeft="16dp"
+        android:layout_marginBottom="?tabBarPadding"
         android:indeterminate="true"
         android:visibility="invisible"
         tools:visibility="visible" />
 
     <TextView
-        android:id="@+id/sessionDetailTextOther"
+        android:id="@+id/sessionRecentResultText"
+        android:layout_above="@id/detail_average_record_message"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_below="@id/scramble_img"
-        android:layout_alignLeft="@id/panelAnchor"
-        android:layout_marginLeft="@dimen/timer_stats_margin"
-        android:layout_marginTop="28dp"
-        android:alpha=".85"
-        android:gravity="left"
-        android:textColor="?colorTimerText"
-        android:fontFamily="@font/lato"
-        android:lineSpacingMultiplier="1.15"
-        android:textSize="@dimen/timer_stats_text"
-        tools:text="Dev: 13.21\nBest: 12.14\nWorst: 45.21\nCount: 23.21" />
-
-    <TextView
-        android:id="@+id/sessionDetailTextAverage"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_below="@id/scramble_img"
-        android:layout_alignRight="@id/panelAnchor"
+        android:layout_alignParentRight="true"
         android:layout_marginRight="@dimen/timer_stats_margin"
-        android:layout_marginTop="28dp"
+        android:layout_marginBottom="8dp"
         android:alpha=".85"
         android:fontFamily="@font/lato"
         android:gravity="right"
-        android:lineSpacingMultiplier="1.15"
         android:textColor="?colorTimerText"
         android:textSize="@dimen/timer_stats_text"
-        tools:text="Ao5: 12.2\nAo12: 12.2\nAo50: 12.2\nAo100: 23.21" />
+        tools:text="12.34\n56.78\n12.34\n56.78\n12.34" />
 
     <TextView
         android:id="@+id/detail_average_record_message"
@@ -250,50 +201,51 @@
         android:layout_height="wrap_content"
         android:layout_above="@id/sessionDetailTextAverage"
         android:layout_alignRight="@id/sessionDetailTextAverage"
+        android:layout_alignParentRight="true"
+        android:layout_marginRight="16dp"
+        android:layout_marginBottom="4dp"
+        android:gravity="center"
         android:paddingLeft="6dp"
         android:paddingTop="2dp"
         android:paddingRight="6dp"
         android:paddingBottom="4dp"
-        android:gravity="center"
-        android:visibility="gone"
-        tools:visibility="visible"
-        android:layout_marginBottom="4dp"
         android:text="@string/timer_detail_average_record_message"
         android:textColor="?colorTimerText"
+        android:textSize="@dimen/timer_stats_text"
         android:textStyle="bold"
-        android:textSize="@dimen/timer_stats_text" />
+        android:visibility="gone"
+        tools:visibility="visible" />
 
     <TextView
-        android:id="@+id/sessionRecentResultText"
+        android:id="@+id/sessionDetailTextAverage"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_alignParentRight="true"
         android:layout_alignParentBottom="true"
-        android:layout_alignRight="@id/panelAnchor"
+        android:layout_marginLeft="16dp"
         android:layout_marginRight="@dimen/timer_stats_margin"
         android:layout_marginBottom="?tabBarPadding"
         android:alpha=".85"
-        android:fontFamily="@font/lato"
-        android:gravity="right"
-        android:lineSpacingMultiplier="1.15"
         android:textColor="?colorTimerText"
         android:textSize="@dimen/timer_stats_text"
-        tools:text="12.34\n56.78\n12.34\n56.78\n12.34" />
+        android:fontFamily="@font/lato"
+        android:gravity="right"
+        tools:text="Ao5: 12.2\nAo12: 12.2\nAo50: 12.2\nAo100: 23.21" />
 
-    <!-- connection messages: bottom left of the time area -->
     <TextView
-        android:id="@+id/serial_status_message"
+        android:id="@+id/multi_phase_status_message"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_alignParentBottom="true"
+        android:layout_above="@id/ble_status_message"
         android:layout_alignParentLeft="true"
-        android:layout_marginLeft="@dimen/timer_side_margin"
-        android:layout_marginBottom="?tabBarPadding"
+        android:layout_marginLeft="4dp"
+        android:layout_marginBottom="0dp"
         android:gravity="center"
         android:paddingLeft="6dp"
         android:paddingTop="0dp"
         android:paddingRight="6dp"
         android:paddingBottom="4dp"
-        android:text="@string/timer_serial_status_message"
+        android:text="@string/multi_phase_status_message"
         android:textColor="?colorTimerText"
         android:textSize="@dimen/timer_stats_text"
         android:textStyle="bold" />
@@ -304,7 +256,8 @@
         android:layout_height="wrap_content"
         android:layout_above="@id/serial_status_message"
         android:layout_alignParentLeft="true"
-        android:layout_marginLeft="@dimen/timer_side_margin"
+        android:layout_marginLeft="4dp"
+        android:layout_marginBottom="0dp"
         android:gravity="center"
         android:paddingLeft="6dp"
         android:paddingTop="0dp"
@@ -316,21 +269,39 @@
         android:textStyle="bold" />
 
     <TextView
-        android:id="@+id/multi_phase_status_message"
+        android:id="@+id/serial_status_message"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_above="@id/ble_status_message"
+        android:layout_above="@id/sessionDetailTextOther"
         android:layout_alignParentLeft="true"
-        android:layout_marginLeft="@dimen/timer_side_margin"
+        android:layout_marginLeft="4dp"
+        android:layout_marginBottom="0dp"
         android:gravity="center"
         android:paddingLeft="6dp"
         android:paddingTop="0dp"
         android:paddingRight="6dp"
         android:paddingBottom="4dp"
-        android:text="@string/multi_phase_status_message"
+        android:text="@string/timer_serial_status_message"
         android:textColor="?colorTimerText"
         android:textSize="@dimen/timer_stats_text"
         android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/sessionDetailTextOther"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentLeft="true"
+        android:layout_alignParentBottom="true"
+        android:layout_marginLeft="@dimen/timer_stats_margin"
+        android:layout_marginRight="16dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="?tabBarPadding"
+        android:alpha=".85"
+        android:gravity="left"
+        android:fontFamily="@font/lato"
+        android:textColor="?colorTimerText"
+        android:textSize="@dimen/timer_stats_text"
+        tools:text="Dev: 13.21\nBest: 12.14\nWorst: 45.21\nCount: 23.21" />
 
     <ImageView
         android:id="@+id/expanded_image"
@@ -339,5 +310,6 @@
         android:layout_below="@id/scramble_box"
         tools:visibility="gone"
         android:visibility="gone" />
+
 
 </RelativeLayout>

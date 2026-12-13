@@ -629,4 +629,12 @@
     <string name="dialog_theme_bg_image">Background image</string>
     <string name="pref_summary_wca_screen">Auto-refresh and attempts in WCA Live</string>
     <string name="text_style_hard_to_read">This text colour is hard to read on the current theme</string>
+    <string name="scramble_settings">Scramble settings</string>
+    <string name="scramble_length">Scramble length</string>
+    <string name="scramble_length_summary">Number of moves in the scramble</string>
+    <string name="scramble_cubes">Number of 3x3s</string>
+    <string name="scramble_cubes_summary">How many scrambles you get at once</string>
+    <string name="scramble_wide_summary">The same setting as in Settings › Scramble</string>
+    <string name="scramble_wide_w">Rw (WCA)</string>
+    <string name="scramble_wide_lowercase">r (csTimer)</string>
 </resources>
