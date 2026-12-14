@@ -18,7 +18,7 @@ import androidx.appcompat.widget.AppCompatRadioButton;
 import androidx.core.widget.CompoundButtonCompat;
 
 import com.afollestad.materialdialogs.MaterialDialog;
-import com.hatopigeon.cubictimer.R;
+import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.utils.CsPuzzles;
 import com.hatopigeon.cubictimer.utils.Prefs;
 import com.hatopigeon.cubictimer.utils.ThemeUtils;
