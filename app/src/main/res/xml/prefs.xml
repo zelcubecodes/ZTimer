@@ -3,6 +3,18 @@
 
     <PreferenceCategory android:title="@string/pref_category_title_appearance">
 
+        <Preference
+            android:icon="@drawable/ic_outline_image_pref"
+            android:key="@string/pk_open_theme"
+            android:summary="@string/pref_open_theme_summary"
+            android:title="@string/pref_open_theme_title" />
+
+        <Preference
+            android:icon="@drawable/ic_outline_image_pref"
+            android:key="@string/pk_open_scheme"
+            android:summary="@string/pref_open_scheme_summary"
+            android:title="@string/pref_open_scheme_title" />
+
         <PreferenceScreen
             android:icon="@drawable/ic_outline_image_pref"
             android:key="@string/pk_screen_bg_image"
@@ -116,6 +128,15 @@
                     android:summary="@string/pref_inspection_alert_type_summary"
                     android:title="@string/pref_inspection_alert_type_title" />
 
+                <ListPreference
+                    android:defaultValue="@string/pk_inspection_voice_none"
+                    android:dependency="@string/pk_inspection_alert_enabled"
+                    android:entries="@array/pref_array_inspection_voice"
+                    android:entryValues="@array/pk_pref_array_inspection_voice"
+                    android:key="@string/pk_inspection_voice"
+                    android:summary="@string/pref_inspection_voice_summary"
+                    android:title="@string/pref_inspection_voice_title" />
+
             </PreferenceCategory>
 
         </PreferenceScreen>
@@ -180,6 +201,13 @@
 
                     android:summary="@string/multiPhaseNumSummary"
                     android:title="@string/multiPhaseNumTitle" />
+
+                <SwitchPreferenceCompat
+                    android:defaultValue="false"
+                    android:dependency="@string/pk_multi_phase_enabled"
+                    android:key="@string/pk_phase_beep"
+                    android:summary="@string/pref_phase_beep_summary"
+                    android:title="@string/pref_phase_beep_title" />
 
             </PreferenceCategory>
 
@@ -585,6 +613,27 @@
                 android:key="@string/pk_show_clear_button"
                 android:title="@string/clearEnabledTitle"
                 android:summary="@string/clearEnabledSummary"/>
+
+        </PreferenceCategory>
+
+    </PreferenceScreen>
+
+    <PreferenceScreen
+        android:icon="@drawable/ic_outline_settings_pref"
+        android:key="@string/pk_screen_data_sync"
+        android:title="@string/pref_screen_title_data_sync">
+
+        <PreferenceCategory android:title="@string/pref_screen_title_data_sync">
+
+            <Preference
+                android:key="@string/pk_open_sync"
+                android:summary="@string/pref_open_sync_summary"
+                android:title="@string/pref_open_sync_title" />
+
+            <Preference
+                android:key="@string/pk_open_exim"
+                android:summary="@string/pref_open_exim_summary"
+                android:title="@string/pref_open_exim_title" />
 
         </PreferenceCategory>
 

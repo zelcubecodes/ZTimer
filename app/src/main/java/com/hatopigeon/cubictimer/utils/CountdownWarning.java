@@ -28,6 +28,8 @@ public class CountdownWarning extends CountDownTimer {
     private final int toneDuration;
     private final int toneCode;
 
+    private final int voiceRes;
+
     private HandlerThread handlerThread;
 
     private CountdownWarning(Builder builder) {
@@ -40,6 +42,7 @@ public class CountdownWarning extends CountDownTimer {
         this.toneEnabled = builder.toneEnabled;
         this.toneDuration = builder.toneDuration;
         this.toneCode = builder.toneCode;
+        this.voiceRes = builder.voiceRes;
 
         handlerThread = new HandlerThread("CountdownWarningHandler");
         handlerThread.start();
@@ -54,6 +57,23 @@ public class CountdownWarning extends CountDownTimer {
     public void onFinish() {
         if (vibrateEnabled)
             vibrator.vibrate(vibrateDuration);
+        if (voiceRes != 0) {
+            try {
+                // a spoken \"8 seconds\" / \"12 seconds\"; it plays together with the vibration
+                final android.media.MediaPlayer player = android.media.MediaPlayer.create(CubicTimer.getAppContext(), voiceRes);
+                if (player != null) {
+                    player.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() {
+                        @Override
+                        public void onCompletion(android.media.MediaPlayer mp) {
+                            mp.release();
+                        }
+                    });
+                    player.start();
+                }
+            } catch (Exception e) {
+                Log.d("Countdown", "Exception while playing voice:" + e);
+            }
+        }
         if (toneEnabled) {
             try {
                 this.toneGenerator = new ToneGenerator(AudioManager.STREAM_MUSIC, 100);
@@ -89,6 +109,15 @@ public class CountdownWarning extends CountDownTimer {
         private boolean toneEnabled = false;
         private int toneDuration = 300;
         private int toneCode = ToneGenerator.TONE_CDMA_PIP;
+        private int voiceRes = 0;
+
+        /**
+         * A recorded voice clip (raw resource) to play at the end of the countdown. 0 for none.
+         */
+        public Builder voice(int voiceRes) {
+            this.voiceRes = voiceRes;
+            return this;
+        }
 
         /**
          * Build a {@link CountdownWarning} object

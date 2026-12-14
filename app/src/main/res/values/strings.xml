@@ -637,4 +637,21 @@
     <string name="scramble_wide_summary">The same setting as in Settings › Scramble</string>
     <string name="scramble_wide_w">Rw (WCA)</string>
     <string name="scramble_wide_lowercase">r (csTimer)</string>
+
+    <string name="pref_inspection_voice_title">Voice</string>
+    <string name="pref_inspection_voice_summary">Says \"8 seconds\" and \"12 seconds\" during inspection. Works together with vibration.</string>
+    <string name="pref_inspection_voice_none">No voice</string>
+    <string name="pref_inspection_voice_male">Male voice</string>
+    <string name="pref_inspection_voice_female">Female voice</string>
+    <string name="pref_phase_beep_title">Phase beep</string>
+    <string name="pref_phase_beep_summary">Beep when a phase time is recorded</string>
+    <string name="pref_open_theme_title">App theme</string>
+    <string name="pref_open_theme_summary">Colour theme and text style</string>
+    <string name="pref_open_scheme_title">Cube colour scheme</string>
+    <string name="pref_open_scheme_summary">The colours of the cube in scramble pictures</string>
+    <string name="pref_screen_title_data_sync">Data and sync</string>
+    <string name="pref_open_sync_title">Sync</string>
+    <string name="pref_open_sync_summary">Keep your solves up to date on every device</string>
+    <string name="pref_open_exim_title">Export and import</string>
+    <string name="pref_open_exim_summary">Save a backup or load solves from a file</string>
 </resources>

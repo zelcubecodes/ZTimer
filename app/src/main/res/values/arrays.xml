@@ -86,4 +86,17 @@
         <item>@string/pk_inspection_alert_both</item>
     </string-array>
 
+
+    <string-array name="pref_array_inspection_voice">
+        <item>@string/pref_inspection_voice_none</item>
+        <item>@string/pref_inspection_voice_male</item>
+        <item>@string/pref_inspection_voice_female</item>
+    </string-array>
+
+    <string-array name="pk_pref_array_inspection_voice">
+        <item>@string/pk_inspection_voice_none</item>
+        <item>@string/pk_inspection_voice_male</item>
+        <item>@string/pk_inspection_voice_female</item>
+    </string-array>
+
 </resources>

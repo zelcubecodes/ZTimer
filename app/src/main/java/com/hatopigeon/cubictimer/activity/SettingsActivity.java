@@ -197,7 +197,41 @@ public class SettingsActivity extends AppCompatActivity {
                         R.string.pk_timer_animation_duration,
                         R.string.pk_bg_image_portrait,
                         R.string.pk_bg_image_landscape,
-                        R.string.pk_bg_image_opacity)) {
+                        R.string.pk_bg_image_opacity,
+                        R.string.pk_open_theme,
+                        R.string.pk_open_scheme,
+                        R.string.pk_open_sync,
+                        R.string.pk_open_exim)) {
+
+                    case R.string.pk_open_theme:
+                        if (getActivity() instanceof AppCompatActivity) {
+                            com.hatopigeon.cubictimer.fragment.dialog.ThemeSelectDialog.newInstance()
+                                    .show(((AppCompatActivity) getActivity()).getSupportFragmentManager(), "theme_dialog");
+                        }
+                        break;
+
+                    case R.string.pk_open_scheme:
+                        if (getActivity() instanceof AppCompatActivity) {
+                            com.hatopigeon.cubictimer.fragment.dialog.SchemeSelectDialogMain.newInstance()
+                                    .show(((AppCompatActivity) getActivity()).getSupportFragmentManager(), "scheme_dialog");
+                        }
+                        break;
+
+                    case R.string.pk_open_sync:
+                        if (getActivity() != null) {
+                            com.hatopigeon.cubictimer.sync.SyncDialog.show(getActivity());
+                        }
+                        break;
+
+                    case R.string.pk_open_exim:
+                        // export and import live in the main screen: open it with the dialog ready
+                        if (getActivity() != null) {
+                            Intent exim = new Intent(getActivity(), MainActivity.class);
+                            exim.putExtra(MainActivity.EXTRA_OPEN_EXIM, true);
+                            exim.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                            startActivity(exim);
+                        }
+                        break;
 
                     case R.string.pk_inspection_time:
                         createNumberDialog(R.string.inspection_time, R.string.pk_inspection_time);
@@ -383,7 +417,11 @@ public class SettingsActivity extends AppCompatActivity {
                     R.string.pk_timer_animation_duration,
                     R.string.pk_bg_image_portrait,
                     R.string.pk_bg_image_landscape,
-                    R.string.pk_bg_image_opacity};
+                    R.string.pk_bg_image_opacity,
+                    R.string.pk_open_theme,
+                    R.string.pk_open_scheme,
+                    R.string.pk_open_sync,
+                    R.string.pk_open_exim};
 
             for (int prefId : listenerPrefIds) {
                 Preference p = findPreference(getString(prefId));
@@ -478,6 +516,8 @@ public class SettingsActivity extends AppCompatActivity {
                 return;
             }
             title.setTextColor(text);
+            // a setting that depends on another one that is switched off looks faded, so it is clear it can't be used
+            row.setAlpha(title.isEnabled() ? 1f : 0.4f);
             // the top row of an open settings page gets that page's icon next to its name
             android.graphics.drawable.Drawable pageIcon = getPreferenceScreen() != null ? getPreferenceScreen().getIcon() : null;
             if (position == 0 && pageIcon != null && getPreferenceScreen() != mainScreen

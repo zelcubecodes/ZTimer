@@ -228,6 +228,7 @@ public class TimerFragment extends BaseFragment
     boolean countingDown = false;
 
     CountdownWarning firstWarning;
+    private int lastBeepedLap = -1;
     CountdownWarning secondWarning;
     CountdownWarning timeLimitWarning;
     CountdownWarning fiveMinutesWarning;
@@ -1088,12 +1089,20 @@ public class TimerFragment extends BaseFragment
         // Inspection timer
         if (inspectionEnabled) {
             if (inspectionAlertEnabled) {
+                // an optional spoken voice; it replaces the beep (so they don't overlap) and works with vibration
+                final String voicePref = Prefs.getString(R.string.pk_inspection_voice, getString(R.string.pk_inspection_voice_none));
+                final boolean maleVoice = voicePref.equals(getString(R.string.pk_inspection_voice_male));
+                final boolean femaleVoice = voicePref.equals(getString(R.string.pk_inspection_voice_female));
+                final int voice8 = maleVoice ? R.raw.voice_male_8 : (femaleVoice ? R.raw.voice_female_8 : 0);
+                final int voice12 = maleVoice ? R.raw.voice_male_12 : (femaleVoice ? R.raw.voice_female_12 : 0);
+                final boolean hasVoice = voice8 != 0;
                 // If inspection time is 15 (the official WCA default), first warning should be
                 // at 8 seconds in. Else, warn when half the time is up (8 is about 50% of 15)
                 firstWarning = new CountdownWarning
                         .Builder(inspectionTime == 15 ? 8 : (int) (inspectionTime * 0.5f))
                         .withVibrate(inspectionVibrationAlertEnabled)
-                        .withTone(inspectionSoundAlertEnabled)
+                        .withTone(inspectionSoundAlertEnabled && !hasVoice)
+                        .voice(voice8)
                         .toneCode(ToneGenerator.TONE_CDMA_NETWORK_BUSY_ONE_SHOT)
                         .toneDuration(400)
                         .vibrateDuration(300)
@@ -1103,7 +1112,8 @@ public class TimerFragment extends BaseFragment
                 secondWarning = new CountdownWarning
                         .Builder(inspectionTime == 15 ? 12 : (int) (inspectionTime * 0.8f))
                         .withVibrate(inspectionVibrationAlertEnabled)
-                        .withTone(inspectionSoundAlertEnabled)
+                        .withTone(inspectionSoundAlertEnabled && !hasVoice)
+                        .voice(voice12)
                         .toneCode(ToneGenerator.TONE_CDMA_NETWORK_BUSY)
                         .toneDuration(800)
                         .vibrateDuration(600)
@@ -2092,6 +2102,23 @@ public class TimerFragment extends BaseFragment
 
         String strLap = "";
         int lapNum = chronometer.getLapNum();
+
+        // optional beep each time a new phase time is recorded
+        if (isRunning && lastBeepedLap >= 0 && lapNum > lastBeepedLap && Prefs.getBoolean(R.string.pk_phase_beep, false)) {
+            try {
+                final android.media.ToneGenerator beep = new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 80);
+                beep.startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 120);
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        beep.release();
+                    }
+                }, 400);
+            } catch (Exception e) {
+                Log.d(TAG, "Could not play phase beep: " + e);
+            }
+        }
+        lastBeepedLap = isRunning ? lapNum : -1;
 
         if (totalPhase == 1 || (!isRunning && lapNum <= 1)) {
             // if total phase == 1 or timer stopped and phase <= 1

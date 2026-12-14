@@ -586,11 +586,15 @@ a {
 }
 
 .insplabel {
-	font-family: iconfont;
 	position: absolute;
 	font-size: 0.2em;
+	line-height: 1;
 	opacity: 0.65;
 	display: none;
+}
+.insplabel .zi {
+	width: 1em;
+	height: 1em;
 }
 
 .insp.activetimer {

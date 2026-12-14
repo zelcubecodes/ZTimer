@@ -262,7 +262,10 @@
     }
     function deleteSel() {
       var idx = Object.keys(sel).map(Number); if (!idx.length) return;
-      /* deleted at once; the notice has an Undo */
+      confirmDialog(idx.length === 1 ? 'Remove solve?' : 'Remove ' + idx.length + ' solves?', idx.length === 1 ? 'This solve will be removed from the session.' : 'These solves will be removed from the session.', 'Remove', doDeleteSel);
+    }
+    function doDeleteSel() {
+      var idx = Object.keys(sel).map(Number); if (!idx.length) return;
       var v = sessSel().val(), name = sessSel().find('option:selected').text(), id = kernel.getProp('scrType'), drop = {};
       idx.forEach(function (i) { drop[i] = 1; });
       Promise.resolve(storage.get(parseInt(v, 10))).then(function (old) {
@@ -672,8 +675,7 @@
     });
     mi('retry', 'Retry', function () { close(); retrySolve(x); });
     mi('share', 'Share', function () { shareSolve(x, d, a, i); });
-    mi('delete', 'Remove', function () {
-      /* deleted at once, with an Undo in the notice instead of a question first */
+    mi('delete', 'Remove', function () { confirmDialog('Remove solve?', 'This solve will be removed from the session.', 'Remove', function () {
       var sName = sessSel().find('option:selected').text(), sType = kernel.getProp('scrType');
       if (arch) {
         var L = archList(), gone = L.splice(i, 1)[0]; archSave(L);
@@ -685,7 +687,7 @@
       bridge(i, function () { $('.dialogcfm [data="d"]').click(); });
       close(); lastSig = ''; setTimeout(function () { renderSolves(p); }, 150);
       toast('Solve deleted', { label: 'Undo', fn: function () { restoreEntries(sName, sType, [entry], function () { rerenderPage(); }); } });
-    });
+    }); });
     card.append(pen, $('<div class="zsd-foot"></div>').append(
       ib('more', 'More', function () { menu.toggle(); }), $('<span class="zsd-sp"></span>'),
       arch ? '' : ib('edit', 'Edit time', function () { close(); editTimeDialog(i, p); }),
@@ -1261,12 +1263,12 @@
     var a = solves(), r = compute(a), st = kernel.getProp('scrType'), avgPb = null;
     var okT = a.filter(function (x) { return x.t !== Infinity; }).map(function (x) { return x.t; }), worst = okT.length ? Math.max.apply(null, okT) : null;
     if (prev && prev.st === st && a.length === prev.n + 1 && prev.n >= 4 && prev.best != null && r.best != null && r.best < prev.best && a[a.length - 1].t === r.best) {
-      if (zs('bestSingle')) pbBurst('Congratulations!<br>You\u2019ve just beaten your previous personal best by ' + pretty(prev.best - r.best));
+      if (zs('bestSingle')) pbBurst('<b>New best time!</b><br>You beat your personal best by ' + pretty(prev.best - r.best), 'single');
     } else if (zs('bestAvg') && (avgPb = newAvgBest(prev, r, st, a.length))) {
       /* small and quiet, like the app: what happened, then which average and its value (the average's name underlined) */
-      pbBurst('<b>New average best!</b><br><u>' + avgPb[0] + '</u> ' + pretty(avgPb[1]));
+      pbBurst('<b>New average best!</b><br><u>' + avgPb[0] + '</u> ' + pretty(avgPb[1]), 'avg');
     } else if (zs('worstSingle') && prev && prev.st === st && a.length === prev.n + 1 && prev.n >= 4 && prev.worst != null && worst != null && worst > prev.worst && a[a.length - 1].t === worst)
-      pbBurst('<b>New worst time</b><br>' + pretty(worst));
+      pbBurst('<b>New worst time</b><br>' + pretty(worst), 'worst');
     prev = { st: st, n: a.length, best: r.best, ao5: r.ao5, bao5: r.bao5, ao12: r.ao12, bao12: r.bao12, ao100: r.ao100, bao100: r.bao100, worst: worst };
     var ok = a.filter(function (x) { return x.t !== Infinity; }).map(function (x) { return x.t; }), sd = null;
     if (ok.length > 1) { var mu = r.mean; sd = Math.sqrt(ok.reduce(function (q, x) { return q + (x - mu) * (x - mu); }, 0) / ok.length); }
@@ -1339,15 +1341,29 @@
     }
     return null;
   }
-  function hideCongrats() { $('#zcongrats').removeClass('show'); }
-  function pbBurst(html) {
-    /* a small notice under the scramble; it fades by itself and never takes the focus or blocks the timer */
+  function hideCongrats() { $('#zcongrats').removeClass('show'); $('.zdisk').remove(); }
+  function pbBurst(html, kind) {
+    /* like the app: a message at the top middle, and a disk in the theme colour that grows behind the page and fades.
+       A best time grows from the timer, a best average from the average stats at the bottom right. It never takes focus or blocks the timer. */
     var msg = $('#zcongrats');
     if (!msg.length) msg = $('<div id="zcongrats" role="status" aria-live="polite"></div>').appendTo('body');
-    var sc = $('#scrambleDiv'), sb = sc.length ? sc[0].getBoundingClientRect().bottom : 150;
+    var top = 12;
     msg.removeClass('show'); void msg[0].offsetWidth;
-    msg.html(html).css('top', (sb + 10) + 'px').addClass('show');
+    msg.html(html).css('top', 'calc(env(safe-area-inset-top,0px) + ' + top + 'px)').addClass('show');
     clearTimeout(burstT); burstT = setTimeout(hideCongrats, 4200);
+    $('.zdisk').remove();
+    if (kind === 'worst') return;
+    var x = window.innerWidth / 2, y = window.innerHeight * 0.45, r;
+    if (kind === 'avg') {
+      var cr = $('#zcorner-r'), rr = cr.length && cr.is(':visible') ? cr[0].getBoundingClientRect() : null;
+      x = rr ? rr.right - 24 : window.innerWidth - 40; y = rr ? rr.bottom - 24 : window.innerHeight - 90;
+    } else {
+      var lc = document.getElementById('lcd'); r = lc ? lc.getBoundingClientRect() : null;
+      if (r && r.width) { x = r.left + r.width / 2; y = r.top + r.height / 2; }
+    }
+    var reach = Math.max(Math.hypot(x, y), Math.hypot(window.innerWidth - x, y), Math.hypot(x, window.innerHeight - y), Math.hypot(window.innerWidth - x, window.innerHeight - y));
+    var d = $('<i class="zdisk"></i>').css({ left: x + 'px', top: y + 'px', '--zd-s': Math.ceil(reach / 40) }).appendTo('body');
+    setTimeout(function () { d.remove(); }, 3100);
   }
   $(document).on('keydown touchstart mousedown', function (e) { if ($('#zcongrats').hasClass('show') && !$(e.target).closest('#zcongrats').length) hideCongrats(); });
   function toast(html, action) {
@@ -1459,7 +1475,7 @@
      Row types: ['sw', key, title, summary] switch, ['sel', key, title, summary, [[value,label],...]] choice,
      ['num', key, title, summary, min, max] number, ['go', title, summary, fn] link to another screen. */
   /* ZTimer's own settings (the ones csTimer has no setting for) live in this browser's storage */
-  var ZS_DEF = { bestSingle: true, bestAvg: true, worstSingle: false, cMo3: true, cAo1000: true, cBpa5: true, cBpa12: true, cRecent: true, cStats: true, bigQuick: false, swipe: true,
+  var ZS_DEF = { bestSingle: true, bestAvg: true, worstSingle: false, cMo3: true, cAo1000: true, cBpa5: false, cBpa12: false, phaseN: 2, cRecent: true, cStats: true, bigQuick: false, swipe: true,
     noMenuBg: false, noTabBg: false, caseProb: 'actual', bgOn: false, bgOpacity: 60, stSession: true, stToday: true, clearBtn: true, wcaAuto: true, wcaAttempts: false, showImg: true };
   function zs(k) { try { var o = JSON.parse(localStorage.ztSet || '{}'); return k in o ? o[k] : ZS_DEF[k]; } catch (e) { return ZS_DEF[k]; } }
   function zsSet(k, v) { try { var o = JSON.parse(localStorage.ztSet || '{}'); o[k] = v; localStorage.ztSet = JSON.stringify(o); } catch (e) {} applyZs(); }
@@ -1477,11 +1493,11 @@
   /* Settings that exist and keep their saved values but currently do nothing on the website (the scramble card and the picture thumbnail are sized by the theme).
      They are not shown. Remove a key from this list to show its row again when the customisation overhaul brings them back. */
   var DORMANT = { scrSize: 1, scrAlign: 1, scrMono: 1, imgSize: 1 };
-  function kSw(key, title, sum) { return { t: 'sw', title: title, sum: sum, get: function () { return !!kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
+  function kSw(key, title, sum) { return { key: key, t: 'sw', title: title, sum: sum, get: function () { return !!kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
   function zSw(key, title, sum) { return { t: 'sw', title: title, sum: sum, get: function () { return !!zs(key); }, set: function (v) { zsSet(key, v); } }; }
   function cSw(title, sum, get, set) { return { t: 'sw', title: title, sum: sum, get: get, set: set }; }
-  function kNum(key, title, sum, min, max) { return { t: 'num', title: title, sum: sum, min: min, max: max, get: function () { return +kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
-  function kSel(key, title, sum, opts) { return { t: 'sel', title: title, sum: sum, opts: opts, get: function () { return kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
+  function kNum(key, title, sum, min, max) { return { key: key, t: 'num', title: title, sum: sum, min: min, max: max, get: function () { return +kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
+  function kSel(key, title, sum, opts) { return { key: key, t: 'sel', title: title, sum: sum, opts: opts, get: function () { return kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
   function goRow(title, sum, fn) { return { t: 'go', title: title, sum: sum, fn: fn }; }
   function pickBgImage() {
     var f = $('<input type="file" accept="image/*" style="display:none">').appendTo('body');
@@ -1502,60 +1518,75 @@
   var INPUT_OPTS = [['t', 'Timer'], ['i', 'Typing'], ['s', 'Stackmat'], ['m', 'MoYu timer'], ['v', 'Virtual cube'], ['g', 'Bluetooth cube'], ['q', 'qCube'], ['b', 'Bluetooth timer'], ['l', 'Last layer training']];
   var TRIM_OPTS = [['0', 'None'], ['1', 'One each side'], ['p1', '1%'], ['p5', '5%'], ['p10', '10%'], ['p20', '20%'], ['m', 'Median']];
   /* entry: [id, title, icon, description, groups]; a group is [title, rows] */
+  /* helpers for rows that depend on another setting: dis() returns true when the row cannot be used right now (it is shown dimmed) */
+  function offIf(row, fn) { row.dis = fn; return row; }
+  function phasesOn() { return +kernel.getProp('phases') > 1; }
+  function insOff() { return kernel.getProp('useIns') === 'n'; }
+  var HOLD_MS = 500;
+  /* entry: [id, title, icon, description, groups, heading]; heading puts the entry under a title in the list, like the app's categories */
   var SECTIONS = [
-    ['timer', 'Timer', 'timer', 'Starting, stopping and entering times', [
-      ['Starting and stopping', [
-        kSel('preTime', 'Hold to start', 'How long to hold before the timer is ready', [[0, 'No wait'], [300, '0.3 s'], [550, '0.55 s'], [1000, '1 s']]),
-        kSel('stopKey', 'Stop the timer with', 'Which keys stop a running solve', [['a', 'Any key'], ['l', 'Space or letters'], ['s', 'Space only']]),
-        kSw('useMouse', 'Touch or mouse timer', 'Tap the timer to start and stop')]],
-      ['Entering times', [kSel('input', 'Input method', 'How times are entered (also on the pencil button in the top bar)', INPUT_OPTS)]],
-      ['Precision', [kSw('useMilli', 'Thousandths', 'Calculate and show times to the thousandth of a second')]],
-      ['Multi-phase', [kNum('phases', 'Number of phases', 'Lap times within one solve (1 turns multi-phase off)', 1, 10), kSw('phaseBeep', 'Phase beep', 'Beep when a phase time is recorded')]],
-      ['Alerts', [zSw('bestSingle', 'Best time alert', 'Celebrate a personal best'), zSw('bestAvg', 'Best average alert', 'Alert and highlight stats on a new best average'), zSw('worstSingle', 'Worst time alert', 'Alert when you get a personal worst')]]]],
-    ['inspection', 'Inspection', 'alarm', 'The 15 seconds before a solve', [
+    ['look', 'Appearance', 'palette', 'Colours, text and background', [
+      ['Look', [goRow('App theme', 'Colour theme, text colour, bars and background image', function () { show('themes'); }), goRow('Cube colour scheme', 'The colours of the cube in scramble pictures', function () { show('scheme'); })]],
+      ['Bars', [zSw('noMenuBg', 'Hide top bar background', 'Removes the tinted background behind the top menu bar'), zSw('noTabBg', 'Hide tab bar background', 'Removes the tinted background behind the bottom tab bar')]]], 'Appearance'],
+    ['inspection', 'Inspection behavior', 'alarm', 'WCA inspection and its alerts', [
       ['Inspection', [
         kSel('useIns', 'WCA inspection', 'Count down 15 seconds before the solve starts', [['a', 'Always (hold to start)'], ['ap', 'Always (release to start)'], ['b', 'Except blindfolded (hold)'], ['bp', 'Except blindfolded (release)'], ['n', 'Never']]),
-        kSw('showIns', 'Inspection icon', 'Show an icon when inspection is switched on')]],
-      ['Alerts', [kSel('voiceIns', 'Spoken alerts', 'Says 8 seconds and 12 seconds during inspection', [['n', 'Off'], ['1', 'Male voice'], ['2', 'Female voice']]),
-        kNum('voiceVol', 'Alert volume', 'Volume of the spoken alerts', 1, 100)]]]],
-    ['scramble', 'Scramble', 'retry', 'Text, filters and what tapping does', [
-      ['Scramble text', [kNum('scrSize', 'Text size', 'Size of the scramble text', 5, 50), kSw('scrMono', 'Monospaced font', 'Use a fixed-width font for the scramble'),
-        kSel('scrAlign', 'Alignment', 'Where the scramble sits in its card', [['c', 'Centre'], ['l', 'Left'], ['r', 'Right']])]],
-      ['Generation', [kSel('scrNeut', 'Colour neutral', 'Scrambles that suit your chosen cross faces', [['n', 'None'], ['1', 'Single face'], ['2', 'Two faces'], ['6', 'Six faces']]),
-        kSw('scrFast', 'Fast 4x4x4 scrambles', 'Quicker, but not official random-state'), kSw('scrKeyM', 'Mark key moves', 'Label key moves in the scramble'),
+        offIf(kSw('showIns', 'Inspection icon', 'Show an icon on the timer while inspection is on'), insOff)]],
+      ['Alerts', [
+        offIf(kSel('voiceIns', 'Voice', 'Says 8 seconds and 12 seconds during inspection', [['n', 'No voice'], ['1', 'Male voice'], ['2', 'Female voice']]), insOff)]]], 'Timer'],
+    ['timerbeh', 'Timer behavior', 'timer', 'Starting, stopping and entering times', [
+      ['General', [kSw('useMilli', 'Thousandths', 'Calculate and show times to the thousandth of a second')]],
+      ['Control', [
+        kSel('input', 'Input method', 'How times are entered (also on the pencil button in the top bar)', INPUT_OPTS),
+        cSw('Hold to start', 'Hold for half a second before the timer is ready', function () { return +kernel.getProp('preTime') > 0; }, function (v) { kernel.setProp('preTime', v ? HOLD_MS : 0); }),
+        kSel('stopKey', 'Stop the timer with', 'Which keys stop a running solve', [['a', 'Any key'], ['l', 'Space or letters'], ['s', 'Space only']]),
+        kSw('useMouse', 'Touch or mouse timer', 'Tap the timer to start and stop'),
+        kSel('timeU', 'Timer update', 'How the time is shown while solving', [['u', 'Every frame'], ['c', 'Every 0.1 s'], ['s', 'Seconds only'], ['i', 'Inspection only'], ['n', 'Hidden']])]],
+      ['Multi-phase', [
+        cSw('Multi-phase', 'Lap times within one solve', phasesOn, function (v) { kernel.setProp('phases', v ? Math.max(2, +zs('phaseN') || 2) : 1); }),
+        offIf({ t: 'num', title: 'Number of phases', sum: 'How many parts a solve is split into', min: 2, max: 10, get: function () { return phasesOn() ? +kernel.getProp('phases') : (+zs('phaseN') || 2); }, set: function (v) { zsSet('phaseN', v); if (phasesOn()) kernel.setProp('phases', v); } }, function () { return !phasesOn(); }),
+        offIf(kSw('phaseBeep', 'Phase beep', 'Beep when a phase time is recorded'), function () { return !phasesOn(); })]],
+      ['Scramble', [kSel('scrClk', 'Tap the scramble', 'What happens when you tap the scramble text', [['n', 'Nothing'], ['c', 'Copy it'], ['+', 'Next scramble']]),
         goRow('Scramble types and filters', 'Choose scramble types, lengths and cases', function () { $('#leftbar .c3').click(); })]],
-      ['Tapping', [kSel('scrClk', 'Tap the scramble', 'What happens when you tap the scramble text', [['n', 'Nothing'], ['c', 'Copy it'], ['+', 'Next scramble']])]]]],
-    ['display', 'Timer screen', 'imgpref', 'What the timer page shows', [
-      ['Timer', [kNum('timerSize', 'Timer size', 'Size of the digits', 1, 100), kSw('smallADP', 'Small decimals', 'Show the digits after the point smaller'),
-        kSel('font', 'Timer font', 'The style of the digits', [['r', 'Random digital'], ['Arial', 'Normal'], ['lcd', 'Digital 1'], ['lcd2', 'Digital 2'], ['lcd3', 'Digital 3'], ['lcd4', 'Digital 4'], ['lcd5', 'Digital 5'], ['Roboto', 'Roboto']]),
-        kSel('timeU', 'Timer update', 'How the time is shown while solving', [['u', 'Every frame'], ['c', 'Every 0.1 s'], ['s', 'Seconds only'], ['i', 'Inspection only'], ['n', 'Hidden']]),
-        kSw('ahide', 'Hide everything while solving', 'Show only the time during a solve')]],
-      ['Scramble image', [zSw('showImg', 'Scramble image', 'Show a picture of the scramble on the timer'), kNum('imgSize', 'Image size', 'Size of the scramble picture', 5, 50)]],
-      ['Session stats on the timer', [zSw('cStats', 'Session stats', 'Show current session statistics'), zSw('cMo3', 'Mo3', 'Show Mo3 in the session stats'), zSw('cAo1000', 'Ao1000', 'Show Ao1000 in the session stats'),
-        zSw('cBpa5', 'BPA Ao5', 'Show the best possible Ao5'), zSw('cBpa12', 'BPA Ao12', 'Show the best possible Ao12'), zSw('cRecent', 'Recent results', 'Show the latest results of this session')]],
-      ['Buttons and bars', [kSw('zQuick', 'Quick action buttons', 'Delete, Retry, DNF, +2 and Comment under the timer after a solve'), zSw('bigQuick', 'Larger quick buttons', 'Enlarge the buttons under the timer'),
-        kSw('zBar', 'Bottom tabs', 'Show the Timer, Solves, Stats, Trainer and WCA tabs'), zSw('swipe', 'Swipe between tabs', 'When off, tap the tabs to switch')]]]],
-    ['stats', 'Statistics and lists', 'graph', 'Averages, tables and the solve list', [
+      ['Alerts', [zSw('bestSingle', 'Best time alert', 'Celebrate a personal best'), zSw('bestAvg', 'Best average alert', 'Alert and highlight stats on a new best average'), zSw('worstSingle', 'Worst time alert', 'Alert when you get a personal worst')]]], 'Timer'],
+    ['display', 'Timer appearance', 'imgpref', 'What the timer page shows', [
+      ['Features', [
+        zSw('showImg', 'Scramble image', 'Show a picture of the scramble on the timer'),
+        zSw('cStats', 'Session stats', 'Show current session statistics'),
+        offIf(zSw('cMo3', 'Mo3', 'Show Mo3 in the session stats'), function () { return !zs('cStats'); }),
+        offIf(zSw('cAo1000', 'Ao1000', 'Show Ao1000 in the session stats'), function () { return !zs('cStats'); }),
+        offIf(zSw('cBpa5', 'BPA Ao5', 'Show the best possible Ao5'), function () { return !zs('cStats'); }),
+        offIf(zSw('cBpa12', 'BPA Ao12', 'Show the best possible Ao12'), function () { return !zs('cStats'); }),
+        zSw('cRecent', 'Recent results', 'Show the latest results of this session'),
+        kSw('zQuick', 'Quick action buttons', 'Delete, Retry, DNF, +2 and Comment under the timer after a solve'),
+        offIf(zSw('bigQuick', 'Larger quick buttons', 'Enlarge the buttons under the timer'), function () { return !kernel.getProp('zQuick'); }),
+        kSw('zBar', 'Bottom tabs', 'Show the Timer, Solves, Stats, Trainer and WCA tabs')]],
+      ['Other', [kSw('ahide', 'Hide time while running', 'Show only the time during a solve'), kSw('smallADP', 'Small decimals', 'Show the digits after the point smaller'),
+        kSel('font', 'Timer font', 'The style of the digits', [['r', 'Random digital'], ['Arial', 'Normal'], ['lcd', 'Digital 1'], ['lcd2', 'Digital 2'], ['lcd3', 'Digital 3'], ['lcd4', 'Digital 4'], ['lcd5', 'Digital 5'], ['Roboto', 'Roboto']])]],
+      ['Advanced', [kNum('timerSize', 'Timer size', 'Size of the digits (1 to 100)', 1, 100), offIf(kNum('imgSize', 'Image size', 'Size of the scramble picture (5 to 50)', 5, 50), function () { return !zs('showImg'); })]]], 'Timer'],
+    ['stack', 'Stack timer', 'timer', 'Stackmat and Bluetooth timers', [
+      ['Stack timer', [
+        cSw('Stackmat timer', 'Read times from a Stackmat timer through the microphone', function () { return kernel.getProp('input') === 's'; }, function (v) { kernel.setProp('input', v ? 's' : 't'); })]],
+      ['Smart timer', [
+        cSw('Bluetooth timer', 'Use a smart timer connected over Bluetooth', function () { return kernel.getProp('input') === 'b'; }, function (v) { kernel.setProp('input', v ? 'b' : 't'); }),
+        goRow('Bluetooth', 'Connect a smart cube or timer', function () { openBluetooth(); })]]], 'Timer'],
+    ['trainer', 'Trainer', 'trainer', 'Case order for trainer sets', [
+      ['Cases', [{ t: 'sel', title: 'Case probability', sum: 'Actual, equal or random order', opts: [['actual', 'Actual'], ['equal', 'Equal'], ['order', 'Random order']], get: function () { return zs('caseProb'); }, set: function (v) { zsSet('caseProb', v); probOrder = []; applyProb(); } }]]], 'Trainer'],
+    ['wca', 'WCA', 'wca', 'Live results and competitor pages', [
+      ['WCA Live', [zSw('wcaAuto', 'Auto-refresh WCA Live', 'Refresh results every 30 seconds while viewing a round'), zSw('wcaAttempts', 'Show attempts in WCA Live results', 'Show every solve under each competitor in a round')]]], 'WCA'],
+    ['general', 'General', 'settings', 'Tabs, keys and the look of the bars', [
+      ['General', [zSw('swipe', 'Swipe between tabs', 'When off, tap the tabs to switch'), kSw('useKSC', 'Keyboard shortcuts', 'Use keyboard shortcuts on a computer')]]], 'Other'],
+    ['stats', 'Statistics', 'graph', 'Averages and tables', [
       ['Averages', [kSel('trim', 'Average trim', 'How many best and worst solves an average ignores', TRIM_OPTS)]],
       ['Statistics table', [zSw('stSession', 'Session stats', 'Show the current session in the table'), zSw('stToday', 'Today\u2019s stats', 'Show today\u2019s stats (the day changes at 5:00 am)'),
-        kSw('statsum', 'Summary', 'Show a summary before the solve list'), kSw('statthres', 'Target time', 'Show the time needed to beat your session best'),
-        kSw('statbpa', 'Best possible average', 'Show BPA in the statistics'), kSw('statwpa', 'Worst possible average', 'Show WPA in the statistics')]],
+        kSw('statsum', 'Summary', 'Show a summary before the solve list')]]], 'Other'],
+    ['list', 'List', 'list', 'The solve list', [
       ['Solve list', [kSw('printScr', 'Scrambles in the list', 'Print scrambles when exporting or sharing'), kSw('printDate', 'Dates in the list', 'Print the date of each solve'),
-        kSw('delmul', 'Delete several solves', 'Allow multi-select deletion'), zSw('clearBtn', 'Clear button', 'Show \u201CClear\u201D in the time list to remove every solve of the session')]]]],
-    ['trainer', 'Trainer', 'trainer', 'Case order for trainer sets', [
-      ['Cases', [{ t: 'sel', title: 'Case probability', sum: 'Actual, equal or random order', opts: [['actual', 'Actual'], ['equal', 'Equal'], ['order', 'Random order']], get: function () { return zs('caseProb'); }, set: function (v) { zsSet('caseProb', v); probOrder = []; applyProb(); } }]]]],
-    ['wca', 'WCA', 'wca', 'Live results and competitor pages', [
-      ['WCA Live', [zSw('wcaAuto', 'Auto-refresh WCA Live', 'Refresh results every 30 seconds while viewing a round'), zSw('wcaAttempts', 'Show attempts in WCA Live results', 'Show every solve under each competitor in a round')]]]],
-    ['look', 'Appearance', 'palette', 'Colours, text and background', [
-      ['Look', [goRow('App theme', 'Colour theme, text colour, bars and background image', function () { show('themes'); }), goRow('Cube colour scheme', 'The colours of the cube in scramble pictures', function () { show('scheme'); })]]]],
+        kSw('delmul', 'Delete several solves', 'Allow multi-select deletion'), zSw('clearBtn', 'Clear button', 'Show \u201CClear\u201D in the time list to remove every solve of the session')]]], 'Other'],
     ['data', 'Data and sync', 'share', 'Back up, restore and sync your solves', [
       ['Your solves', [goRow('Export and import', 'Save or load your solves', function () { show('backup'); }), goRow('Sync', 'Keep several devices up to date', function () { show('sync'); }),
-        goRow('Export or import every session', 'csTimer\u2019s full backup', function () { $('#leftbar .c2').click(); })]]]],
-    ['more', 'More', 'settings', 'Shortcuts, tools and about', [
-      ['Computer', [kSw('useKSC', 'Keyboard shortcuts', 'Use keyboard shortcuts on a computer'), kNum('NTools', 'Number of tools', 'How many tools the Tools window shows', 1, 4),
-        goRow('Tools', 'Scramble tools, cross solver, distribution and more', function () { openTools(); })]],
-      ['About', [goRow('Side menu', 'Or swipe in from the left edge', function () { show(mode); openDrawer(); }), goRow('All csTimer settings', 'The full settings window, for anything not listed here', function () { $('#leftbar .c1').click(); }),
-        goRow('About and feedback', 'Credits, licence and links', function () { $('#leftbar .c5').click(); })]]]]
+        goRow('Export or import every session', 'csTimer\u2019s full backup', function () { $('#leftbar .c2').click(); })]],
+      ['About', [goRow('About and feedback', 'Credits, licence and links', function () { $('#leftbar .c5').click(); })]]], 'Data']
   ];
   var optQuery = '';
   /* Tools that duplicate something ZTimer already has (or that nobody uses here) are hidden from the Tools lists.
@@ -1622,21 +1653,53 @@
     d.ov.on('remove', function () { clearInterval(poll); });
     refresh(); poll = setInterval(function () { if (!document.body.contains(d.ov[0])) { clearInterval(poll); return; } var was = box.hasClass('on'); if (was !== connected()) refresh(); }, 1200);
   }
+  /* ---- live preview: a small card that shows a size or look change while it is being made, like the app's pop-up ---- */
+  var previewT = null;
+  function showPreview(key) {
+    var kind = PREVIEW[key]; if (!kind) return;
+    var box = $('#zpreview');
+    if (!box.length) box = $('<div id="zpreview" aria-hidden="true"></div>').appendTo('body');
+    box.empty();
+    if (kind === 'timer') {
+      var size = Math.max(1, Math.min(100, +kernel.getProp('timerSize') || 20)), fam = kernel.getProp('font'), small = !!kernel.getProp('smallADP'),
+        fs = Math.round(14 + size * 1.3), face = { r: 'inherit', Arial: 'Arial, sans-serif', lcd: 'inherit', lcd2: 'inherit', lcd3: 'inherit', lcd4: 'inherit', lcd5: 'inherit', Roboto: 'Roboto, Arial, sans-serif' }[fam] || 'inherit';
+      var t = $('<div class="zpv-time"></div>').css({ fontSize: Math.min(fs, 150) + 'px', fontFamily: face }).html(small ? '12.<span style="font-size:.75em">34</span>' : '12.34');
+      box.append($('<b></b>').text('Timer preview'), t);
+    } else if (kind === 'image') {
+      var isz = Math.max(5, Math.min(50, +kernel.getProp('imgSize') || 15)), w = Math.round(30 + isz * 3.2), cols = ['#fff', '#f90', '#2b4', '#e22', '#26e', '#fd2'], net = $('<div class="zpv-net"></div>').css({ width: w + 'px', height: Math.round(w * 0.75) + 'px' });
+      for (var f = 0; f < 12; f++) $('<i></i>').css('background', cols[(f * 5 + (f >> 2)) % 6]).appendTo(net);
+      box.append($('<b></b>').text('Image preview'), net);
+    }
+    box.addClass('show'); clearTimeout(previewT); previewT = setTimeout(function () { box.removeClass('show'); }, 1800);
+  }
+  var PREVIEW = { timerSize: 'timer', font: 'timer', smallADP: 'timer', imgSize: 'image' };
   function appRow(r, p) {
     var row = $('<div class="zopt"></div>'), text = $('<div class="zo-t"></div>').append($('<b></b>').text(r.title));
     if (r.sum) text.append($('<span></span>').text(r.sum));
     row.append(text);
-    if (r.t === 'go') { row.addClass('go').on('click', function () { if (typeof r.fn === 'string') optGo(r.fn); else r.fn(); }).append('<i class="zchev"></i>'); return row; }
+    var off = !!(r.dis && r.dis());
+    row.toggleClass('dis', off).attr('aria-disabled', off ? 'true' : null);
+    /* a row that depends on another setting that is switched off is dimmed and cannot be used */
+    function again() { lastSig = ''; renderOptionsKeep(p); }
+    if (r.t === 'go') { row.addClass('go').on('click', function () { if (off) return; if (typeof r.fn === 'string') optGo(r.fn); else r.fn(); }).append('<i class="zchev"></i>'); return row; }
     if (r.t === 'sw') {
-      var on = !!r.get(), sw = $('<button class="zsw" role="switch"></button>').toggleClass('on', on).attr('aria-checked', on).append('<i></i>');
-      row.addClass('tap').on('click', function () { var v = !r.get(); r.set(v); sw.toggleClass('on', v).attr('aria-checked', v); lastSig = ''; renderOptionsKeep(p); }); row.append(sw);
+      var on = !!r.get(), sw = $('<button class="zsw" role="switch"></button>').toggleClass('on', on).attr('aria-checked', on).prop('disabled', off).append('<i></i>');
+      row.addClass('tap').on('click', function () { if (off) return; var v = !r.get(); r.set(v); sw.toggleClass('on', v).attr('aria-checked', v); again(); if (r.key) showPreview(r.key); }); row.append(sw);
     } else if (r.t === 'sel') {
-      var s2 = $('<select class="zosel"></select>'), idx = 0, cur = r.get();
+      var s2 = $('<select class="zosel"></select>').prop('disabled', off), idx = 0, cur = r.get();
       r.opts.forEach(function (c, k) { $('<option></option>').val(k).text(c[1]).appendTo(s2); if (String(c[0]) === String(cur)) idx = k; });
-      s2.val(idx).on('change', function () { r.set(r.opts[+this.value][0]); lastSig = ''; }); row.append(s2);
+      s2.val(idx).on('change', function () { r.set(r.opts[+this.value][0]); again(); if (r.key) showPreview(r.key); }); row.append(s2);
     } else if (r.t === 'num') {
-      var out = $('<span class="zo-n"></span>').text(r.get()), rg = $('<input type="range" class="zorange">').attr({ min: r.min, max: r.max }).val(r.get());
-      rg.on('input', function () { out.text(this.value); }).on('change', function () { r.set(+this.value); lastSig = ''; }); row.addClass('num').append(out, rg);
+      /* type the number you want, like the app */
+      var inp = $('<input type="number" class="zonum" inputmode="numeric">').attr({ min: r.min, max: r.max, step: 1 }).val(r.get()).prop('disabled', off);
+      function commit() {
+        var v = parseInt(inp.val(), 10); if (isNaN(v)) v = r.get();
+        v = Math.max(r.min, Math.min(r.max, v)); inp.val(v);
+        if (v !== r.get()) { r.set(v); if (r.key) showPreview(r.key); }
+      }
+      inp.on('input', function () { var v = parseInt(this.value, 10); if (!isNaN(v) && v >= r.min && v <= r.max) { r.set(v); if (r.key) showPreview(r.key); } })
+        .on('change blur', function () { commit(); lastSig = ''; }).on('keydown', function (e) { if (e.which === 13) { commit(); this.blur(); again(); } }).on('click', function (e) { e.stopPropagation(); });
+      row.addClass('numtype').append(inp);
     }
     return row;
   }
@@ -1647,10 +1710,10 @@
   function renderOptionsKeep(p) { var rr = p.data && p.data('rr'); if (!rr) return; var y = p.find('.zp-body').scrollTop(); rr(p); p.find('.zp-body').scrollTop(y); }
   /* going into a settings page and back: the arrow at the top left, or the phone's back button (phones only) */
   function isMobile() { try { return window.matchMedia('(max-width:899px)').matches || $('html').hasClass('m'); } catch (e) { return false; } }
-  function navPush(e) { if (!isMobile()) return; navStack.push(e); try { history.pushState({ zt: 1 }, ''); } catch (x) { navStack.pop(); } }
+  function navPush(e) { navStack.push(e); try { history.pushState({ zt: 1 }, ''); } catch (x) { navStack.pop(); } }
   function navBack(viaPop) {
     var e = navStack.pop();
-    if (!e) { if (SETTINGS_PAGES[current]) show('timer', true); return; }
+    if (!e) { if (current !== 'options' && SETTINGS_PAGES[current]) show('options', true); else if (SETTINGS_PAGES[current]) show('timer', true); return; }
     if (!viaPop) { skipPop++; try { history.back(); } catch (x) {} }
     if (e.type === 'sub') { optPath.pop(); renderOptions(pages.options); pages.options.find('.zp-body').scrollTop(0); } else show(e.id, true);
   }
@@ -1691,8 +1754,9 @@
       if (!n) host.append($('<p class="zp-note"></p>').text('No setting matches \u201C' + optQuery.trim() + '\u201D.'));
     }
     function sectionList(host) {
-      var card = $('<div class="zocard zset-nav"></div>').appendTo(host);
+      var card = $('<div class="zocard zset-nav"></div>').appendTo(host), lastHead = null;
       SECTIONS.forEach(function (s) {
+        if (s[5] && s[5] !== lastHead) { lastHead = s[5]; card.append($('<div class="zset-head"></div>').text(s[5])); }
         var row = $('<div class="zopt go zset-item"></div>').toggleClass('on', wide && sec && s[0] === sec[0]).attr('role', 'button').attr('tabindex', 0);
         row.append($('<span class="zo-ic"></span>').append(icon(s[2])), $('<div class="zo-t"></div>').append($('<b></b>').text(s[1]), $('<span></span>').text(s[3])), wide ? '' : $('<i class="zchev"></i>'));
         row.on('click', function () { optQuery = ''; if (wide) { optPath = [s[0]]; renderOptions(p); p.find('.zp-body').scrollTop(0); } else optGo(s[0]); });
@@ -2007,7 +2071,7 @@
       kernel.setProp('colcube', cols.join('')); lsPut('ztCubeExact', JSON.stringify(ex));
     }
     if ('inspection' in m) kernel.setProp('useIns', m.inspection ? 'a' : 'n');
-    if ('holdToStart' in m) kernel.setProp('preTime', m.holdToStart ? 550 : 0);
+    if ('holdToStart' in m) kernel.setProp('preTime', m.holdToStart ? 500 : 0);
     if ('manualMode' in m) kernel.setProp('input', m.manualMode ? 'i' : 't');
     if ('thousandths' in m) kernel.setProp('useMilli', !!m.thousandths);
     [['scrambleImage', 'showImg'], ['statsSession', 'stSession'], ['statsToday', 'stToday'], ['wcaAuto', 'wcaAuto'], ['wcaAttempts', 'wcaAttempts']].forEach(function (x) { if (x[0] in m) zsSet(x[1], !!m[x[0]]); });
@@ -2376,6 +2440,8 @@
 
   function init() {
     applyTheme(savedTheme(), false); applyZs(); migrateScheme(); watchTools();
+    /* hold to start is a plain switch now, always half a second */
+    try { var pt = +kernel.getProp('preTime'); if (pt > 0 && pt !== HOLD_MS) kernel.setProp('preTime', HOLD_MS); } catch (e) {}
     try {
       kernel.regListener('ztscrlen', 'property', function () { scrSynced = {}; setTimeout(scrambleButtons, 300); }, /^scrType$/);
       kernel.regListener('ztscrlen2', 'scramble', function () { setTimeout(syncScrLen, 60); });
@@ -2500,9 +2566,12 @@
       /* Delete: no question first; the notice has an Undo, like deleting from the solve list. Comment: the same dialog as in the solve list. */
       qbtn('Delete').off('click').on('click', function () {
         var l = lastSolve(); this.blur(); if (!l) { toast('No solve to delete yet.'); return; }
-        var sName = sessSel().find('option:selected').text(), sType = kernel.getProp('scrType'), entry = [[l[0][0], l[0][1]], l[1] || '', l[2] || '', l[3]];
-        withConfirmYes(function () { kernel.pushSignal('ctrl', ['stats', 'undo']); }); lastSig = ''; setUndo(false);
-        toast('Solve deleted', { label: 'Undo', fn: function () { restoreEntries(sName, sType, [entry], function () { rerenderPage(); }); } });
+        confirmDialog('Remove solve?', 'The last solve will be removed from the session.', 'Remove', function () {
+          var l2 = lastSolve() || l;
+          var sName = sessSel().find('option:selected').text(), sType = kernel.getProp('scrType'), entry = [[l2[0][0], l2[0][1]], l2[1] || '', l2[2] || '', l2[3]];
+          withConfirmYes(function () { kernel.pushSignal('ctrl', ['stats', 'undo']); }); lastSig = ''; setUndo(false);
+          toast('Solve deleted', { label: 'Undo', fn: function () { restoreEntries(sName, sType, [entry], function () { rerenderPage(); }); } });
+        });
       });
       qbtn('Comment').off('click').on('click', function () {
         var l = lastSolve(), n = solves().length; this.blur(); if (!l) { toast('No solve to comment on yet.'); return; }

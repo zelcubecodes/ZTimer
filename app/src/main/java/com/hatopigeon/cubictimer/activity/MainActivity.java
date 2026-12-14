@@ -139,6 +139,8 @@ public class MainActivity extends AppCompatActivity
      * The fragment tag identifying the export/import dialog fragment.
      */
     private static final String FRAG_TAG_EXIM_DIALOG = "export_import_dialog";
+    /** Intent extra: open the export and import dialog as soon as the screen is up (used by Settings). */
+    public static final String EXTRA_OPEN_EXIM = "openExim";
 
     // NOTE: Loader IDs used by fragments need to be unique within the context of an activity that
     // creates those fragments. Therefore, it is safer to define all of the IDs in the same place.
@@ -259,6 +261,21 @@ public class MainActivity extends AppCompatActivity
         super.onResume();
         // Quietly bring in solves from other devices when the app opens (only if sync is set up)
         com.hatopigeon.cubictimer.sync.SyncManager.autoSync(this);
+        openEximIfAsked(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+    }
+
+    /** Settings asks for the export and import dialog through an intent extra. It is shown once. */
+    private void openEximIfAsked(Intent intent) {
+        if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_EXIM, false)) {
+            intent.removeExtra(EXTRA_OPEN_EXIM);
+            ExportImportDialog.newInstance().show(fragmentManager, FRAG_TAG_EXIM_DIALOG);
+        }
     }
 
     @Override
