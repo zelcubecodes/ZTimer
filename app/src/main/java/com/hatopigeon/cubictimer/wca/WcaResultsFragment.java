@@ -166,6 +166,8 @@ public class WcaResultsFragment extends Fragment {
                     if (q.isEmpty() && !compsMode() && !peopleHomeShown) showPeopleHome();
                     return;
                 }
+                // the results of the previous search no longer belong to what is typed now: only the suggestions are shown
+                if (resultsShown) clearStaleResults();
                 suggestRunnable = () -> runSuggest(q);
                 uiHandler.postDelayed(suggestRunnable, 350);
             }
@@ -458,6 +460,19 @@ public class WcaResultsFragment extends Fragment {
         }
     }
 
+    /** True while the full result list of a search is on screen (so it can be cleared when the search text changes). */
+    private boolean resultsShown = false;
+
+    private void clearStaleResults() {
+        resultsShown = false;
+        if (onProfile || body == null) return;
+        body.removeAllViews();
+        status.setText("");
+        footer.setText("");
+        compHomeShown = false;
+        peopleHomeShown = false;
+    }
+
     private void hideSuggestionsOnly() {
         suggestBox.removeAllViews();
         suggestBox.setVisibility(View.GONE);
@@ -606,11 +621,17 @@ public class WcaResultsFragment extends Fragment {
             chip.setImageDrawable(ui.eventIcon(ev, 26, ui.safe));
             chip.setScaleType(android.widget.ImageView.ScaleType.CENTER);
             chip.setContentDescription(ev);
-            android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
-            lp.width = ui.dp(46);
-            lp.height = ui.dp(46);
-            lp.setMargins(ui.dp(2), ui.dp(2), ui.dp(2), ui.dp(2));
-            chip.setLayoutParams(lp);
+            // every column gets an equal share of the width and the icon sits in the middle of its share, so the icons
+            // spread across the whole card instead of bunching up on the left
+            android.widget.FrameLayout cell = new android.widget.FrameLayout(requireContext());
+            android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams(
+                    android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED),
+                    android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f));
+            lp.width = 0;
+            lp.height = ui.dp(50);
+            lp.setGravity(Gravity.FILL_HORIZONTAL);
+            cell.setLayoutParams(lp);
+            cell.addView(chip, new android.widget.FrameLayout.LayoutParams(ui.dp(46), ui.dp(46), Gravity.CENTER));
             chip.setBackground(ui.rounded(compEvents.contains(ev) ? ((ui.accent & 0x00FFFFFF) | 0x33000000) : 0x00000000, ui.dp(WcaUi.R_OUTER - 8)));
             chip.setOnClickListener(v -> {
                 if (compEvents.contains(ev)) compEvents.remove(ev); else compEvents.add(ev);
@@ -619,7 +640,7 @@ public class WcaResultsFragment extends Fragment {
                 runCompFilters(1);
             });
             chips.add(chip);
-            grid.addView(chip);
+            grid.addView(cell);
         }
         box.addView(grid);
 
@@ -897,6 +918,7 @@ public class WcaResultsFragment extends Fragment {
     }
 
     private void searchAll(String q) {
+        resultsShown = false;
         status.setText("Searching...");
         footer.setText("");
         body.removeAllViews();
@@ -915,6 +937,7 @@ public class WcaResultsFragment extends Fragment {
             }
             addSection(body, "COMPETITORS", people, 25, false, true);
             addSection(body, "COMPETITIONS", comps, 25, true, true);
+            resultsShown = !(people.isEmpty() && comps.isEmpty());
             status.setText(people.isEmpty() && comps.isEmpty()
                     ? "Nothing found."
                     : "Tap a result to open it.");
@@ -1046,11 +1069,12 @@ public class WcaResultsFragment extends Fragment {
     }
 
     /**
-     * The page while it is being arranged, like a phone's home screen in edit mode: every part is a tile. Press and hold
-     * a tile, then drag it to another place or column; tap the eye to hide it, and tap a hidden tile to bring it back.
-     * Everything is saved the moment you let go, and "Done" returns to the page.
+     * The page while it is being arranged, like on the website: the real cards stay in view, each in its dashed column slot.
+     * Press and hold a card, then drag it to another place or column; tap the X to hide it (hidden cards wait at the bottom,
+     * tap the + to bring one back). Everything is saved the moment you let go, and "Done" returns to the page.
      */
-    private void renderEditor() {
+    private void renderEditor(final java.util.Map<String, Runnable> parts) {
+        editorPreviews.clear();
         final WcaLayoutModel model = loadLayoutModel();
         final int columns = layoutColumns();
         final LinearLayout root = new LinearLayout(requireContext());
@@ -1066,14 +1090,14 @@ public class WcaResultsFragment extends Fragment {
         bg.setStroke(ui.dp(2), ui.accent);
         bg.setCornerRadius(ui.dp(WcaUi.R_OUTER));
         banner.setBackground(bg);
-        banner.addView(ui.text("Arranging your page", 18, true, 1f));
+        banner.addView(ui.text("Arranging this page", 18, true, 1f));
         banner.addView(ui.text(columns == 1
-                ? "Press and hold a part, then drag it up or down. Tap the eye to hide it."
-                : "Press and hold a part, then drag it to another place or column. Tap the eye to hide it.", 13, false, 0.85f), ui.matchWrap(0, 4, 0, 10));
+                ? "Hold a card and drag it up or down. Tap the X to hide a card; hidden cards wait at the bottom."
+                : "Hold a card and drag it into a dashed slot. Tap the X to hide a card; hidden cards wait at the bottom.", 13, false, 0.85f), ui.matchWrap(0, 4, 0, 10));
         LinearLayout buttons = new LinearLayout(requireContext());
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.END);
-        TextView reset = ui.pill("Reset", false);
+        TextView reset = ui.pill("Reset layout", false);
         reset.setOnClickListener(v -> {
             layoutPrefs().edit().clear().apply();
             com.hatopigeon.cubictimer.sync.SyncManager.scheduleSoon(requireContext(), 2500);
@@ -1095,13 +1119,14 @@ public class WcaResultsFragment extends Fragment {
         colsRow.setOrientation(LinearLayout.HORIZONTAL);
         colsRow.setBaselineAligned(false);
         final String[] letters = columns == 1 ? new String[]{"L"} : columns == 2 ? new String[]{"L", "R"} : new String[]{"L", "M", "R"};
-        final String[] titles = columns == 1 ? new String[]{""} : columns == 2 ? new String[]{"Left", "Right"} : new String[]{"Left", "Middle", "Right"};
+        final String[] titles = columns == 1 ? new String[]{""} : columns == 2 ? new String[]{"Left column", "Wide column"} : new String[]{"Left column", "Middle column", "Wide column"};
         final java.util.Map<String, LinearLayout> zones = new java.util.LinkedHashMap<>();
         final java.util.Map<String, LinearLayout> zoneBoxes = new java.util.LinkedHashMap<>();
         for (int i = 0; i < letters.length; i++) {
             LinearLayout box = new LinearLayout(requireContext());
             box.setOrientation(LinearLayout.VERTICAL);
             box.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
+            box.setBackground(dashedBox(false));   // a dashed slot, as on the website
             if (!titles[i].isEmpty()) {
                 TextView t = ui.text(titles[i].toUpperCase(Locale.ROOT), 11, true, 0.7f);
                 t.setPadding(ui.dp(8), ui.dp(2), 0, ui.dp(4));
@@ -1119,7 +1144,7 @@ public class WcaResultsFragment extends Fragment {
             zoneBoxes.put(letters[i], box);
         }
         root.addView(colsRow, ui.matchWrap(0, 0, 0, 0));
-        TextView trayTitle = ui.text("HIDDEN", 11, true, 0.7f);
+        TextView trayTitle = ui.text("HIDDEN CARDS", 11, true, 0.7f);
         trayTitle.setPadding(ui.dp(14), ui.dp(10), 0, ui.dp(2));
         root.addView(trayTitle);
         final LinearLayout tray = new LinearLayout(requireContext());
@@ -1127,6 +1152,7 @@ public class WcaResultsFragment extends Fragment {
         tray.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(6));
         tray.setMinimumHeight(ui.dp(64));
         tray.setTag("H");
+        tray.setBackground(dashedBox(false));
         root.addView(tray, ui.matchWrap(0, 0, 0, 12));
 
         final Runnable[] refill = new Runnable[1];
@@ -1194,9 +1220,9 @@ public class WcaResultsFragment extends Fragment {
                 LinearLayout zone = zones.get(letter);
                 zone.removeAllViews();
                 List<String> ids = model.visibleIn(letter, columns);
-                for (String sid : ids) zone.addView(editorTile(sid, false, model, refill), ui.matchWrap(0, 3, 0, 3));
+                for (String sid : ids) zone.addView(editorTile(sid, false, model, refill, parts), ui.matchWrap(0, 3, 0, 3));
                 if (ids.isEmpty()) {
-                    TextView empty = ui.text("Drop a part here", 13, false, 0.6f);
+                    TextView empty = ui.text("Drop a card here", 13, false, 0.6f);
                     empty.setGravity(Gravity.CENTER);
                     empty.setPadding(0, ui.dp(30), 0, ui.dp(30));
                     zone.addView(empty, ui.matchWrap(0, 0, 0, 0));
@@ -1204,9 +1230,9 @@ public class WcaResultsFragment extends Fragment {
             }
             tray.removeAllViews();
             List<String> off = model.hiddenList();
-            for (String sid : off) tray.addView(editorTile(sid, true, model, refill), ui.matchWrap(0, 3, 0, 3));
+            for (String sid : off) tray.addView(editorTile(sid, true, model, refill, parts), ui.matchWrap(0, 3, 0, 3));
             if (off.isEmpty()) {
-                TextView none = ui.text("Nothing is hidden. Drag a part here to hide it.", 13, false, 0.6f);
+                TextView none = ui.text("Nothing is hidden. Drag a card here to hide it.", 13, false, 0.6f);
                 none.setGravity(Gravity.CENTER);
                 none.setPadding(ui.dp(8), ui.dp(16), ui.dp(8), ui.dp(16));
                 tray.addView(none, ui.matchWrap(0, 0, 0, 0));
@@ -1215,51 +1241,149 @@ public class WcaResultsFragment extends Fragment {
         refill[0].run();
     }
 
-    /** One part as a tile: a round badge, its name and what it shows, and an eye to hide it (or a plus to bring it back). */
-    private View editorTile(final String sid, final boolean hiddenTile, final WcaLayoutModel model, final Runnable[] refill) {
-        LinearLayout tile = new LinearLayout(requireContext());
-        tile.setOrientation(LinearLayout.HORIZONTAL);
-        tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setPadding(ui.dp(10), ui.dp(10), ui.dp(6), ui.dp(10));
-        tile.setTag(sid);
-        // the tile sits in a box with 6dp of padding, so its corners are the box's radius minus that padding
-        tile.setBackground(ui.rounded((ui.safe & 0x00FFFFFF) | (hiddenTile ? 0x10000000 : 0x22000000), ui.dp(Math.max(6, (int) WcaUi.R_OUTER - 6))));
-        tile.setAlpha(hiddenTile ? 0.75f : 1f);
-        TextView badge = ui.text(sectionTitle(sid).substring(0, 1), 16, true, 1f);
-        badge.setGravity(Gravity.CENTER);
-        badge.setTextColor(0xFFFFFFFF);
-        badge.setBackground(ui.rounded(ui.accent, ui.dp(18)));
-        tile.addView(badge, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)));
-        LinearLayout text = new LinearLayout(requireContext());
-        text.setOrientation(LinearLayout.VERTICAL);
-        text.addView(ui.text(sectionTitle(sid), 15, true, 1f));
-        text.addView(ui.text(sectionHint(sid), 12, false, 0.75f));
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        tlp.leftMargin = ui.dp(10);
-        tile.addView(text, tlp);
-        TextView action = ui.text(hiddenTile ? "+" : "\uD83D\uDC41", 20, true, 1f);   // plus, or an eye
-        action.setGravity(Gravity.CENTER);
-        action.setContentDescription(hiddenTile ? "Show " + sectionTitle(sid) : "Hide " + sectionTitle(sid));
-        action.setOnClickListener(v -> {
-            if (hiddenTile) model.show(sid); else model.hide(sid);
+    /** The previews of the cards while arranging (built once, so dropping a card does not load everything again). */
+    private final java.util.Map<String, View> editorPreviews = new java.util.HashMap<>();
+
+    /** A card exactly as the page shows it, built once into a holder (null when this part does not exist on this page). */
+    private View editorPreview(String sid, java.util.Map<String, Runnable> parts) {
+        View cached = editorPreviews.get(sid);
+        if (cached != null) return cached;
+        Runnable build = parts.get(sid);
+        if (build == null) return null;
+        LinearLayout holder = new LinearLayout(requireContext());
+        holder.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout saved = body;
+        body = holder;
+        try {
+            build.run();
+        } catch (Exception ignored) {
+            // a card that cannot be drawn is shown as a plain placeholder below
+        } finally {
+            body = saved;
+        }
+        if (holder.getChildCount() == 0) {
+            LinearLayout empty = ui.card(false);
+            empty.addView(ui.text(sectionTitle(sid), 15, true, 1f));
+            empty.addView(ui.text("Nothing to show here yet", 12, false, 0.7f), ui.matchWrap(0, 2, 0, 0));
+            holder.addView(empty, ui.matchWrap(0, 0, 0, 0));
+        }
+        editorPreviews.put(sid, holder);
+        return holder;
+    }
+
+    /** A rounded box with a dashed outline: the slots cards can be dropped into (the website draws them the same way). */
+    private android.graphics.drawable.GradientDrawable dashedBox(boolean strong) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(android.graphics.Color.TRANSPARENT);
+        g.setCornerRadius(ui.dp(WcaUi.R_OUTER - 6));
+        int line = strong ? ui.accent : ((ui.text & 0x00FFFFFF) | 0x73000000);
+        g.setStroke(ui.dp(2), line, ui.dp(7), ui.dp(5));
+        return g;
+    }
+
+    /** A card cut off at a fixed height, so a long card (the results table) does not fill the whole screen while arranging. */
+    private static final class ClampLayout extends android.widget.FrameLayout {
+        private final int maxPx;
+
+        ClampLayout(android.content.Context c, int maxPx) {
+            super(c);
+            this.maxPx = maxPx;
+            setClipChildren(true);
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            super.onMeasure(w, h);
+            if (getMeasuredHeight() > maxPx) setMeasuredDimension(getMeasuredWidth(), maxPx);
+        }
+    }
+
+    /** Picks a card up (a long press). The drag shadow is the card itself. */
+    private boolean beginTileDrag(View tile, String sid) {
+        draggedTile = tile;
+        dragScreenY = 0;
+        android.content.ClipData data = android.content.ClipData.newPlainText("ztimer-part", sid);
+        tile.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        if (tile.startDragAndDrop(data, new View.DragShadowBuilder(tile), tile, 0)) {
+            tile.setAlpha(0.3f);
+            startAutoScroll();
+            return true;
+        }
+        draggedTile = null;
+        return false;
+    }
+
+    /**
+     * One part while arranging. A shown part is the real card with a round X at its top right (it hides the card); a
+     * hidden part is a small dashed placeholder with its name and a round + to bring it back. Press and hold either to move it.
+     */
+    private View editorTile(final String sid, final boolean hiddenTile, final WcaLayoutModel model, final Runnable[] refill,
+                            final java.util.Map<String, Runnable> parts) {
+        final android.content.Context c = requireContext();
+        if (hiddenTile) {
+            LinearLayout tile = new LinearLayout(c);
+            tile.setOrientation(LinearLayout.HORIZONTAL);
+            tile.setGravity(Gravity.CENTER_VERTICAL);
+            tile.setPadding(ui.dp(12), ui.dp(8), ui.dp(8), ui.dp(8));
+            tile.setTag(sid);
+            tile.setBackground(dashedBox(false));
+            tile.setAlpha(0.8f);
+            LinearLayout text = new LinearLayout(c);
+            text.setOrientation(LinearLayout.VERTICAL);
+            text.addView(ui.text(sectionTitle(sid), 15, true, 1f));
+            text.addView(ui.text(sectionHint(sid), 12, false, 0.75f));
+            tile.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            android.widget.ImageView add = ui.circleButton(R.drawable.ic_outline_add_18px, 18, ui.safe);
+            add.setContentDescription("Show " + sectionTitle(sid));
+            add.setOnClickListener(v -> {
+                model.show(sid);
+                saveLayoutModel(model);
+                refill[0].run();
+            });
+            tile.addView(add, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)));
+            tile.setOnLongClickListener(v -> beginTileDrag(v, sid));
+            return tile;
+        }
+
+        final android.widget.FrameLayout frame = new android.widget.FrameLayout(c);
+        frame.setTag(sid);
+        frame.setContentDescription(sectionTitle(sid));
+        View preview = editorPreview(sid, parts);
+        if (preview != null) {
+            if (preview.getParent() instanceof ViewGroup) ((ViewGroup) preview.getParent()).removeView(preview);
+            ClampLayout clamp = new ClampLayout(c, ui.dp(260));
+            clamp.addView(preview, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            frame.addView(clamp, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            LinearLayout ph = ui.card(false);
+            ph.addView(ui.text(sectionTitle(sid), 15, true, 1f));
+            ph.addView(ui.text(sectionHint(sid), 12, false, 0.75f), ui.matchWrap(0, 2, 0, 0));
+            frame.addView(ph, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        // a clear layer on top: the card inside is only for looking at, so taps on it do nothing and a long press picks it up
+        View shield = new View(c);
+        shield.setClickable(true);
+        shield.setLongClickable(true);
+        shield.setOnLongClickListener(v -> beginTileDrag(frame, sid));
+        frame.addView(shield, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // the round X at the top right hides the card
+        android.widget.ImageView x = ui.circleButton(R.drawable.ic_wca_close, 16, ui.safe);
+        android.graphics.drawable.GradientDrawable xbg = new android.graphics.drawable.GradientDrawable();
+        xbg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        xbg.setColor(android.graphics.Color.argb(255, android.graphics.Color.red(ui.itemBg), android.graphics.Color.green(ui.itemBg), android.graphics.Color.blue(ui.itemBg)));
+        xbg.setStroke(Math.max(1, ui.dp(1)), (ui.safe & 0x00FFFFFF) | 0x66000000);
+        x.setBackground(xbg);
+        x.setContentDescription("Hide " + sectionTitle(sid));
+        x.setOnClickListener(v -> {
+            model.hide(sid);
             saveLayoutModel(model);
             refill[0].run();
         });
-        tile.addView(action, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
-        tile.setOnLongClickListener(v -> {
-            draggedTile = v;
-            dragScreenY = 0;
-            android.content.ClipData data = android.content.ClipData.newPlainText("ztimer-part", sid);
-            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-            if (v.startDragAndDrop(data, new View.DragShadowBuilder(v), v, 0)) {
-                v.setAlpha(0.3f);
-                startAutoScroll();
-                return true;
-            }
-            draggedTile = null;
-            return false;
-        });
-        return tile;
+        android.widget.FrameLayout.LayoutParams xlp = new android.widget.FrameLayout.LayoutParams(ui.dp(34), ui.dp(34), Gravity.TOP | Gravity.END);
+        xlp.topMargin = ui.dp(8);
+        xlp.rightMargin = ui.dp(8);
+        frame.addView(x, xlp);
+        return frame;
     }
 
     /** A soft glow on the column or tray a part is being dragged over. */
@@ -1377,212 +1501,6 @@ public class WcaResultsFragment extends Fragment {
         // Kinch score and Sum of ranks are off unless you switch them on (also for layouts saved before this)
         if (layoutPrefs().getInt("hidden_v", 0) < 2) { out.add("kinch"); out.add("sor"); }
         return out;
-    }
-
-    private void saveLayout(List<String> order, java.util.Set<String> hidden) {
-        layoutPrefs().edit().putString("order", android.text.TextUtils.join(",", order))
-                .putString("hidden", android.text.TextUtils.join(",", hidden)).putInt("hidden_v", 2).apply();
-    }
-
-    /** Choose what shows on the competitor page and in which order. Changes apply when the window closes. */
-    private void showCustomizeDialog() {
-        final List<String> order = layoutOrder();
-        final java.util.Set<String> hidden = layoutHidden();
-        final android.app.Dialog dialog = new android.app.Dialog(requireContext());
-        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-
-        final LinearLayout card = ui.card(false);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.addView(ui.text("Customize this page", 20, true, 1f), ui.matchWrap(4, 2, 4, 2));
-        card.addView(ui.text("Press and hold a part, or drag its grip, to move it. Switch parts on or off.", 13, false, 0.75f), ui.matchWrap(4, 0, 4, 10));
-
-        // The parts are rows you pick up and drag (press and hold anywhere on a row, or drag the grip), like on the website.
-        // The arrows stay for anyone who prefers buttons, and for accessibility.
-        final androidx.recyclerview.widget.RecyclerView rv = new androidx.recyclerview.widget.RecyclerView(requireContext());
-        rv.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(requireContext()));
-        rv.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        final androidx.recyclerview.widget.ItemTouchHelper[] helper = new androidx.recyclerview.widget.ItemTouchHelper[1];
-
-        class RowHolder extends androidx.recyclerview.widget.RecyclerView.ViewHolder {
-            final TextView grip, name, up, down;
-            final androidx.appcompat.widget.SwitchCompat sw;
-            RowHolder(LinearLayout row, TextView grip, TextView name, TextView up, TextView down, androidx.appcompat.widget.SwitchCompat sw) {
-                super(row);
-                this.grip = grip; this.name = name; this.up = up; this.down = down; this.sw = sw;
-            }
-        }
-        final androidx.recyclerview.widget.RecyclerView.Adapter<RowHolder> adapter = new androidx.recyclerview.widget.RecyclerView.Adapter<RowHolder>() {
-            @NonNull
-            @Override
-            public RowHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-                LinearLayout row = new LinearLayout(requireContext());
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(ui.dp(8), ui.dp(6), ui.dp(8), ui.dp(6));
-                // the row is a rounded block inside the card: inner radius = outer radius - padding
-                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-                bg.setColor((ui.safe & 0x00FFFFFF) | 0x14000000);
-                bg.setCornerRadius(ui.dp(Math.max(6, (int) WcaUi.R_OUTER - 8)));
-                row.setBackground(bg);
-                RecyclerView.LayoutParams rlp = new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                rlp.topMargin = ui.dp(3);
-                rlp.bottomMargin = ui.dp(3);
-                row.setLayoutParams(rlp);
-                final TextView grip = ui.text("\u2630", 18, true, 0.6f);
-                grip.setGravity(Gravity.CENTER);
-                grip.setContentDescription("Drag to move");
-                row.addView(grip, new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)));
-                TextView name = ui.text("", 15, true, 1f);
-                row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                TextView up = arrowButton("\u25B2", true, null);
-                TextView down = arrowButton("\u25BC", true, null);
-                row.addView(up);
-                row.addView(down);
-                androidx.appcompat.widget.SwitchCompat sw = new androidx.appcompat.widget.SwitchCompat(requireContext());
-                LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                swLp.leftMargin = ui.dp(6);
-                row.addView(sw, swLp);
-                final RowHolder h = new RowHolder(row, grip, name, up, down, sw);
-                grip.setOnTouchListener((v, ev) -> {
-                    if (ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && helper[0] != null) helper[0].startDrag(h);
-                    return false;
-                });
-                return h;
-            }
-
-            @Override
-            public void onBindViewHolder(@NonNull final RowHolder h, int position) {
-                final String sid = order.get(position);
-                String label = sid;
-                for (String[] sec : SECTIONS) if (sec[0].equals(sid)) label = sec[1];
-                h.name.setText(label);
-                h.name.setAlpha(hidden.contains(sid) ? 0.55f : 1f);
-                h.up.setAlpha(position > 0 ? 1f : 0.3f);
-                h.down.setAlpha(position < order.size() - 1 ? 1f : 0.3f);
-                if (position > 0) {
-                    h.up.setOnClickListener(v -> moveRow(order, h.getBindingAdapterPosition(), -1, hidden, rv));
-                } else {
-                    h.up.setOnClickListener(null);
-                }
-                if (position < order.size() - 1) {
-                    h.down.setOnClickListener(v -> moveRow(order, h.getBindingAdapterPosition(), 1, hidden, rv));
-                } else {
-                    h.down.setOnClickListener(null);
-                }
-                h.sw.setOnCheckedChangeListener(null);
-                h.sw.setChecked(!hidden.contains(sid));
-                h.sw.setOnCheckedChangeListener((b, on) -> {
-                    if (on) hidden.remove(sid); else hidden.add(sid);
-                    saveLayout(order, hidden);
-                    h.name.setAlpha(on ? 1f : 0.55f);
-                });
-            }
-
-            @Override
-            public int getItemCount() {
-                return order.size();
-            }
-        };
-        rv.setAdapter(adapter);
-        helper[0] = new androidx.recyclerview.widget.ItemTouchHelper(new androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
-                androidx.recyclerview.widget.ItemTouchHelper.UP | androidx.recyclerview.widget.ItemTouchHelper.DOWN, 0) {
-            @Override
-            public boolean onMove(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder from, @NonNull RecyclerView.ViewHolder to) {
-                int a = from.getBindingAdapterPosition(), b = to.getBindingAdapterPosition();
-                if (a < 0 || b < 0) return false;
-                WcaLayout.move(order, a, b);
-                adapter.notifyItemMoved(a, b);
-                return true;
-            }
-
-            @Override
-            public void onSwiped(@NonNull RecyclerView.ViewHolder v, int direction) {
-            }
-
-            @Override
-            public void onSelectedChanged(@Nullable RecyclerView.ViewHolder v, int state) {
-                super.onSelectedChanged(v, state);
-                if (state == androidx.recyclerview.widget.ItemTouchHelper.ACTION_STATE_DRAG && v != null) {
-                    v.itemView.setAlpha(0.9f);
-                    v.itemView.setScaleX(1.02f);
-                    v.itemView.setScaleY(1.02f);
-                    v.itemView.setElevation(ui.dp(6));
-                    v.itemView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
-                }
-            }
-
-            @Override
-            public void clearView(@NonNull RecyclerView r, @NonNull RecyclerView.ViewHolder v) {
-                super.clearView(r, v);
-                v.itemView.setAlpha(1f);
-                v.itemView.setScaleX(1f);
-                v.itemView.setScaleY(1f);
-                v.itemView.setElevation(0f);
-                saveLayout(order, hidden);        // saved when the part is dropped
-                r.post(adapter::notifyDataSetChanged);   // the arrows at the top and bottom change
-            }
-        });
-        helper[0].attachToRecyclerView(rv);
-        // tall enough for every part, but never taller than the screen allows (it scrolls, and dragging scrolls it too)
-        int rowH = ui.dp(58), maxH = (int) (getResources().getDisplayMetrics().heightPixels * 0.55f);
-        card.addView(rv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.min(order.size() * rowH + ui.dp(6), maxH)));
-        final Runnable[] fill = new Runnable[1];
-        fill[0] = adapter::notifyDataSetChanged;
-
-        LinearLayout buttons = new LinearLayout(requireContext());
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-        buttons.setGravity(Gravity.END);
-        TextView reset = ui.pill("Reset", false);
-        reset.setOnClickListener(v -> {
-            layoutPrefs().edit().clear().apply();
-            order.clear();
-            order.addAll(layoutOrder());
-            hidden.clear();
-            hidden.addAll(layoutHidden());
-            fill[0].run();
-        });
-        TextView done = ui.pill("Done", false);
-        done.setOnClickListener(v -> dialog.dismiss());
-        buttons.addView(reset, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 0, 8, 0));
-        buttons.addView(done);
-        card.addView(buttons, ui.matchWrap(0, 10, 0, 0));
-
-        android.widget.FrameLayout frame = new android.widget.FrameLayout(requireContext());
-        frame.setPadding(ui.dp(16), ui.dp(24), ui.dp(16), ui.dp(24));
-        frame.addView(card, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        dialog.setContentView(frame);
-        dialog.setOnDismissListener(d -> {
-            if (isAdded() && profileJson != null && onProfile) render();
-        });
-        dialog.show();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-    }
-
-    /** A small round button with an arrow, dimmed when it cannot be used. */
-    /** Moves a part one place up (-1) or down (+1) and saves; used by the arrow buttons. */
-    private void moveRow(List<String> order, int pos, int delta, java.util.Set<String> hidden, androidx.recyclerview.widget.RecyclerView rv) {
-        if (pos < 0) return;
-        WcaLayout.move(order, pos, pos + delta);
-        saveLayout(order, hidden);
-        if (rv.getAdapter() != null) rv.getAdapter().notifyDataSetChanged();
-    }
-
-    private TextView arrowButton(String glyph, boolean enabled, View.OnClickListener click) {
-        TextView t = ui.text(glyph, 14, true, enabled ? 1f : 0.3f);
-        t.setGravity(Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        g.setColor((ui.safe & 0x00FFFFFF) | 0x14000000);
-        g.setStroke(Math.max(1, ui.dp(1)), (ui.safe & 0x00FFFFFF) | 0x55000000);
-        t.setBackground(g);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.dp(34), ui.dp(34));
-        lp.leftMargin = ui.dp(6);
-        t.setLayoutParams(lp);
-        if (enabled) t.setOnClickListener(click);
-        return t;
     }
 
     private void addCompareButton(final String id) {
@@ -1892,7 +1810,7 @@ public class WcaResultsFragment extends Fragment {
             parts.put("kinch", () -> extras().addKinchCard(body, prJson));
             parts.put("sor", () -> extras().addSumRanksCard(body, personF, prJson));
             if (editing) {
-                renderEditor();
+                renderEditor(parts);
                 return;
             }
             // The page is laid out in the columns the arrangement asks for: one on a phone, two on a tablet, three on a wide
@@ -2389,6 +2307,7 @@ public class WcaResultsFragment extends Fragment {
         LinearLayout card = ui.card(false);
         card.setPadding(0, 0, 0, 0);
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(requireContext());
+        hs.setFillViewport(true);   // a table fills the card on a wide screen instead of stopping where its columns end
         LinearLayout table = new LinearLayout(requireContext());
         table.setOrientation(LinearLayout.VERTICAL);
         hs.addView(table);
@@ -2406,7 +2325,7 @@ public class WcaResultsFragment extends Fragment {
             LinearLayout line = tableRow(n++ % 2 == 0 ? 3 : 2);
             TextView title = ui.text(WcaFormat.eventName(ev), 14, false, 1f);
             ui.setEventIcon(title, ev, 20, ui.safe);
-            title.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widths[0]), ViewGroup.LayoutParams.WRAP_CONTENT));
+            title.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widths[0]), ViewGroup.LayoutParams.WRAP_CONTENT, widths[0]));
             line.addView(title);
             boolean hasS = single != null && single.optLong("best") != 0;
             boolean hasA = avg != null && avg.optLong("best") != 0;
@@ -2437,7 +2356,7 @@ public class WcaResultsFragment extends Fragment {
     private TextView prCell(String s, int widthDp, boolean bold, boolean left, boolean record) {
         TextView t = ui.text(s, 14, bold, 1f);
         t.setGravity(left ? Gravity.START : Gravity.END);
-        t.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT));
+        t.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT, widthDp));
         t.setPadding(0, 0, ui.dp(10), 0);
         if (!bold && !left && !s.isEmpty()) {
             int v = -1;
@@ -2530,6 +2449,7 @@ public class WcaResultsFragment extends Fragment {
         LinearLayout card = ui.card(false);
         card.setPadding(0, 0, 0, 0);
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(requireContext());
+        hs.setFillViewport(true);   // a table fills the card on a wide screen instead of stopping where its columns end
         LinearLayout table = new LinearLayout(requireContext());
         table.setOrientation(LinearLayout.VERTICAL);
         hs.addView(table);
@@ -2632,6 +2552,7 @@ public class WcaResultsFragment extends Fragment {
         LinearLayout card = ui.card(false);
         card.setPadding(0, 0, 0, 0);
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(requireContext());
+        hs.setFillViewport(true);   // a table fills the card on a wide screen instead of stopping where its columns end
         LinearLayout table = new LinearLayout(requireContext());
         table.setOrientation(LinearLayout.VERTICAL);
         hs.addView(table);
@@ -2845,6 +2766,7 @@ public class WcaResultsFragment extends Fragment {
         LinearLayout card = ui.card(false);
         card.setPadding(0, 0, 0, 0);
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(requireContext());
+        hs.setFillViewport(true);   // a table fills the card on a wide screen instead of stopping where its columns end
         LinearLayout table = new LinearLayout(requireContext());
         table.setOrientation(LinearLayout.VERTICAL);
         hs.addView(table);
@@ -2924,7 +2846,8 @@ public class WcaResultsFragment extends Fragment {
 
     private TextView cell(String s, int widthDp, boolean bold) {
         TextView t = ui.text(s, 14, bold, 1f);
-        t.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT));
+        // the width is the least a column gets (a phone scrolls sideways); on a wider screen the columns share the extra room
+        t.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT, widthDp));
         t.setPadding(0, 0, ui.dp(8), 0);
         return t;
     }
@@ -2932,7 +2855,7 @@ public class WcaResultsFragment extends Fragment {
     private View resultCell(String value, String tag, int widthDp) {
         if (value.isEmpty()) return cell("", widthDp, false);
         LinearLayout f = ui.resultCell("", value, tag, 14, true, true);
-        f.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT));
+        f.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT, widthDp));
         return f;
     }
 

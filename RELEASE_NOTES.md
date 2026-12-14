@@ -79,6 +79,11 @@ Your solves should appear in Ztimer, in the same puzzles and categories. Keep yo
 - Loading states: the Timer shows a spinner for "Generating scramble..." and the scramble picture pulses instead of disappearing. Rankings show pulsing placeholder rows, and already-opened rankings appear instantly and refresh behind the scenes. WCA "Loading..." and "Searching..." lines get a spinner, and competition pages show pulsing placeholder cards.
 
 ## Fixed
+- **Customizing the competitor page** now looks like the website: the real cards stay on screen so you see the page as you arrange it, each slot has a dashed outline, a round X at the top right of a card hides it, and a round + brings a hidden card back from the dashed "Hidden cards" area at the bottom. The eye emoji and the old text arrows are gone.
+- **Competitions filter:** the event icons now spread across the whole card (two rows of nine on a tablet) instead of sitting in a bunch on the left. Same on the website.
+- **Competitor search:** the results of your previous search no longer stay under the new suggestions while you type.
+- **Result tables** (a competitor's results and records, and the competition pages) now fill the whole card on tablets instead of stopping part way; the columns share the extra room, so competition names wrap less. On phones they scroll sideways as before.
+- On the website the profile name no longer shows one letter per line while arranging the page.
 - Tablets look like the phone version again, with bigger text (the time, the statistics and the lap times). The scramble picture sits in the middle at the bottom in landscape too.
 - The "(+2.00)" difference under the time sits a little lower so the digits no longer cover it.
 - The OLL and PLL trainer showed the inverse of the chosen case (for example Aa showed an Ab state). Each algorithm is now inverted first.

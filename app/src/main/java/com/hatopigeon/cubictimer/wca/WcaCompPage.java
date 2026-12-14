@@ -268,7 +268,8 @@ public class WcaCompPage {
 
     private TextView cell(String s, int widthDp, boolean bold, int gravity) {
         TextView t = tv(s, 14, bold, 1f);
-        t.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT));
+        // the width is the least the column gets; a wide screen shares the extra room between the columns
+        t.setLayoutParams(new LinearLayout.LayoutParams(ui.dp(widthDp), ViewGroup.LayoutParams.WRAP_CONTENT, widthDp));
         t.setGravity(gravity);
         t.setPadding(0, 0, ui.dp(8), 0);
         return t;
@@ -278,6 +279,7 @@ public class WcaCompPage {
         LinearLayout card = ui.card(false);
         card.setPadding(0, 0, 0, 0);
         HorizontalScrollView hs = new HorizontalScrollView(ctx);
+        hs.setFillViewport(true);   // the table fills the card on a wide screen
         hs.addView(table);
         card.addView(hs);
         return card;

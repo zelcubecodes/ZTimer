@@ -1637,3 +1637,11 @@ html:not(.m).p150{font-size:max(20px,3vh)}
 
 /* csTimer paints the headings inside its dialogs (About, help) with a fixed palette colour (pale salmon); they follow the theme now */
 .dialog .helptable h2,.dialog .donate h2,.dialog .instruction h2,.dialog h2{background:var(--zt-surface2)!important;color:var(--zt-ink)!important;border-radius:10px;padding:8px 12px}
+
+/* arranging the competitor page: the profile card is narrow there, so the name drops onto its own line instead of one letter per line */
+.zw-pp.editing .zw-ptop{flex-wrap:wrap;gap:8px}
+.zw-pp.editing .zw-pinfo{flex:1 1 100%;min-width:0}
+
+/* the event icons of the competition filter spread across the whole card (2 rows of 9, or one row on a wide screen) instead of bunching up on the left */
+@media(min-width:701px){.zw-evs.zw-cfev{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;justify-items:center}}
+@media(min-width:1000px){.zw-evs.zw-cfev{grid-template-columns:repeat(18,1fr)}}
