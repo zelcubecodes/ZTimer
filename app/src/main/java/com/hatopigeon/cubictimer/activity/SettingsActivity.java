@@ -184,10 +184,8 @@ public class SettingsActivity extends AppCompatActivity {
                 switch (Prefs.keyToResourceID(preference.getKey(),
                         R.string.pk_inspection_time,
                         R.string.pk_multi_phase_num,
-                        R.string.pk_show_scramble_x_cross_hints,
                         R.string.pk_locale,
                         R.string.pk_reset_locale,
-                        R.string.pk_options_show_scramble_hints,
                         R.string.pk_timer_text_size,
                         R.string.pk_timer_text_offset,
                         R.string.pk_scramble_image_size,
@@ -239,21 +237,6 @@ public class SettingsActivity extends AppCompatActivity {
 
                     case R.string.pk_multi_phase_num:
                         createPhaseNumDialog(R.string.phase_num, R.string.pk_multi_phase_num);
-                        break;
-
-                    case R.string.pk_show_scramble_x_cross_hints:
-                        if (Prefs.getBoolean(R.string.pk_show_scramble_x_cross_hints, false)) {
-                            ThemeUtils.roundAndShowDialog(mContext, new MaterialDialog.Builder(mContext)
-                                    .title(R.string.warning)
-                                    .content(R.string.showHintsXCrossSummary)
-                                    .positiveText(R.string.action_ok)
-                                    .build());
-                        }
-                        break;
-
-                    case R.string.pk_options_show_scramble_hints:
-                        CrossHintFaceSelectDialog.newInstance()
-                                .show(((AppCompatActivity) getActivity()).getSupportFragmentManager(), "cross_hint_face_dialog");
                         break;
 
                     case R.string.pk_locale:
@@ -405,10 +388,8 @@ public class SettingsActivity extends AppCompatActivity {
 
             int listenerPrefIds[] = {R.string.pk_inspection_time,
                     R.string.pk_multi_phase_num,
-                    R.string.pk_show_scramble_x_cross_hints,
                     R.string.pk_locale,
                     R.string.pk_reset_locale,
-                    R.string.pk_options_show_scramble_hints,
                     R.string.pk_timer_text_size,
                     R.string.pk_scramble_text_size,
                     R.string.pk_scramble_image_size,

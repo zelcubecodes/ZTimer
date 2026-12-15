@@ -15,11 +15,11 @@
         android:title="@string/list_sort_time_slowest" />
     <item
         android:id="@+id/sort_new"
-        android:icon="@drawable/ic_outline_date_range_24dp"
+        android:icon="@drawable/ic_sort_newest"
         android:title="@string/list_sort_date_newest" />
     <item
         android:id="@+id/sort_old"
-        android:icon="@drawable/ic_outline_date_range_24dp"
+        android:icon="@drawable/ic_sort_oldest"
         android:title="@string/list_sort_date_oldest" />
 
 

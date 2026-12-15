@@ -1646,11 +1646,14 @@ html:not(.m).p150{font-size:max(20px,3vh)}
 @media(min-width:701px){.zw-evs.zw-cfev{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;justify-items:center}}
 @media(min-width:1000px){.zw-evs.zw-cfev{grid-template-columns:repeat(18,1fr)}}
 
-/* ---- new best alerts: message at the top middle, a disk in the theme colour grows behind the page ---- */
-.zdisk{position:fixed;width:80px;height:80px;margin:-40px 0 0 -40px;border-radius:50%;z-index:2;pointer-events:none;background:color-mix(in srgb,var(--zt-amber) 38%,transparent);transform:scale(.4);opacity:0;animation:zdisk2 2.9s cubic-bezier(.2,.6,.3,1) forwards}
-@keyframes zdisk2{0%{transform:scale(.4);opacity:.95}70%{opacity:.45}100%{transform:scale(var(--zd-s,20));opacity:0}}
-#zcongrats{z-index:40;font-size:14px!important;padding:9px 18px 10px;border-radius:18px;border:1.5px solid color-mix(in srgb,var(--zt-amber) 70%,var(--zt-fg));background:color-mix(in srgb,var(--zt-bar) 88%,transparent);box-shadow:0 6px 20px rgba(0,0,0,.14)}
-@media(prefers-reduced-motion:reduce){.zdisk{animation:none;opacity:.25;transform:scale(var(--zd-s,20))}}
+/* ---- new best alerts: message at the top middle; a disk in the theme's own colour grows behind the page (single), an outlined label above the bottom-right stats (average) ---- */
+.zdisk{position:fixed;border-radius:50%;z-index:0;pointer-events:none;background:color-mix(in srgb,var(--zt-amber) 62%,transparent);transform:scale(.1);opacity:0;animation:zdisk3 4.2s cubic-bezier(.22,.7,.25,1) forwards}
+@keyframes zdisk3{0%{transform:scale(.1);opacity:.95}22%{transform:scale(1);opacity:1}78%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
+#zcongrats{z-index:40;font-size:15px!important;max-width:min(88vw,520px);text-align:center;padding:10px 18px 11px;border-radius:18px;border:1.5px solid color-mix(in srgb,var(--zt-fg) 55%,transparent);background:color-mix(in srgb,var(--zt-bar) 90%,transparent);color:var(--zt-fg);box-shadow:0 6px 20px rgba(0,0,0,.16)}
+.zc-pill{display:inline-block;margin:4px 0 5px;padding:3px 12px 4px;border:1.5px solid color-mix(in srgb,var(--zt-fg) 85%,transparent);border-radius:999px;font-weight:600;animation:zpill .35s ease both}
+@keyframes zpill{from{opacity:0;transform:translateY(6px) scale(.94)}to{opacity:1;transform:none}}
+.zc-flash{text-decoration:underline;text-underline-offset:2px}
+@media(prefers-reduced-motion:reduce){.zdisk{animation:none;opacity:.8;transform:none}.zc-pill{animation:none}}
 
 /* ---- settings: dimmed rows, typed numbers, category headings, live preview ---- */
 .zopt{transition:opacity .2s ease,background-color .18s ease}
@@ -1669,3 +1672,20 @@ html:not(.m).p150{font-size:max(20px,3vh)}
 .zpv-net{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:2px;border-radius:6px;overflow:hidden}
 .zpv-net i{display:block}
 @media(prefers-reduced-motion:reduce){#zpreview,.zopt{transition:none}}
+
+/* ---- inspection symbol (top left of the scramble), status lines, trim dialog ---- */
+.insplabel{display:none!important}
+#scrambleDiv{position:fixed}
+#zinsp{position:absolute;left:10px;top:8px;width:15px;height:15px;opacity:.7;line-height:0;pointer-events:none}
+#zinsp .zi{width:15px;height:15px}
+#zstatus{position:fixed;left:14px;z-index:5;font-size:13px;line-height:1.35;color:var(--zt-fg);opacity:.9;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.18)}
+.zo-val{flex:none;margin-right:6px;font-weight:700;color:var(--zt-link)}
+.ztrim-t{font-size:15px!important;text-align:center}
+.ztrim-l{font-size:14px!important;text-align:center;line-height:1.55}
+.ztrim-r{width:calc(100% - 24px);margin:4px 12px 14px;accent-color:var(--zt-link)}
+.ztrim-b{display:flex;align-items:center;gap:6px}
+.ztrim-sp{flex:1}
+.zapp-btn.warn{color:#e0455a}
+
+.zpop button{display:flex;align-items:center;gap:12px}
+.zpop button .zi{width:20px;height:20px;flex:none;opacity:.8}

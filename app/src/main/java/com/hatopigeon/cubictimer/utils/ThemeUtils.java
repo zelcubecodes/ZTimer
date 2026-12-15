@@ -20,6 +20,7 @@ import androidx.core.graphics.drawable.DrawableCompat;
 import android.text.style.ImageSpan;
 import android.util.TypedValue;
 
+import com.afollestad.materialdialogs.DialogAction;
 import com.afollestad.materialdialogs.MaterialDialog;
 import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.items.Theme;
@@ -441,8 +442,54 @@ public final class ThemeUtils {
      * @param dialog The dialog to be rounded
      */
     public static MaterialDialog roundDialog(Context context, MaterialDialog dialog) {
-        dialog.getWindow().setBackgroundDrawable(ContextCompat.getDrawable(context, R.drawable.outline_background_card_smoother));
+        // the dialog takes the colours of the current app theme instead of always being white
+        int bg = fetchAttrColor(context, R.attr.colorTabBar) | 0xFF000000;
+        int text = ColorUtils.calculateLuminance(bg) > 0.5 ? 0xFF1F1F1F : 0xFFFFFFFF;
+        int accent = fetchAttrColor(context, R.attr.colorAccent);
+        if (ColorUtils.calculateContrast(accent | 0xFF000000, bg) < 2.0) {
+            accent = text;
+        }
+        GradientDrawable card = new GradientDrawable();
+        card.setColor(bg);
+        card.setCornerRadius(dpToPix(context, 12));
+        card.setStroke(dpToPix(context, 1), ColorUtils.setAlphaComponent(text, 60));
+        dialog.getWindow().setBackgroundDrawable(card);
+        try {
+            if (dialog.getTitleView() != null) {
+                dialog.getTitleView().setTextColor(text);
+            }
+            if (dialog.getContentView() != null) {
+                dialog.getContentView().setTextColor(ColorUtils.setAlphaComponent(text, 220));
+            }
+            if (dialog.getActionButton(DialogAction.POSITIVE) != null) {
+                dialog.getActionButton(DialogAction.POSITIVE).setTextColor(accent);
+            }
+            if (dialog.getActionButton(DialogAction.NEGATIVE) != null) {
+                dialog.getActionButton(DialogAction.NEGATIVE).setTextColor(text);
+            }
+            if (dialog.getActionButton(DialogAction.NEUTRAL) != null) {
+                dialog.getActionButton(DialogAction.NEUTRAL).setTextColor(ColorUtils.setAlphaComponent(text, 170));
+            }
+            if (dialog.getCustomView() != null) {
+                tintDialogViews(dialog.getCustomView(), text);
+            }
+        } catch (Exception ignored) {
+            // the dialog is still readable with the default colours
+        }
         return dialog;
+    }
+
+    /** Colours the text inside a dialog's custom view with the given colour. */
+    private static void tintDialogViews(android.view.View view, int color) {
+        if (view instanceof android.widget.TextView && !(view instanceof android.widget.Button)) {
+            ((android.widget.TextView) view).setTextColor(color);
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                tintDialogViews(group.getChildAt(i), color);
+            }
+        }
     }
 
     /**

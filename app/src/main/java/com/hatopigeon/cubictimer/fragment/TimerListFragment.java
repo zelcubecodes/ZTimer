@@ -189,6 +189,22 @@ public class TimerListFragment extends BaseFragment
                     // Main popup
                     PopupMenu popupMenu = new PopupMenu(getActivity(), moreButton);
                     popupMenu.getMenuInflater().inflate(R.menu.menu_list_more, popupMenu.getMenu());
+                    // the menu icons take the colour of the menu text, so they are visible in every theme
+                    android.util.TypedValue iconColorValue = new android.util.TypedValue();
+                    if (getActivity().getTheme().resolveAttribute(android.R.attr.textColorPrimary, iconColorValue, true)) {
+                        int iconColor = iconColorValue.data;
+                        if (iconColorValue.resourceId != 0) {
+                            iconColor = androidx.core.content.ContextCompat.getColor(getActivity(), iconColorValue.resourceId);
+                        }
+                        for (int i = 0; i < popupMenu.getMenu().size(); i++) {
+                            android.graphics.drawable.Drawable icon = popupMenu.getMenu().getItem(i).getIcon();
+                            if (icon != null) {
+                                icon = androidx.core.graphics.drawable.DrawableCompat.wrap(icon.mutate());
+                                androidx.core.graphics.drawable.DrawableCompat.setTint(icon, iconColor);
+                                popupMenu.getMenu().getItem(i).setIcon(icon);
+                            }
+                        }
+                    }
 
                     popupMenu.setOnMenuItemClickListener(item -> {
                         switch (item.getItemId()) {

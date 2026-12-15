@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:bottom="6dp"
+        android:drawable="@drawable/ic_outline_date_range_24dp"
+        android:right="6dp" />
+    <item
+        android:drawable="@drawable/ic_arrow_ascending_24dp"
+        android:left="12dp"
+        android:top="12dp" />
+</layer-list>

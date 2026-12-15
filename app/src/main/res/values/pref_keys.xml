@@ -143,4 +143,6 @@ THESE KEYS MUST NOT BE LOCALIZED!
     <string translatable="false" name="pk_open_sync">openSync</string>
     <string translatable="false" name="pk_open_exim">openExim</string>
     <string translatable="false" name="pk_screen_data_sync">screenDataSync</string>
+    <string translatable="false" name="pk_screen_appearance">screenAppearance</string>
+    <string translatable="false" name="pk_screen_trainer">screenTrainer</string>
 </resources>

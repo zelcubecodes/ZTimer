@@ -275,6 +275,27 @@ public class TimerFragment extends BaseFragment
 
     private Unbinder mUnbinder;
 
+    /**
+     * The little button at the top left of the scramble used to show scramble hints. It now only
+     * shows a small alarm symbol while WCA inspection is switched on.
+     */
+    private void updateInspectionIcon() {
+        if (scrambleButtonHint == null) return;
+        final boolean inspectionOn = Prefs.getBoolean(R.string.pk_inspection_enabled, false)
+                && currentPuzzle != null && PuzzleUtils.isInspectionEnabled(currentPuzzle);
+        if (inspectionOn && scrambleEnabled) {
+            scrambleButtonHint.setImageResource(R.drawable.ic_alarm_24dp);
+            scrambleButtonHint.setOnClickListener(null);
+            scrambleButtonHint.setClickable(false);
+            scrambleButtonHint.setFocusable(false);
+            scrambleButtonHint.setBackground(null);
+            scrambleButtonHint.setContentDescription(getString(R.string.pref_screen_title_inspection_behavior));
+            scrambleButtonHint.setVisibility(View.VISIBLE);
+        } else {
+            scrambleButtonHint.setVisibility(View.GONE);
+        }
+    }
+
     // multi phase support
     private int totalPhase;
 
@@ -365,6 +386,8 @@ public class TimerFragment extends BaseFragment
     AppCompatImageView scrambleButtonReset;
     @BindView(R.id.scramble_button_edit)
     AppCompatImageView scrambleButtonEdit;
+    @BindView(R.id.scramble_button_undo)
+    AppCompatImageView scrambleButtonUndo;
     @BindView(R.id.scramble_button_manual_entry)
     AppCompatImageView scrambleButtonManualEntry;
     @BindView(R.id.scramble_button_settings)
@@ -846,6 +869,7 @@ public class TimerFragment extends BaseFragment
         undoButton.setOnClickListener(buttonClickListener);
         scrambleButtonReset.setOnClickListener(buttonClickListener);
         scrambleButtonEdit.setOnClickListener(buttonClickListener);
+        scrambleButtonUndo.setOnClickListener(v -> showPreviousScramble());
         scrambleButtonSettings.setOnClickListener(buttonClickListener);
 
         // Preferences //
@@ -901,10 +925,10 @@ public class TimerFragment extends BaseFragment
         bestSolveEnabled = Prefs.getBoolean(R.string.pk_show_best_time, true);
         worstSolveEnabled = Prefs.getBoolean(R.string.pk_show_worst_time, false);
 
-        scrambleEnabled = Prefs.getBoolean(R.string.pk_scramble_enabled, true);
+        scrambleEnabled = true; // the "generate scrambles" switch was removed: scrambles are always generated
         scrambleImgEnabled = Prefs.getBoolean(R.string.pk_show_scramble_image, true);
-        showHintsEnabled = Prefs.getBoolean(R.string.pk_show_scramble_hints, true);
-        showHintsXCrossEnabled = Prefs.getBoolean(R.string.pk_show_scramble_x_cross_hints, false);
+        showHintsEnabled = false; // scramble hints were removed
+        showHintsXCrossEnabled = false;
 
         manualEntryEnabled = Prefs.getBoolean(R.string.pk_enable_manual_entry, false);
 
@@ -982,11 +1006,14 @@ public class TimerFragment extends BaseFragment
             scrambleBox.setCardElevation(0);
             scrambleText.setTextColor(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonEdit.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
+            scrambleButtonUndo.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonReset.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonHint.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonManualEntry.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonSettings.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
         }
+
+        updateInspectionIcon();
 
         if (showHintsEnabled && currentPuzzle.equals(PuzzleUtils.TYPE_333) && scrambleEnabled) {
             scrambleButtonHint.setVisibility(View.VISIBLE);
@@ -1821,6 +1848,7 @@ public class TimerFragment extends BaseFragment
             scrambleProgress.setVisibility(View.GONE);
             scrambleButtonEdit.setVisibility(View.VISIBLE);
             scrambleButtonReset.setVisibility(View.VISIBLE);
+            updateUndoScrambleButton();
         }
         broadcast(CATEGORY_UI_INTERACTIONS, ACTION_TIMER_STOPPED);
     }
@@ -1986,6 +2014,7 @@ public class TimerFragment extends BaseFragment
                 scrambleProgress.setVisibility(View.GONE);
                 scrambleButtonEdit.setVisibility(View.GONE);
                 scrambleButtonReset.setVisibility(View.GONE);
+                scrambleButtonUndo.setVisibility(View.GONE);
                 showScrambleSettingsButton(false);
             }
         }
@@ -2591,11 +2620,38 @@ public class TimerFragment extends BaseFragment
      * Updates everything related to displaying the current scramble
      * Ex. scramble image, box, text, dialogs
      */
+    // The scrambles that were shown before the current one, so they can be brought back
+    private final java.util.ArrayDeque<String> scrambleHistory = new java.util.ArrayDeque<>();
+    private boolean goingBackInScrambles = false;
+
+    private void updateUndoScrambleButton() {
+        if (scrambleButtonUndo == null) return;
+        boolean show = !scrambleHistory.isEmpty() && scrambleEnabled && !isRunning
+                && currentTimerMode.equals(TIMER_MODE_TIMER);
+        scrambleButtonUndo.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    /** Brings back the scramble that was shown before this one. */
+    private void showPreviousScramble() {
+        if (scrambleHistory.isEmpty() || isRunning) return;
+        final String previous = scrambleHistory.pollLast();
+        goingBackInScrambles = true;
+        setScramble(previous);
+        goingBackInScrambles = false;
+        updateUndoScrambleButton();
+    }
+
     private void setScramble(final String rawScramble) {
-        // Wide moves are shown in the style chosen in the settings ("Rw" or "r")
+        // Wide moves are shown in the style chosen in the settings (\"Rw\" or \"r\")
         final String scramble = com.hatopigeon.cubictimer.utils.WideMoves.toPreferred(rawScramble, currentPuzzle);
+        if (!goingBackInScrambles && realScramble != null && !realScramble.equals(scramble)
+                && currentTimerMode.equals(TIMER_MODE_TIMER)) {
+            scrambleHistory.addLast(realScramble);
+            while (scrambleHistory.size() > 50) scrambleHistory.pollFirst();
+        }
         realScramble = scramble;
         stopLoadingLine();
+        updateUndoScrambleButton();
 
         if (currentTimerMode.equals(TIMER_MODE_TIMER)) {
             // save the scramble especially for MBLD
@@ -2645,8 +2701,7 @@ public class TimerFragment extends BaseFragment
                 });
         });
 
-        if (showHintsEnabled && currentPuzzle.equals(PuzzleUtils.TYPE_333))
-            scrambleButtonHint.setVisibility(View.VISIBLE);
+        updateInspectionIcon();
         if (manualEntryEnabled || isTimeDisabled(currentPuzzle))
             scrambleButtonManualEntry.setVisibility(View.VISIBLE);
         scrambleProgress.setVisibility(View.GONE);

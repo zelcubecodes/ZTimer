@@ -111,6 +111,24 @@
             tools:visibility="visible" />
 
         <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/scramble_button_undo"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_below="@id/scramble_text"
+            android:layout_toLeftOf="@id/scramble_button_manual_entry"
+            android:layout_marginRight="4dp"
+            android:alpha=".85"
+            android:background="?selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/scramble_previous"
+            android:focusable="true"
+            android:padding="6dp"
+            android:tint="?colorItemListText"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_outline_undo_24px"
+            tools:visibility="visible" />
+
+        <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/scramble_button_manual_entry"
             android:layout_width="36dp"
             android:layout_height="36dp"
