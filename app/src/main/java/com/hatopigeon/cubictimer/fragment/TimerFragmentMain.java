@@ -139,10 +139,13 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
     /** The WCA page. It holds Competitors, Competitions and WCA Live behind a switch at the top. */
     public static final int WCA_PAGE = 4;
 
+    /** The Battle tab, the last one in the bottom bar. */
+    public static final int BATTLE_PAGE = 5;
+
     /**
      * The total number of pages.
      */
-    private static final int NUM_PAGES = 5;
+    private static final int NUM_PAGES = 6;
 
     private static final String PUZZLE         = "puzzle";
     private static final String PUZZLE_SUBTYPE = "puzzle_type";
@@ -455,6 +458,11 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
     };
 
     private Context mContext;
+    /** The puzzle on the Timer tab, which the Battle tab uses for the host's scrambles. */
+    public String getBattlePuzzle() {
+        return currentPuzzle;
+    }
+
     private FragmentManager mFragmentManager;
 
     private int mAnimationDuration;
@@ -1252,6 +1260,7 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
         // the trainer set instead of a puzzle.
         boolean wca = pageNum == WCA_PAGE;
         boolean trainer = pageNum == TRAINER_PAGE;
+        boolean battle = pageNum == BATTLE_PAGE;
         mToolbar.setVisibility(View.VISIBLE);
         updateStatsModeButton(pageNum);
 
@@ -1262,8 +1271,8 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
             fade(wcaTitle, wca);
             fade(recordsBtn, wca);
             fade(rankingsBtn, wca);
-            fade(puzzleSpinnerLayout, !wca);
-            fade(navButtonCategory, !wca);
+            fade(puzzleSpinnerLayout, !wca && !battle);
+            fade(navButtonCategory, !wca && !battle);
             fade(navButtonCases, trainer && TrainerSets.hasChoosableCases(trainerSubset));
             if (wca) {
                 bindWcaSwitch();
@@ -1274,6 +1283,14 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
                 fade(navButtonHistory, false);
                 fade(navButtonBluetooth, false);
                 fade(puzzleNumber, false);
+                return;
+            }
+            if (battle) {
+                fade(navButtonHistory, false);
+                fade(navButtonBluetooth, false);
+                fade(navButtonStatsMode, false);
+                fade(puzzleNumber, false);
+                fade(navButtonCases, false);
                 return;
             }
         }
@@ -1560,6 +1577,8 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
                             currentMbldNum, "", TIMER_MODE_TRAINER, trainerSubset);
                 case WCA_PAGE:
                     return com.hatopigeon.cubictimer.wca.WcaHostFragment.newInstance();
+                case BATTLE_PAGE:
+                    return com.hatopigeon.cubictimer.battle.BattleFragment.newInstance();
             }
             return TimerFragment.newInstance(PuzzleUtils.TYPE_333, "Normal", 5, "", TIMER_MODE_TIMER, TrainerScrambler.TrainerSubset.OLL);
         }

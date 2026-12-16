@@ -47,6 +47,9 @@ public class TimerTabLayout extends TabLayout {
             case TimerFragmentMain.WCA_PAGE:
                 tab.setIcon(R.drawable.ic_outline_wca_results_24px);
                 break;
+            case TimerFragmentMain.BATTLE_PAGE:
+                tab.setIcon(R.drawable.ic_outline_battle_24px);
+                break;
         }
 
         super.addTab(tab, position, setSelected);

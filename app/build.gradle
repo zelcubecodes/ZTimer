@@ -132,6 +132,9 @@ dependencies {
     implementation 'no.nordicsemi.android.support.v18:scanner:1.6.0'
     // glide
     implementation "com.github.bumptech.glide:glide:5.0.5"
+
+    // Battle tab: web socket to Supabase Realtime
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     annotationProcessor "com.github.bumptech.glide:compiler:5.0.5"
 
     testImplementation 'junit:junit:4.13.2'

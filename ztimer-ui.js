@@ -206,7 +206,7 @@
     var head = $('<div class="zp-head"></div>').append(icon(ic), $('<b class="zp-title"></b>').text(title),
       $('<span class="zp-sub"></span>'),
       $('<button class="zp-gear" title="Options" aria-label="Options"></button>').append(icon('settings')).on('click', function () { show('options'); }));
-    if (id === 'options' || id === 'themes' || id === 'scheme' || id === 'backup' || id === 'sessions' || id === 'sync')
+    if (id === 'options' || id === 'themes' || id === 'scheme' || id === 'backup' || id === 'sessions' || id === 'sync' || id === 'battle')
       head.prepend($('<button class="zp-back" title="Back" aria-label="Back"></button>').append(icon('back')).on('click', function () { navBack(false); }));
     p.append(head, $('<div class="zp-body"></div>'));
     p.hide().appendTo(root);
@@ -1139,6 +1139,7 @@
   function buildDrawer() {
     var items = [['timer', 'Timer', function () { show('timer'); }, 'timer'],
       ['trainer', 'Trainer', function () { show('trainer'); }, 'trainer', true],
+      ['records', 'Battle', function () { show('battle'); }, 'battle'],
       ['div'],
       ['sec', 'Other'],
       ['share', 'Export/Import', function () { show('backup'); }],
@@ -1426,10 +1427,10 @@
       pv.css('background-image', 'linear-gradient(160deg,color-mix(in srgb,var(--zt-a) ' + Math.round(a * 100) + '%,transparent),color-mix(in srgb,var(--zt-b) ' + Math.round(a * 100) + '%,transparent)),url(' + img + ')').append($('<span></span>').text(zs('bgOn') ? 'Preview: this is how the background looks' : 'Preview (switched off)')); }
     else pv.addClass('empty').append($('<span></span>').text('No image chosen yet'));
     [zSw('bgOn', 'Show background image', 'Display the chosen image behind every page'),
-     goRow(img ? 'Change image' : 'Choose image', 'Pick a picture from your device', pickBgImage),
+     goRow(img ? 'Change image' : 'Choose image', 'Pick a picture from your device (portrait and landscape)', function () { try { localStorage.removeItem('ztBgImgP'); localStorage.removeItem('ztBgImgL'); } catch (e) {} pickBgImage(''); }),
      { t: 'num', title: 'Theme colour overlay', sum: 'How much of the theme colour covers the image (0% = image only)', min: 0, max: 100, get: function () { return +zs('bgOpacity'); }, set: function (v) { zsSet('bgOpacity', v); } }
     ].forEach(function (r) { bg.append(appRow(r, p)); });
-    if (img) bg.append(appRow(goRow('Remove image', 'Go back to the plain theme background', function () { try { localStorage.removeItem('ztBgImg'); } catch (e) {} zsSet('bgOn', false); toast('Background image removed'); renderThemes(p); }), p));
+    if (img) bg.append(appRow(goRow('Remove image', 'Go back to the plain theme background', function () { try { localStorage.removeItem('ztBgImg'); localStorage.removeItem('ztBgImgP'); localStorage.removeItem('ztBgImgL'); } catch (e) {} zsSet('bgOn', false); toast('Background image removed'); renderThemes(p); }), p));
   }
 
   /* ---- Colour scheme page: the cube's colours (the app's "Color scheme") ---- */
@@ -1474,17 +1475,21 @@
      Row types: ['sw', key, title, summary] switch, ['sel', key, title, summary, [[value,label],...]] choice,
      ['num', key, title, summary, min, max] number, ['go', title, summary, fn] link to another screen. */
   /* ZTimer's own settings (the ones csTimer has no setting for) live in this browser's storage */
-  var ZS_DEF = { bestSingle: true, bestAvg: true, worstSingle: false, cMo3: true, cAo1000: true, cBpa5: false, cBpa12: false, phaseN: 2, wideNote: 'w', timeLimitOn: false, timeLimitMin: 60, timeLimitType: 'b', showSerial: false, showBt: false, cRecent: true, cStats: true, bigQuick: false, swipe: true,
+  var ZS_DEF = { bestSingle: true, bestAvg: true, worstSingle: false, cMo3: true, cAo1000: true, cBpa5: false, cBpa12: false, phaseN: 2, wideNote: 'w', timeLimitOn: false, timeLimitMin: 60, timeLimitType: 'b', showSerial: false, showBt: false, stackReset: false, scrBg: true, scrTextSize: 100, animDur: 250, lang: 'en', cRecent: true, cStats: true, bigQuick: false, swipe: true,
     noMenuBg: false, noTabBg: false, caseProb: 'actual', bgOn: false, bgOpacity: 60, stSession: true, stToday: true, clearBtn: true, wcaAuto: true, wcaAttempts: false, showImg: true };
   function zs(k) { try { var o = JSON.parse(localStorage.ztSet || '{}'); return k in o ? o[k] : ZS_DEF[k]; } catch (e) { return ZS_DEF[k]; } }
   function zsSet(k, v) { try { var o = JSON.parse(localStorage.ztSet || '{}'); o[k] = v; localStorage.ztSet = JSON.stringify(o); } catch (e) {} applyZs(); }
   function applyZs() {
     $('html').toggleClass('zt-bigq', !!zs('bigQuick')).toggleClass('zt-nomenubg', !!zs('noMenuBg')).toggleClass('zt-notabbg', !!zs('noTabBg'))
-      .toggleClass('zt-nocorners', !zs('cStats')).toggleClass('zt-noimg', !zs('showImg'));
+      .toggleClass('zt-nocorners', !zs('cStats')).toggleClass('zt-noimg', !zs('showImg')).toggleClass('zt-noscrbg', !zs('scrBg')).toggleClass('zt-noanim', !(+zs('animDur') > 0));
+    var root = document.documentElement.style;
+    root.setProperty('--zt-scr', String(Math.max(0.5, Math.min(2, (+zs('scrTextSize') || 100) / 100))));
+    root.setProperty('--zt-dur', Math.max(0, Math.min(1000, +zs('animDur') || 0)) * 0.8 + 'ms');
     var st = $('#zt-bgstyle'); if (!st.length) st = $('<style id="zt-bgstyle"></style>').appendTo('head');
-    var img = ''; try { img = localStorage.ztBgImg || ''; } catch (e) {}
-    if (zs('bgOn') && img) { var a = Math.max(0, Math.min(100, +zs('bgOpacity'))) / 100;
-      st.text('html,body{background-image:linear-gradient(160deg,color-mix(in srgb,var(--zt-a) ' + Math.round(a * 100) + '%,transparent),color-mix(in srgb,var(--zt-b) ' + Math.round(a * 100) + '%,transparent)),url(' + img + ')!important;background-size:cover!important;background-position:center!important;background-attachment:fixed!important}'); }
+    var imgP = bgImgFor('P'), imgL = bgImgFor('L');
+    if (zs('bgOn') && (imgP || imgL)) { var a = Math.max(0, Math.min(100, +zs('bgOpacity'))) / 100, pc = Math.round(a * 100);
+      function css(img) { return 'html,body{background-image:linear-gradient(160deg,color-mix(in srgb,var(--zt-a) ' + pc + '%,transparent),color-mix(in srgb,var(--zt-b) ' + pc + '%,transparent)),url(' + img + ')!important;background-size:cover!important;background-position:center!important;background-attachment:fixed!important}'; }
+      st.text('@media (orientation:portrait){' + css(imgP || imgL) + '}@media (orientation:landscape){' + css(imgL || imgP) + '}'); }
     else st.text('');
     lastSig = '';
   }
@@ -1498,6 +1503,7 @@
   function kNum(key, title, sum, min, max) { return { key: key, t: 'num', title: title, sum: sum, min: min, max: max, get: function () { return +kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
   function kSel(key, title, sum, opts) { return { key: key, t: 'sel', title: title, sum: sum, opts: opts, get: function () { return kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
   function zSel(key, title, sum, opts) { return { t: 'sel', title: title, sum: sum, opts: opts, get: function () { return zs(key); }, set: function (v) { zsSet(key, v); } }; }
+  function zNumK(key, title, sum, min, max) { var r = zNum(key, title, sum, min, max); r.key = key; return r; }
   function zNum(key, title, sum, min, max) { return { t: 'num', title: title, sum: sum, min: min, max: max, get: function () { return +zs(key); }, set: function (v) { zsSet(key, v); } }; }
   /* average trim, the way the app does it: one row that opens a dialog with a slider and the number of solves each average leaves out */
   function trimPct() { var v = String(kernel.getProp('trim')); if (/^p\d+$/.test(v)) return +v.slice(1); if (v === 'm') return 50; if (v === '1') return 1; return 0; }
@@ -1515,8 +1521,14 @@
     $('<button class="zapp-btn"></button>').text('Cancel').on('click', function () { d.close(); }).appendTo(row);
     $('<button class="zapp-btn pri"></button>').text('Done').on('click', function () { var p = +range.val(); kernel.setProp('trim', p === 0 ? '0' : 'p' + p); kernel.setProp('trimr', 'a'); d.close(); lastSig = ''; try { renderOptionsKeep($('#zp-options')); } catch (e) {} }).appendTo(row);
   }
+  function langDialog() {
+    var d = appDialog('Language');
+    $('<p class="zapp-msg"></p>').html('<b>English</b> is the only language on the website for now.<br><br>The app has more languages, and more can be added to the website once the texts are translated.').appendTo(d.card);
+    $('<div class="zapp-btns"></div>').append($('<button class="zapp-btn pri"></button>').text('OK').on('click', function () { zsSet('lang', 'en'); d.close(); })).appendTo(d.card);
+  }
   function goRow(title, sum, fn) { return { t: 'go', title: title, sum: sum, fn: fn }; }
-  function pickBgImage() {
+  function bgImgFor(o) { try { return localStorage['ztBgImg' + (o || '')] || localStorage.ztBgImg || ''; } catch (e) { return ''; } }
+  function pickBgImage(o) {
     var f = $('<input type="file" accept="image/*" style="display:none">').appendTo('body');
     f.on('change', function () {
       var file = this.files[0]; f.remove(); if (!file) return;
@@ -1524,7 +1536,7 @@
         var im = new Image(); im.onload = function () {
           var k = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k;
           cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
-          try { localStorage.ztBgImg = cv.toDataURL('image/jpeg', 0.82); zsSet('bgOn', true); toast('Background image saved'); if (current === 'themes') renderThemes(pages.themes); } catch (e) { toast('That picture is too big to keep here.'); }
+          try { localStorage['ztBgImg' + (o || '')] = cv.toDataURL('image/jpeg', 0.82); zsSet('bgOn', true); toast('Background image saved'); if (current === 'themes') renderThemes(pages.themes); else renderOptionsKeep($('#zp-options')); } catch (e) { toast('That picture is too big to keep here.'); }
         }; im.src = r.result;
       }; r.readAsDataURL(file);
     });
@@ -1542,11 +1554,16 @@
   var HOLD_MS = 500;
   /* entry: [id, title, icon, description, groups, heading]; heading puts the entry under a title in the list, like the app's categories */
   var SECTIONS = [
-    ['look', 'Appearance', 'palette', 'Colours, text and background', [
-      ['Look', [goRow('App theme', 'Colour theme, text colour, bars and background image', function () { show('themes'); }), goRow('Cube colour scheme', 'The colours of the cube in scramble pictures', function () { show('scheme'); })]],
-      ['Bars', [zSw('noMenuBg', 'Hide top bar background', 'Removes the tinted background behind the top menu bar'), zSw('noTabBg', 'Hide tab bar background', 'Removes the tinted background behind the bottom tab bar')]]], 'Appearance'],
-    ['display', 'Timer appearance', 'imgpref', 'What the timer page shows', [
-      ['Features', [
+    ['look', 'Appearance', 'palette', 'Theme, bars and timer look', [
+      ['Look', [goRow('App theme', 'Colour theme and text colour', function () { show('themes'); }), goRow('Cube colour scheme', 'The colours of the cube in scramble pictures', function () { show('scheme'); }),
+        zNum('animDur', 'Animation duration', 'How long animations take in milliseconds (0 turns them off)', 0, 1000)]],
+      ['Bars', [zSw('noMenuBg', 'Hide top bar background', 'Removes the tinted background behind the top menu bar'), zSw('noTabBg', 'Hide tab bar background', 'Removes the tinted background behind the bottom tab bar')]],
+      ['Background image settings', [
+        zSw('bgOn', 'Show background image', 'Display the chosen image behind every page'),
+        goRow('Choose background image (portrait)', 'Used when the screen is taller than wide', function () { pickBgImage('P'); }),
+        goRow('Choose background image (landscape)', 'Used when the screen is wider than tall', function () { pickBgImage('L'); }),
+        { t: 'num', title: 'Theme colour overlay opacity', sum: 'How much of the theme colour covers the image (0% = image only)', min: 0, max: 100, get: function () { return +zs('bgOpacity'); }, set: function (v) { zsSet('bgOpacity', v); } }]],
+      ['Timer features', [
         zSw('showImg', 'Scramble image', 'Show a picture of the scramble on the timer'),
         zSw('cStats', 'Session stats', 'Show current session statistics'),
         offIf(zSw('cMo3', 'Mo3', 'Show Mo3 in the session stats'), function () { return !zs('cStats'); }),
@@ -1557,10 +1574,12 @@
         kSw('zQuick', 'Quick action buttons', 'Delete, Retry, DNF, +2 and Comment under the timer after a solve'),
         offIf(zSw('bigQuick', 'Larger quick buttons', 'Enlarge the buttons under the timer'), function () { return !kernel.getProp('zQuick'); }),
         kSw('zBar', 'Bottom tabs', 'Show the Timer, Solves, Stats, Trainer and WCA tabs')]],
-      ['Other', [kSw('ahide', 'Hide time while running', 'Show only the time during a solve'), kSw('smallADP', 'Small decimals', 'Show the digits after the point smaller'),
+      ['Timer text', [kSw('ahide', 'Hide time while running', 'Show only the time during a solve'), zSw('scrBg', 'Scramble background', 'Show a card behind the scramble text'), zNumK('scrTextSize', 'Scramble text size', 'Size of the scramble text in percent (50 to 200)', 50, 200), kSw('smallADP', 'Small decimals', 'Show the digits after the point smaller'),
         kSel('font', 'Timer font', 'The style of the digits', [['r', 'Random digital'], ['Arial', 'Normal'], ['lcd', 'Digital 1'], ['lcd2', 'Digital 2'], ['lcd3', 'Digital 3'], ['lcd4', 'Digital 4'], ['lcd5', 'Digital 5'], ['Roboto', 'Roboto']])]],
-      ['Advanced', [kNum('timerSize', 'Timer size', 'Size of the digits (1 to 100)', 1, 100), offIf(kNum('imgSize', 'Image size', 'Size of the scramble picture (5 to 50)', 5, 50), function () { return !zs('showImg'); })]]], 'Appearance'],
-    ['inspection', 'Inspection behavior', 'alarm', 'WCA inspection and its alerts', [
+      ['Sizes', [kNum('timerSize', 'Timer size', 'Size of the digits (1 to 100)', 1, 100), offIf(kNum('imgSize', 'Image size', 'Size of the scramble picture (5 to 50)', 5, 50), function () { return !zs('showImg'); })]]], 'Appearance'],
+    ['trainer', 'Trainer', 'trainer', 'Case order for trainer sets', [
+      ['Cases', [{ t: 'sel', title: 'Case probability', sum: 'Actual, equal or random order', opts: [['actual', 'Actual'], ['equal', 'Equal'], ['order', 'Random order']], get: function () { return zs('caseProb'); }, set: function (v) { zsSet('caseProb', v); probOrder = []; applyProb(); } }]]], 'Trainer'],
+    ['inspection', 'Inspection behavior', 'alarm', 'Inspection and its alerts', [
       ['Inspection', [
         kSel('useIns', 'Inspection', 'Count down 15 seconds before the solve starts', [['a', 'Always (hold to start)'], ['ap', 'Always (release to start)'], ['b', 'Except blindfolded (hold)'], ['bp', 'Except blindfolded (release)'], ['n', 'Never']]),
         offIf(kSw('showIns', 'Inspection icon', 'Show an icon on the timer while inspection is on'), insOff)]],
@@ -1589,12 +1608,12 @@
         offIf(zSw('showSerial', 'Show serial status', 'Show serial status and stack timer strings'), function () { return kernel.getProp('input') !== 's'; })]],
       ['Smart timer', [
         cSw('Use smart timer', 'Use an external smart timer that is connected by Bluetooth', function () { return kernel.getProp('input') === 'b'; }, function (v) { kernel.setProp('input', v ? 'b' : 't'); }),
-        offIf(zSw('showBt', 'Show bluetooth status', 'Show bluetooth status'), function () { return kernel.getProp('input') !== 'b'; })]]], 'Timer'],
-    ['trainer', 'Trainer', 'trainer', 'Case order for trainer sets', [
-      ['Cases', [{ t: 'sel', title: 'Case probability', sum: 'Actual, equal or random order', opts: [['actual', 'Actual'], ['equal', 'Equal'], ['order', 'Random order']], get: function () { return zs('caseProb'); }, set: function (v) { zsSet('caseProb', v); probOrder = []; applyProb(); } }]]], 'Trainer'],
-    ['wca', 'WCA', 'wca', 'Live results and competitor pages', [
-      ['WCA Live', [zSw('wcaAuto', 'Auto-refresh WCA Live', 'Refresh results every 30 seconds while viewing a round'), zSw('wcaAttempts', 'Show attempts in WCA Live results', 'Show every solve under each competitor in a round')]]], 'WCA'],
+        offIf(zSw('showBt', 'Show bluetooth status', 'Show bluetooth status'), function () { return kernel.getProp('input') !== 'b'; })]],
+      ['Behavior', [offIf(zSw('stackReset', 'Inspection start by reset', 'Start inspection when the reset button is pressed'), function () { return kernel.getProp('input') !== 's'; })]]], 'Timer'],
+    ['wca', 'WCA settings', 'wca', 'Live results and competitor pages', [
+      ['WCA Live', [zSw('wcaAuto', 'Auto-refresh WCA Live', 'Refresh results every 30 seconds while viewing a round'), zSw('wcaAttempts', 'Show attempts in WCA Live results', 'Show every solve under each competitor in a round')]]], 'WCA settings'],
     ['general', 'General', 'settings', 'Tabs, keys and the look of the bars', [
+      ['Language', [goRow('Language', 'Choose the language of the app', function () { langDialog(); }), goRow('Reset to default language', 'Go back to English', function () { zsSet('lang', 'en'); toast('Language reset to English'); try { renderOptionsKeep($('#zp-options')); } catch (e) {} })]],
       ['General', [zSw('swipe', 'Swipe between tabs', 'When off, tap the tabs to switch'), kSw('useKSC', 'Keyboard shortcuts', 'Use keyboard shortcuts on a computer')]]], 'Other'],
     ['stats', 'Statistics', 'graph', 'Averages and tables', [
       ['Averages', [trimRow()]],
@@ -1604,7 +1623,7 @@
     ['data', 'Data and sync', 'share', 'Back up, restore and sync your solves', [
       ['Your solves', [goRow('Export and import', 'Save or load your solves', function () { show('backup'); }), goRow('Sync', 'Keep several devices up to date', function () { show('sync'); }),
         goRow('Export or import every session', 'csTimer\u2019s full backup', function () { $('#leftbar .c2').click(); })]],
-      ['About', [goRow('About and feedback', 'Credits, licence and links', function () { $('#leftbar .c5').click(); })]]], 'Data']
+      ['About', [goRow('About and feedback', 'Credits, licence and links', function () { $('#leftbar .c5').click(); })]]], 'Other']
   ];
   var optQuery = '';
   /* Tools that duplicate something ZTimer already has (or that nobody uses here) are hidden from the Tools lists.
@@ -1683,6 +1702,9 @@
         fs = Math.round(14 + size * 1.3), face = { r: 'inherit', Arial: 'Arial, sans-serif', lcd: 'inherit', lcd2: 'inherit', lcd3: 'inherit', lcd4: 'inherit', lcd5: 'inherit', Roboto: 'Roboto, Arial, sans-serif' }[fam] || 'inherit';
       var t = $('<div class="zpv-time"></div>').css({ fontSize: Math.min(fs, 150) + 'px', fontFamily: face }).html(small ? '12.<span style="font-size:.75em">34</span>' : '12.34');
       box.append($('<b></b>').text('Timer preview'), t);
+    } else if (kind === 'scramble') {
+      var sc = Math.max(50, Math.min(200, +zs('scrTextSize') || 100)) / 100;
+      box.append($('<b></b>').text('Scramble preview'), $('<div class="zpv-scr"></div>').css('font-size', Math.round(22 * sc) + 'px').text("R U R' U' F2 L D2"));
     } else if (kind === 'image') {
       var isz = Math.max(5, Math.min(50, +kernel.getProp('imgSize') || 15)), w = Math.round(30 + isz * 3.2), cols = ['#fff', '#f90', '#2b4', '#e22', '#26e', '#fd2'], net = $('<div class="zpv-net"></div>').css({ width: w + 'px', height: Math.round(w * 0.75) + 'px' });
       for (var f = 0; f < 12; f++) $('<i></i>').css('background', cols[(f * 5 + (f >> 2)) % 6]).appendTo(net);
@@ -1690,7 +1712,7 @@
     }
     box.addClass('show'); clearTimeout(previewT); previewT = setTimeout(function () { box.removeClass('show'); }, 1800);
   }
-  var PREVIEW = { timerSize: 'timer', font: 'timer', smallADP: 'timer', imgSize: 'image' };
+  var PREVIEW = { timerSize: 'timer', font: 'timer', smallADP: 'timer', imgSize: 'image', scrTextSize: 'scramble' };
   function appRow(r, p) {
     var row = $('<div class="zopt"></div>'), text = $('<div class="zo-t"></div>').append($('<b></b>').text(r.title));
     if (r.sum) text.append($('<span></span>').text(r.sum));
@@ -1736,7 +1758,7 @@
     if (e.type === 'sub') { optPath.pop(); renderOptions(pages.options); pages.options.find('.zp-body').scrollTop(0); } else show(e.id, true);
   }
   function optGo(sub) { optPath.push(sub); navPush({ type: 'sub' }); renderOptions(pages.options); pages.options.find('.zp-body').scrollTop(0); }
-  var SETTINGS_PAGES = { options: 1, themes: 1, scheme: 1, backup: 1, sessions: 1, sync: 1 };
+  var SETTINGS_PAGES = { options: 1, themes: 1, scheme: 1, backup: 1, sessions: 1, sync: 1, battle: 1 };
   window.addEventListener('popstate', function () {
     if (skipPop > 0) { skipPop--; return; }
     if (navStack.length) navBack(true);
@@ -2447,6 +2469,7 @@
     if (id === 'themes') renderThemes(p);
     if (id === 'scheme') renderScheme(p);
     if (id === 'sync') renderSync(p);
+    if (id === 'battle' && window.ZT_BATTLE) window.ZT_BATTLE.render(p.find('.zp-body'));
     if (id === 'options') renderOptions(p);
     if (id === 'sessions') renderSessions(p);
     if (id === 'backup') renderBackup(p);
@@ -2495,6 +2518,8 @@
     if (cl && lines.length) { var r = cl.getBoundingClientRect(); box.css('bottom', Math.round(window.innerHeight - r.top + 8) + 'px'); }
     var bt2 = $('#zactionbar .za-bt'); if (bt2.length) bt2.toggle(kernel.getProp('input') === 'b');
   }
+  /* the stack timer handler in the csTimer code asks this which signal starts inspection: a hand on the pad, or the reset button */
+  window.ztInspTrig = function (h) { return zs('stackReset') ? h === 'I' : (h === 'R' || h === 'L'); };
   function setupExtras() {
     if (window.__ztExtras) return; window.__ztExtras = true;
     try { kernel.setProp('delmul', true); } catch (e) {}
@@ -2519,6 +2544,20 @@
   function init() {
     applyTheme(savedTheme(), false); applyZs(); migrateScheme(); watchTools();
     setupExtras();
+    /* a small door for ztimer-battle.js: the pieces of this file it needs, and nothing else */
+    window.ZT_UI = {
+      icon: icon, toast: toast, show: show,
+      puzzleName: function () { try { var q = $('#scrambleDiv select'); return q.eq(1).find('option:selected').text() || q.first().find('option:selected').text() || 'Puzzle'; } catch (e) { return 'Puzzle'; } },
+      /* asks csTimer for a fresh scramble and hands over its text (the same scramble type the timer page uses) */
+      nextScramble: function (cb) {
+        var el = document.getElementById('scrambleTxt'), before = el ? el.textContent : '', tries = 0, done = false;
+        function finish() { if (done) return; done = true; cb((document.getElementById('scrambleTxt') || { textContent: '' }).textContent.trim()); }
+        try { kernel.pushSignal('ctrl', ['scramble', 'next']); } catch (e) {}
+        var iv = setInterval(function () { tries++; var now = el ? el.textContent : ''; if ((now && now !== before) || tries > 25) { clearInterval(iv); setTimeout(finish, 120); } }, 120);
+      },
+      onOpen: null
+    };
+    try { var qs = new URLSearchParams(location.search).get('battle'); if (qs) setTimeout(function () { show('battle'); }, 400); } catch (e) {}
     /* hold to start is a plain switch now, always half a second */
     try { var pt = +kernel.getProp('preTime'); if (pt > 0 && pt !== HOLD_MS) kernel.setProp('preTime', HOLD_MS); } catch (e) {}
     try {
@@ -2536,7 +2575,7 @@
         .append(icon(t[2])).on('click', function () { show(t[0]); }).appendTo(bar);
     });
     root = $('<div id="zpages"></div>').hide().appendTo('body');
-    makePage('solves', 'Solves', 'list'); makePage('stats', 'Stats', 'graph');
+    makePage('solves', 'Solves', 'list'); makePage('stats', 'Stats', 'graph'); makePage('battle', 'Battle', 'records');
     makePage('trainerpick', 'Trainer', 'trainer'); makePage('wca', 'WCA', 'wca'); makePage('puzzles', 'Puzzle', 'category'); makePage('themes', 'Theme', 'palette'); makePage('scheme', 'Color scheme', 'imgpref'); makePage('sync', 'Sync', 'sync'); makePage('options', 'Options', 'settings'); makePage('sessions', 'Category', 'books'); makePage('backup', 'Export/Import', 'share');
     actionbar = $('<div id="zactionbar"></div>').append(
       barBtn('settings', 'Menu', function () { openDrawer(); }),
