@@ -28,6 +28,9 @@ public class CubicTimer extends MultiDexApplication {
     @Override
     public void onCreate() {
         super.onCreate();
+        // The crash screen runs in its own process and needs nothing else started
+        if (!isMainProcess()) return;
+        installCrashReporter();
         JodaTimeAndroid.init(this);
         //LeakCanary.install(this);
 
@@ -51,6 +54,53 @@ public class CubicTimer extends MultiDexApplication {
 
         // send solve changes to the sync server a few seconds after they happen
         com.hatopigeon.cubictimer.sync.SyncManager.watch();
+    }
+
+    private boolean isMainProcess() {
+        try {
+            String name = null;
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                name = Application.getProcessName();
+            } else {
+                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/self/cmdline"));
+                name = r.readLine();
+                r.close();
+                if (name != null) name = name.trim();
+            }
+            return name == null || name.equals(getPackageName());
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
+     * When the app crashes, a small screen with the error text opens instead of the app just
+     * closing, so the cause can be copied and sent for fixing.
+     */
+    private void installCrashReporter() {
+        final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            try {
+                java.io.StringWriter sw = new java.io.StringWriter();
+                throwable.printStackTrace(new java.io.PrintWriter(sw));
+                String text = "ZTimer crash\nAndroid " + android.os.Build.VERSION.RELEASE
+                        + " (" + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + ")\n\n" + sw;
+                if (text.length() > 20000) text = text.substring(0, 20000);
+                android.content.Intent i = new android.content.Intent(this,
+                        com.hatopigeon.cubictimer.activity.CrashActivity.class);
+                i.putExtra(com.hatopigeon.cubictimer.activity.CrashActivity.EXTRA_TRACE, text);
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(i);
+                try {
+                    Thread.sleep(400);
+                } catch (InterruptedException ignored) {
+                }
+                android.os.Process.killProcess(android.os.Process.myPid());
+                System.exit(10);
+            } catch (Throwable t) {
+                if (previous != null) previous.uncaughtException(thread, throwable);
+            }
+        });
     }
 
     /**

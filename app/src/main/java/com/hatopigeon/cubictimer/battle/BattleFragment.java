@@ -124,6 +124,18 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     @Override
     public View onCreateView(@NonNull android.view.LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
+        try {
+            return buildView();
+        } catch (Throwable t) {
+            // the Battle tab must never take the whole app down
+            TextView oops = new TextView(requireContext());
+            oops.setText("Battle could not start: " + t);
+            oops.setPadding(40, 240, 40, 40);
+            return oops;
+        }
+    }
+
+    private View buildView() {
         ui = new WcaUi(requireContext());
         scroll = new ScrollView(requireContext());
         scroll.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

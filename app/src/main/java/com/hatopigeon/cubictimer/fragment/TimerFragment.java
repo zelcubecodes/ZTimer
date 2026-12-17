@@ -386,6 +386,7 @@ public class TimerFragment extends BaseFragment
     AppCompatImageView scrambleButtonReset;
     @BindView(R.id.scramble_button_edit)
     AppCompatImageView scrambleButtonEdit;
+    @androidx.annotation.Nullable
     @BindView(R.id.scramble_button_undo)
     AppCompatImageView scrambleButtonUndo;
     @BindView(R.id.scramble_button_manual_entry)
@@ -869,7 +870,7 @@ public class TimerFragment extends BaseFragment
         undoButton.setOnClickListener(buttonClickListener);
         scrambleButtonReset.setOnClickListener(buttonClickListener);
         scrambleButtonEdit.setOnClickListener(buttonClickListener);
-        scrambleButtonUndo.setOnClickListener(v -> showPreviousScramble());
+        if (scrambleButtonUndo != null) scrambleButtonUndo.setOnClickListener(v -> showPreviousScramble());
         scrambleButtonSettings.setOnClickListener(buttonClickListener);
 
         // Preferences //
@@ -1006,7 +1007,7 @@ public class TimerFragment extends BaseFragment
             scrambleBox.setCardElevation(0);
             scrambleText.setTextColor(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonEdit.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
-            scrambleButtonUndo.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
+            if (scrambleButtonUndo != null) scrambleButtonUndo.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonReset.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonHint.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonManualEntry.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
@@ -2014,7 +2015,7 @@ public class TimerFragment extends BaseFragment
                 scrambleProgress.setVisibility(View.GONE);
                 scrambleButtonEdit.setVisibility(View.GONE);
                 scrambleButtonReset.setVisibility(View.GONE);
-                scrambleButtonUndo.setVisibility(View.GONE);
+                if (scrambleButtonUndo != null) scrambleButtonUndo.setVisibility(View.GONE);
                 showScrambleSettingsButton(false);
             }
         }
