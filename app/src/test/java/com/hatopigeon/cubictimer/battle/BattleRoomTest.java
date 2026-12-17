@@ -1,0 +1,185 @@
+package com.hatopigeon.cubictimer.battle;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Several players in one room, talking through a fake network. Mirrors tests/battle-room.test.js. */
+public class BattleRoomTest {
+    private static class World {
+        long t = 1000;
+        int n = 0;
+        final List<Peer> peers = new ArrayList<>();
+        final List<Object[]> queue = new ArrayList<>();
+
+        class Peer {
+            BattleRoom room;
+            String id;
+        }
+
+        Peer add(String name, final String id) {
+            final Peer p = new Peer();
+            p.id = id;
+            p.room = new BattleRoom("ABC", id, name, "333",
+                    m -> queue.add(new Object[]{p, new HashMap<>(m)}),
+                    (pz, cb) -> cb.done("SCR" + (++n) + " " + pz),
+                    () -> t, null);
+            peers.add(p);
+            return p;
+        }
+
+        void flush() {
+            while (!queue.isEmpty()) {
+                Object[] e = queue.remove(0);
+                for (Peer q : peers) if (q != e[0]) {
+                    @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) e[1];
+                    q.room.onMessage(new HashMap<>(m));
+                }
+            }
+        }
+
+        void open(Peer p) {
+            p.room.onLink("open");
+            flush();
+        }
+
+        void advance(long ms) {
+            for (long i = 0; i < ms / 500; i++) {
+                t += 500;
+                for (Peer p : peers) p.room.tick();
+                flush();
+            }
+        }
+
+        void solve(Peer p, long ms) {
+            BattleRoom r = p.room;
+            r.pressDown(t);
+            t += 600;
+            r.arm(t);
+            r.release(t);
+            t += ms;
+            r.pressDown(t);
+            flush();
+        }
+    }
+
+    @Test
+    public void roomLifecycle() {
+        World w = new World();
+        World.Peer a = w.add("Ann", "a1"), b = w.add("Bob", "b1");
+        w.open(a);
+        w.advance(3000);
+        assertEquals(1, a.room.cur.n);
+        w.open(b);
+        w.advance(1000);
+        assertEquals(a.room.cur.sc, b.room.cur.sc);
+        assertEquals(2, a.room.presentIds().size());
+
+        w.solve(a, 8000);
+        w.solve(b, 9500);
+        assertTrue(a.room.allDone());
+        assertEquals(8000, b.room.rounds.get(1).res.get("a1").ms);
+        w.advance(4000);
+        assertEquals(2, a.room.cur.n);
+        assertEquals(2, b.room.cur.n);
+        assertEquals(a.room.cur.sc, b.room.cur.sc);
+        w.advance(2000);
+        List<BattleRoom.Row> rows = b.room.standings();
+        assertEquals("Ann", rows.get(0).name);
+        assertEquals(1, rows.get(0).wins);
+
+        w.solve(a, 7000);
+        w.solve(b, 7500);
+        a.room.penalty("dnf");
+        w.flush();
+        assertEquals(1, b.room.rounds.get(2).res.get("a1").dnf);
+        w.advance(5000);
+        for (BattleRoom.Row r : b.room.standings()) if (r.me) assertEquals(1, r.wins);
+
+        World.Peer c = w.add("Cy", "c1");
+        w.open(c);
+        w.advance(1500);
+        assertEquals(a.room.cur.n, c.room.cur.n);
+        assertNotNull(c.room.rounds.get(1).res.get("a1"));
+        for (BattleRoom.Row r : c.room.standings()) if (r.name.equals("Ann")) assertEquals(1, r.wins);
+
+        w.solve(a, 6000);
+        w.solve(b, 6100);
+        w.advance(4000);
+        assertEquals(3, a.room.cur.n);
+        assertEquals(1, a.room.waitingFor());
+        assertTrue(a.room.next());
+        w.flush();
+        w.advance(500);
+        assertEquals(4, c.room.cur.n);
+        c.room.close();
+        w.flush();
+        assertEquals(2, a.room.presentIds().size());
+    }
+
+    @Test
+    public void simultaneousStartAgreesOnOneScramble() {
+        World w = new World();
+        World.Peer a = w.add("Ann", "a1"), b = w.add("Bob", "b1");
+        a.room.onLink("open");
+        b.room.onLink("open");
+        w.flush();
+        w.advance(3000);
+        assertEquals(a.room.cur.sc, b.room.cur.sc);
+        assertEquals("a1", a.room.cur.by);
+    }
+
+    @Test
+    public void newScrambleNeverInterruptsARunningSolve() {
+        World w = new World();
+        World.Peer a = w.add("Ann", "a1"), b = w.add("Bob", "b1");
+        w.open(a);
+        w.advance(3000);
+        w.open(b);
+        w.advance(1000);
+        b.room.pressDown(w.t);
+        w.t += 600;
+        b.room.arm(w.t);
+        b.room.release(w.t);
+        w.solve(a, 5000);
+        a.room.next();
+        w.flush();
+        assertEquals(2, b.room.cur.n);
+        assertEquals(1, b.room.my.n);
+        long t0 = b.room.my.t0;
+        w.t += 9000;
+        b.room.pressDown(w.t);
+        w.flush();
+        assertEquals(w.t - t0, a.room.rounds.get(1).res.get("b1").ms);
+        w.advance(2000);
+        assertEquals(2, b.room.my.n);
+    }
+
+    @Test
+    public void rubbishIsIgnored() {
+        World w = new World();
+        World.Peer a = w.add("Ann", "a1");
+        w.open(a);
+        a.room.onMessage(null);
+        a.room.onMessage(new HashMap<String, Object>());
+        Map<String, Object> m = new HashMap<>();
+        m.put("v", 1);
+        m.put("from", "x");
+        m.put("t", "scr");
+        m.put("n", 1);
+        m.put("sc", "R");
+        a.room.onMessage(m);
+        assertEquals(null, a.room.cur);
+        assertTrue(BattleRoom.validCode("ABC12"));
+        assertTrue(!BattleRoom.validCode("ab"));
+        assertEquals("1:05.43", BattleRoom.fmt(65430));
+        assertEquals("8.12", BattleRoom.fmt(8123));
+    }
+}

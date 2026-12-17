@@ -25,6 +25,16 @@ gradle.taskGraph.whenReady { graph ->
 
 android {
     signingConfigs {
+        // One fixed debug key, committed on purpose (app/ztimer-debug.keystore, password "android").
+        // It is NOT the release key and signs debug builds only. Every debug APK, from GitHub Actions or from
+        // your computer, now carries the same signature, so a new debug build installs over the old one.
+        // (Before this, every GitHub build invented a brand-new throw-away key, and Android refused the update.)
+        debug {
+            storeFile file('ztimer-debug.keystore')
+            storePassword 'android'
+            keyAlias 'ztimerdebug'
+            keyPassword 'android'
+        }
         if (hasReleaseKey) {
             release {
                 storeFile file(signingValue('storeFile'))
@@ -54,7 +64,8 @@ android {
             resValue "string", "file_provider_authority", "com.zelcubes.cubictimer.fileprovider"
         }
         debug {
-            // the ordinary debug key: the release key is never used for debug builds
+            // the fixed debug key above: the release key is never used for debug builds
+            signingConfig signingConfigs.debug
             applicationIdSuffix ".debug"
             resValue "string", "app_name", "Ztimer (Debug)"
             resValue "string", "file_provider_authority", "com.zelcubes.timer.debug.fileprovider"

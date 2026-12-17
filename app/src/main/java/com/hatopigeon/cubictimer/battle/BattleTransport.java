@@ -65,7 +65,7 @@ public class BattleTransport {
         }
         this.url = ws + "/realtime/v1/websocket?apikey=" + enc + "&vsn=1.0.0";
         this.key = k;
-        this.topic = "realtime:ztbattle-" + code;
+        this.topic = "realtime:ztroom-" + code.toLowerCase(java.util.Locale.US);
         this.listener = listener;
         connect();
     }

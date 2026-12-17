@@ -8,7 +8,8 @@
     ['solves', 'Solves', 'list'],
     ['stats', 'Stats', 'graph'],
     ['trainer', 'Trainer', 'trainer'],
-    ['wca', 'WCA', 'wca']
+    ['wca', 'WCA', 'wca'],
+    ['battle', 'Battle', 'battle']
   ];
   var SETS = [
     ['3x3x3', 'Normal', '333'], ['PLL', 'Permute last layer', 'pll'], ['OLL', 'Orient last layer', 'oll'],
@@ -206,7 +207,7 @@
     var head = $('<div class="zp-head"></div>').append(icon(ic), $('<b class="zp-title"></b>').text(title),
       $('<span class="zp-sub"></span>'),
       $('<button class="zp-gear" title="Options" aria-label="Options"></button>').append(icon('settings')).on('click', function () { show('options'); }));
-    if (id === 'options' || id === 'themes' || id === 'scheme' || id === 'backup' || id === 'sessions' || id === 'sync' || id === 'battle')
+    if (id === 'options' || id === 'themes' || id === 'scheme' || id === 'backup' || id === 'sessions' || id === 'sync')
       head.prepend($('<button class="zp-back" title="Back" aria-label="Back"></button>').append(icon('back')).on('click', function () { navBack(false); }));
     p.append(head, $('<div class="zp-body"></div>'));
     p.hide().appendTo(root);
@@ -1139,7 +1140,6 @@
   function buildDrawer() {
     var items = [['timer', 'Timer', function () { show('timer'); }, 'timer'],
       ['trainer', 'Trainer', function () { show('trainer'); }, 'trainer', true],
-      ['records', 'Battle', function () { show('battle'); }, 'battle'],
       ['div'],
       ['sec', 'Other'],
       ['share', 'Export/Import', function () { show('backup'); }],
@@ -1758,7 +1758,7 @@
     if (e.type === 'sub') { optPath.pop(); renderOptions(pages.options); pages.options.find('.zp-body').scrollTop(0); } else show(e.id, true);
   }
   function optGo(sub) { optPath.push(sub); navPush({ type: 'sub' }); renderOptions(pages.options); pages.options.find('.zp-body').scrollTop(0); }
-  var SETTINGS_PAGES = { options: 1, themes: 1, scheme: 1, backup: 1, sessions: 1, sync: 1, battle: 1 };
+  var SETTINGS_PAGES = { options: 1, themes: 1, scheme: 1, backup: 1, sessions: 1, sync: 1 };
   window.addEventListener('popstate', function () {
     if (skipPop > 0) { skipPop--; return; }
     if (navStack.length) navBack(true);
@@ -2546,7 +2546,8 @@
     setupExtras();
     /* a small door for ztimer-battle.js: the pieces of this file it needs, and nothing else */
     window.ZT_UI = {
-      icon: icon, toast: toast, show: show,
+      icon: icon, toast: toast, show: show, holdMs: HOLD_MS,
+      scrType: function () { try { return kernel.getProp('scrType'); } catch (e) { return ''; } },
       puzzleName: function () { try { var q = $('#scrambleDiv select'); return q.eq(1).find('option:selected').text() || q.first().find('option:selected').text() || 'Puzzle'; } catch (e) { return 'Puzzle'; } },
       /* asks csTimer for a fresh scramble and hands over its text (the same scramble type the timer page uses) */
       nextScramble: function (cb) {
@@ -2557,7 +2558,7 @@
       },
       onOpen: null
     };
-    try { var qs = new URLSearchParams(location.search).get('battle'); if (qs) setTimeout(function () { show('battle'); }, 400); } catch (e) {}
+    try { var qs = new URLSearchParams(location.search); qs = qs.get('room') || qs.get('battle'); if (qs) setTimeout(function () { show('battle'); }, 400); } catch (e) {}
     /* hold to start is a plain switch now, always half a second */
     try { var pt = +kernel.getProp('preTime'); if (pt > 0 && pt !== HOLD_MS) kernel.setProp('preTime', HOLD_MS); } catch (e) {}
     try {
@@ -2575,7 +2576,7 @@
         .append(icon(t[2])).on('click', function () { show(t[0]); }).appendTo(bar);
     });
     root = $('<div id="zpages"></div>').hide().appendTo('body');
-    makePage('solves', 'Solves', 'list'); makePage('stats', 'Stats', 'graph'); makePage('battle', 'Battle', 'records');
+    makePage('solves', 'Solves', 'list'); makePage('stats', 'Stats', 'graph'); makePage('battle', 'Battle', 'battle');
     makePage('trainerpick', 'Trainer', 'trainer'); makePage('wca', 'WCA', 'wca'); makePage('puzzles', 'Puzzle', 'category'); makePage('themes', 'Theme', 'palette'); makePage('scheme', 'Color scheme', 'imgpref'); makePage('sync', 'Sync', 'sync'); makePage('options', 'Options', 'settings'); makePage('sessions', 'Category', 'books'); makePage('backup', 'Export/Import', 'share');
     actionbar = $('<div id="zactionbar"></div>').append(
       barBtn('settings', 'Menu', function () { openDrawer(); }),
