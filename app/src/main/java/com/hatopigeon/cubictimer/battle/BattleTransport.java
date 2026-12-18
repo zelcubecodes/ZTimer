@@ -21,8 +21,8 @@ import okhttp3.WebSocketListener;
  */
 public class BattleTransport {
     public interface Listener {
-        /** "open", "lost" or "error". */
-        void onStatus(String status);
+        /** "open", "lost" or "error", with the reason when there is one (an HTTP code, the server's words, a network error). */
+        void onStatus(String status, String detail);
 
         void onMessage(JSONObject message);
     }
@@ -42,6 +42,7 @@ public class BattleTransport {
     private boolean closed = false;
     private int ref = 0;
     private int retry = 0;
+    private String detail = "";
 
     private final Runnable heartbeat = new Runnable() {
         @Override
@@ -85,7 +86,8 @@ public class BattleTransport {
                             JSONObject config = new JSONObject()
                                     .put("broadcast", broadcast)
                                     .put("presence", new JSONObject().put("key", ""))
-                                    .put("postgres_changes", new org.json.JSONArray());
+                                    .put("postgres_changes", new org.json.JSONArray())
+                                    .put("private", false);
                             JSONObject payload = new JSONObject().put("config", config).put("access_token", key);
                             ref++;
                             JSONObject join = new JSONObject()
@@ -106,16 +108,31 @@ public class BattleTransport {
 
                 @Override
                 public void onClosed(WebSocket webSocket, int code, String reason) {
-                    main.post(() -> lost());
+                    final String why = "closed by the server (" + code + (reason == null || reason.isEmpty() ? "" : ": " + reason) + ")";
+                    main.post(() -> {
+                        detail = why;
+                        lost();
+                    });
                 }
 
                 @Override
                 public void onFailure(WebSocket webSocket, Throwable t, Response response) {
-                    main.post(() -> lost());
+                    String why;
+                    if (response != null) {
+                        why = "HTTP " + response.code() + (response.message() == null || response.message().isEmpty() ? "" : " " + response.message());
+                    } else {
+                        String m = t == null ? "" : String.valueOf(t.getMessage());
+                        why = (t == null ? "failed" : t.getClass().getSimpleName()) + (m.isEmpty() || "null".equals(m) ? "" : ": " + m);
+                    }
+                    final String w = why;
+                    main.post(() -> {
+                        detail = w;
+                        lost();
+                    });
                 }
             });
         } catch (Exception e) {
-            listener.onStatus("error");
+            listener.onStatus("error", e.getClass().getSimpleName() + ": " + e.getMessage());
         }
     }
 
@@ -124,7 +141,7 @@ public class BattleTransport {
         if (closed) return;
         boolean wasJoined = joined;
         joined = false;
-        listener.onStatus(wasJoined || retry > 0 ? "lost" : "error");
+        listener.onStatus(wasJoined || retry > 0 ? "lost" : "error", detail);
         retry++;
         main.postDelayed(this::connect, Math.min(8000, 800L * retry));
     }
@@ -140,16 +157,21 @@ public class BattleTransport {
                 String status = payload.optString("status");
                 if ("ok".equals(status) && !joined) {
                     joined = true;
-                    listener.onStatus("open");
+                    detail = "";
+                    listener.onStatus("open", "");
                 } else if ("error".equals(status) && !joined) {
-                    listener.onStatus("error");
+                    JSONObject resp = payload.optJSONObject("response");
+                    String why = resp == null ? "" : resp.optString("reason", resp.optString("message", ""));
+                    detail = "the server refused the room" + (why.isEmpty() ? "" : ": " + why);
+                    listener.onStatus("error", detail);
                 }
             } else if ("broadcast".equals(event) && payload != null) {
                 JSONObject inner = payload.optJSONObject("payload");
                 if (inner != null) listener.onMessage(inner);
             } else if ("phx_error".equals(event) || "phx_close".equals(event)) {
                 joined = false;
-                listener.onStatus("lost");
+                detail = "the room closed (" + event + ")";
+                listener.onStatus("lost", detail);
             }
         } catch (Exception ignored) {
         }

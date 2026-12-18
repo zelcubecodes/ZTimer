@@ -560,6 +560,7 @@
     V.bNext = btn('Next scramble', 'q pri', function () { R.next(); });
     V.act.append(V.bP2, V.bDnf, V.bNext);
     V.auto = el('div', 'zbt-auto'); w.append(V.auto);
+    V.img = el('img', 'zbt-img').attr('alt', 'scramble').hide(); w.append(V.img);
     /* the others, live */
     var st = card('Cubers'); st.addClass('zbt-people'); w.append(st); V.table = el('div', 'zbt-table'); st.append(V.table);
     V.histCard = card('Earlier scrambles'); w.append(V.histCard); V.hist = el('div', 'zbt-hist'); V.histCard.append(V.hist);
@@ -599,7 +600,8 @@
     V.scr.text(sc || (R.note || (R.creator ? 'Making the first scramble…' : 'Looking for the room…')));
     var scale = scrScale();
     V.scr.css('font-size', Math.round(22 * scale) + 'px').toggleClass('bg', !!(ui().scrBg && ui().scrBg()));
-    if (sc && sc !== lastScSeen) { lastScSeen = sc; V.scr.removeClass('flash'); void V.scr[0].offsetWidth; V.scr.addClass('flash'); }
+    if (sc && sc !== lastScSeen) { lastScSeen = sc; V.scr.removeClass('flash'); void V.scr[0].offsetWidth; V.scr.addClass('flash'); drawImage(cur); }
+    V.img.toggle(!!(ui().showImg && ui().showImg() && V.img.attr('src')));
     /* time */
     var late = cur && my.n !== cur.n, res = R.myResult();
     var time = '0.00', msg = '';
@@ -653,6 +655,18 @@
     }
     V.histCard.toggle(hs.length > 0);
     syncBarSoon();
+  }
+  /* the scramble picture, drawn by the same code that draws it on the timer */
+  function drawImage(cur) {
+    V.img.removeAttr('src').hide();
+    try {
+      if (!cur || !(ui().showImg && ui().showImg())) return;
+      var P = puzzleByKey(cur.pz), svg = G.image && G.image.draw([P ? P[2] : '333', cur.sc]);
+      if (!svg) return;
+      var size = Math.max(5, Math.min(50, +(G.kernel && G.kernel.getProp('imgSize')) || 15));
+      var scale = Math.min(1.6 / svg.width, 1.0 / svg.height) * size * 0.6 * 16 * 1.6;
+      V.img.attr('src', 'data:image/svg+xml;base64,' + btoa(svg.render())).css({ width: Math.round(svg.width * scale) + 'px', height: Math.round(svg.height * scale) + 'px' }).show();
+    } catch (e) {}
   }
   var barT = 0;
   function syncBarSoon() { if (barT) return; barT = setTimeout(function () { barT = 0; syncBar(); }, 300); }

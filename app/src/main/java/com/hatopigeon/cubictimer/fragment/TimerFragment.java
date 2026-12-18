@@ -3024,6 +3024,38 @@ public class TimerFragment extends BaseFragment
             return;
         }
 
+        // The Battle tab uses the Stackmat too: hand it the same start, stop and reset detections
+        if (battleHasExternalTimers()) {
+            String bt = str.substring(1, 7);
+            boolean bStart = previousTimerString.equals("000000") && !bt.equals("000000");
+            boolean bStop = bt.equals(previousTimerString) && !bt.equals("000000");
+            boolean bReset = !previousTimerString.equals("000000") && bt.equals("000000");
+            previousTimerString = bt;
+            long bMs = 0;
+            try {
+                int raw = Integer.parseInt(bt);
+                bMs = (raw / 100000) * 60L * 1000 + (raw % 100000);
+            } catch (Exception ignored) {
+            }
+            if (bStart) {
+                com.hatopigeon.cubictimer.battle.ExternalTimerBridge.deliver(com.hatopigeon.cubictimer.battle.ExternalTimerBridge.START, 0);
+            } else if (bStop) {
+                com.hatopigeon.cubictimer.battle.ExternalTimerBridge.deliver(com.hatopigeon.cubictimer.battle.ExternalTimerBridge.STOP, bMs);
+            } else if (bReset) {
+                com.hatopigeon.cubictimer.battle.ExternalTimerBridge.deliver(com.hatopigeon.cubictimer.battle.ExternalTimerBridge.RESET, 0);
+            } else {
+                char c = str.charAt(0);
+                if (c == 'C' || c == 'L' || c == 'R') {
+                    com.hatopigeon.cubictimer.battle.ExternalTimerBridge.deliver(com.hatopigeon.cubictimer.battle.ExternalTimerBridge.HANDS_ON, 0);
+                } else if (c == 'A') {
+                    com.hatopigeon.cubictimer.battle.ExternalTimerBridge.deliver(com.hatopigeon.cubictimer.battle.ExternalTimerBridge.READY, 0);
+                } else if (c == 'I') {
+                    com.hatopigeon.cubictimer.battle.ExternalTimerBridge.deliver(com.hatopigeon.cubictimer.battle.ExternalTimerBridge.HANDS_OFF, 0);
+                }
+            }
+            return;
+        }
+
         // If current page is not TIMER, do nothing
         if (!isOnOwnPage()) {
             return;
@@ -3815,7 +3847,41 @@ public class TimerFragment extends BaseFragment
         // Here you may add some high level methods for your device:
     }
 
+    /** True while the Battle tab is showing and has taken over the external timers (Bluetooth timer, Stackmat). */
+    private boolean battleHasExternalTimers() {
+        TimerFragmentMain main = findMain();
+        return main != null && main.getCurrentPage() == TimerFragmentMain.BATTLE_PAGE
+                && com.hatopigeon.cubictimer.battle.ExternalTimerBridge.active();
+    }
+
     private void updateGanTimer(int state, long time) {
+        if (battleHasExternalTimers()) {
+            int ev = -1;
+            switch (state) {
+                case GANTIMER_STATE_HANDS_ON:
+                    ev = com.hatopigeon.cubictimer.battle.ExternalTimerBridge.HANDS_ON;
+                    break;
+                case GANTIMER_STATE_GET_SET:
+                    ev = com.hatopigeon.cubictimer.battle.ExternalTimerBridge.READY;
+                    break;
+                case GANTIMER_STATE_RUNNIG:
+                    ev = com.hatopigeon.cubictimer.battle.ExternalTimerBridge.START;
+                    break;
+                case GANTIMER_STATE_STOPPED:
+                    ev = com.hatopigeon.cubictimer.battle.ExternalTimerBridge.STOP;
+                    break;
+                case GANTIMER_STATE_IDLE:
+                    ev = com.hatopigeon.cubictimer.battle.ExternalTimerBridge.RESET;
+                    break;
+                case GANTIMER_STATE_HANDS_OFF:
+                    ev = com.hatopigeon.cubictimer.battle.ExternalTimerBridge.HANDS_OFF;
+                    break;
+                default:
+                    break;
+            }
+            if (ev >= 0) com.hatopigeon.cubictimer.battle.ExternalTimerBridge.deliver(ev, time);
+            return;
+        }
         final boolean inspectionEnabled = Prefs.getBoolean(R.string.pk_inspection_enabled, false)
                 && PuzzleUtils.isInspectionEnabled(currentPuzzle);
         final int inspectionTime = Prefs.getInt(R.string.pk_inspection_time, 15);

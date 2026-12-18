@@ -228,4 +228,47 @@ public class BattleRoomTest {
         assertTrue(b.room.isHost());
         assertEquals("b1", c.room.hostNow());
     }
+
+    @Test
+    public void inspectionAndExternalTimersWork() {
+        World w = new World();
+        World.Peer a = w.add("Ann", "a1", true), b = w.add("Bob", "b1");
+        w.open(a);
+        w.advance(1000);
+        w.open(b);
+        w.advance(1000);
+        // inspection, then hold from the inspection; letting go too early goes back to the inspection
+        assertTrue(a.room.startInspection());
+        assertEquals("inspect", a.room.myStat());
+        a.room.pressDown(w.t);
+        assertEquals("hold", a.room.my.st);
+        a.room.release(w.t + 100);
+        assertEquals("inspect", a.room.my.st);
+        a.room.pressDown(w.t + 200);
+        a.room.arm(w.t + 800);
+        assertEquals("run", a.room.release(w.t + 900));
+        a.room.setInspectionPlusTwo(true);
+        w.t += 5000;
+        assertTrue(a.room.stopAt(5123));
+        w.flush();
+        assertEquals(5123, b.room.rounds.get(1).res.get("a1").ms);
+        assertEquals(1, b.room.rounds.get(1).res.get("a1").p2);
+        // an external timer: hands on, ready, start, stop with its own time
+        assertTrue(b.room.extHold());
+        assertTrue(b.room.extReady());
+        assertTrue(b.room.extStart(w.t));
+        assertTrue(b.room.stopAt(8765));
+        w.flush();
+        assertEquals(8765, a.room.rounds.get(1).res.get("b1").ms);
+        // a reset drops a running solve; too long in inspection is a DNF
+        w.advance(4000);
+        assertEquals(2, a.room.cur.n);
+        assertTrue(a.room.startInspection());
+        assertTrue(a.room.inspectionDnf());
+        w.flush();
+        assertEquals(1, b.room.rounds.get(2).res.get("a1").dnf);
+        assertTrue(b.room.extHold());
+        assertTrue(b.room.extCancel());
+        assertEquals("idle", b.room.my.st);
+    }
 }

@@ -2565,7 +2565,7 @@
     /* a small door for ztimer-battle.js: the pieces of this file it needs, and nothing else */
     window.ZT_UI = {
       icon: icon, toast: toast, show: show, holdMs: HOLD_MS, appDialog: appDialog, updateBar: function () { updateBar(); },
-      scrScale: function () { return Math.max(50, Math.min(200, +zs('scrTextSize') || 100)) / 100; }, scrBg: function () { return !!zs('scrBg'); },
+      scrScale: function () { return Math.max(50, Math.min(200, +zs('scrTextSize') || 100)) / 100; }, scrBg: function () { return !!zs('scrBg'); }, showImg: function () { return !!zs('showImg'); },
       scrType: function () { try { return kernel.getProp('scrType'); } catch (e) { return ''; } },
       puzzleName: function () { try { var q = $('#scrambleDiv select'); return q.eq(1).find('option:selected').text() || q.first().find('option:selected').text() || 'Puzzle'; } catch (e) { return 'Puzzle'; } },
       /* asks csTimer for a fresh scramble and hands over its text (the same scramble type the timer page uses) */

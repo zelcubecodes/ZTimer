@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Timer's own time display, with the same look, for the Battle tab. -->
+<com.hatopigeon.cubictimer.layout.ChronometerMilli xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/battle_chronometer"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/timer_chrono_height"
+    android:alpha=".95"
+    android:fontFamily="@font/lato_bold"
+    android:gravity="center"
+    android:text="0.00"
+    android:textColor="?colorTimerText"
+    android:textColorHighlight="?colorAccent"
+    android:textIsSelectable="false"
+    android:textSize="76sp"
+    app:autoSizeMaxTextSize="@dimen/timer_text_max"
+    app:autoSizeTextType="uniform" />

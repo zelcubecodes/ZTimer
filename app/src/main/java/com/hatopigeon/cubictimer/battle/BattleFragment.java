@@ -2,18 +2,22 @@ package com.hatopigeon.cubictimer.battle;
 
 import android.annotation.SuppressLint;
 import android.content.Intent;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.MotionEvent;
-import android.view.inputmethod.EditorInfo;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -21,17 +25,20 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.cardview.widget.CardView;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
 
 import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.CubicTimer;
 import com.hatopigeon.cubictimer.fragment.TimerFragmentMain;
+import com.hatopigeon.cubictimer.layout.ChronometerMilli;
 import com.hatopigeon.cubictimer.sync.SyncDialog;
 import com.hatopigeon.cubictimer.sync.SyncManager;
 import com.hatopigeon.cubictimer.utils.Prefs;
 import com.hatopigeon.cubictimer.utils.PuzzleUtils;
 import com.hatopigeon.cubictimer.utils.ScrambleGenerator;
+import com.hatopigeon.cubictimer.utils.ThemeUtils;
 import com.hatopigeon.cubictimer.wca.WcaUi;
 
 import org.json.JSONArray;
@@ -45,17 +52,22 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Battle rooms, like the rooms in csTimer. Type a room code and join: everybody in the same room gets the
- * same scramble and solves it on their own timer, and you all see each other's times as they come in.
- * There are no formats and no host. The same rooms work in the website (the app and the browser speak the
- * same messages, see {@link BattleRoom}).
+ * Battle rooms, like the rooms in csTimer. The host creates a room and gets a code; everybody who joins with that
+ * code gets the same scramble and solves it on their own timer, and you all see each other's times as they come in.
+ * <p>
+ * The room screen is the Timer: the same scramble box, the same time display (so the digits, the small decimals,
+ * the hold colours and the settings all match), the scramble picture, inspection, manual entry, and the Bluetooth
+ * timer and Stackmat, which the Timer tab's code hands over while this tab is showing.
+ * The same rooms work in the website (see {@link BattleRoom}).
  */
 public class BattleFragment extends Fragment implements BattleTransport.Listener {
-    /** Space for the top bar above, and the tab bar below. */
     private static final int TOP_PAD_DP = 80;
     private static final int BOTTOM_PAD_DP = 84;
     private static final int GREEN = 0xFF2FB35B;
     private static final int RED = 0xFFE0455A;
+
+    /** The Battle tab that is alive, so the top bar's menu button can reach it. */
+    private static BattleFragment instance;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final String meId = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -68,27 +80,49 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private BattleRoom room;
     private BattleTransport tp;
     private boolean touching = false;
+    private boolean inspecting = false;
+    private long inspectStart = 0;
+    private int shownRound = -1;
+    private String shownSc = "";
+    private String shownKey = "";
 
     // ---- lobby choices that survive redraws
     private String lobbyCode = "";
     private String lobbyPuzzle = PuzzleUtils.TYPE_333;
 
     // ---- views of the room screen (null while the lobby is showing)
-    private TextView vCode, vSub, vNet, vScr, vTime, vMsg, vAuto;
+    private ChronometerMilli chrono;
+    private TextView vNet, vScrText, vMsg, vAuto;
     private EditText vTyped;
-    private LinearLayout vPad, vAct, vTable, vHist, vHistCard;
-    private TextView bP2, bDnf, bNext, bPuz;
+    private ImageView vImg;
+    private View vScrNext;
+    private LinearLayout vAct, vTable, vHist, vHistCard;
+    private TextView bP2, bDnf, bNext;
     private String sigRows = "", sigHist = "", lastScr = "";
+
+    private final ExternalTimerBridge.Sink externalSink = this::onExternal;
 
     public static BattleFragment newInstance() {
         return new BattleFragment();
     }
 
+    /** The top bar's menu button (the three dots) opens this. */
+    public static void openRoomMenu() {
+        BattleFragment f = instance;
+        if (f != null && f.isAdded()) f.showRoomMenu();
+    }
+
     // ------------------------------------------------------------------------------ lifecycle
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        instance = this;
+    }
 
     @Nullable
     @Override
-    public View onCreateView(@NonNull android.view.LayoutInflater inflater, @Nullable ViewGroup container,
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         try {
             return buildView();
@@ -107,6 +141,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         scroll.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
+        scroll.setKeepScreenOn(true);
         scroll.setPadding(ui.dp(12), ui.dp(TOP_PAD_DP), ui.dp(12), ui.dp(BOTTOM_PAD_DP));
         content = new LinearLayout(requireContext());
         content.setOrientation(LinearLayout.VERTICAL);
@@ -118,20 +153,35 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        ExternalTimerBridge.register(externalSink);
+        if (room != null) setHeader(headerSub());
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        ExternalTimerBridge.unregister(externalSink);
+    }
+
+    @Override
     public void onDestroyView() {
         super.onDestroyView();
         main.removeCallbacks(holdArm);
-        main.removeCallbacks(clockTick);
+        main.removeCallbacks(inspectTick);
+        main.removeCallbacks(inspectTick);
+        ExternalTimerBridge.unregister(externalSink);
         touching = false;
         content = null;
         scroll = null;
-        vCode = null;
-        vPad = null;
+        clearRoomViews();
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
+        if (instance == this) instance = null;
         leave(true);
     }
 
@@ -246,7 +296,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
                 this::refresh);
         room = r;
         if (url.trim().isEmpty() || key.trim().isEmpty()) {
-            r.onLink("error");
+            r.onLink("error", "no server address in this build");
         } else {
             tp = new BattleTransport(url, key, code, this);
         }
@@ -258,7 +308,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private void leave(boolean silent) {
         main.removeCallbacks(ticker);
         main.removeCallbacks(holdArm);
-        main.removeCallbacks(clockTick);
+        main.removeCallbacks(inspectTick);
         if (room != null) {
             room.close();
             room = null;
@@ -280,8 +330,8 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     };
 
     @Override
-    public void onStatus(String s) {
-        if (room != null) room.onLink(s);
+    public void onStatus(String s, String detail) {
+        if (room != null) room.onLink(s, detail);
     }
 
     @Override
@@ -314,43 +364,6 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         }).start();
     }
 
-    // ------------------------------------------------------------------------------ the timer
-
-    private final Runnable holdArm = () -> {
-        if (room != null && room.arm(SystemClock.elapsedRealtime())) refresh();
-    };
-
-    private final Runnable clockTick = new Runnable() {
-        @Override
-        public void run() {
-            if (room != null && "run".equals(room.my.st) && vTime != null) {
-                vTime.setText(BattleRoom.fmt(SystemClock.elapsedRealtime() - room.my.t0));
-                main.postDelayed(this, 30);
-            }
-        }
-    };
-
-    private void padDown() {
-        if (room == null) return;
-        touching = true;
-        String a = room.pressDown(SystemClock.elapsedRealtime());
-        if ("hold".equals(a)) {
-            main.removeCallbacks(holdArm);
-            if (Prefs.getBoolean(R.string.pk_hold_to_start_enabled, true)) {
-                main.postDelayed(holdArm, BattleRoom.HOLD_MS);
-            } else {
-                room.arm(SystemClock.elapsedRealtime() + BattleRoom.HOLD_MS); // no wait: ready as soon as you touch
-            }
-        }
-    }
-
-    private void padUp() {
-        if (room == null || !touching) return;
-        touching = false;
-        main.removeCallbacks(holdArm);
-        room.release(SystemClock.elapsedRealtime());
-    }
-
     // ------------------------------------------------------------------------------ building the screens
 
     private LinearLayout.LayoutParams gap() {
@@ -369,20 +382,11 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         return t;
     }
 
-    private void clearRoomViews() {
-        vCode = vSub = vNet = vScr = vTime = vMsg = vAuto = null;
-        vTyped = null;
-        vPad = vAct = vTable = vHist = vHistCard = null;
-        bP2 = bDnf = bNext = bPuz = null;
-        sigRows = "";
-        sigHist = "";
-        lastScr = "";
-    }
-
     private void buildLobby() {
         if (content == null) return;
         clearRoomViews();
         content.removeAllViews();
+        setHeader("rooms");
 
         // ---- who I am: the Sync nickname
         LinearLayout who = ui.card(false);
@@ -505,64 +509,289 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         return Math.min(120f, 76f * scale);
     }
 
+    private void clearRoomViews() {
+        chrono = null;
+        vNet = vScrText = vMsg = vAuto = null;
+        bP2 = bDnf = bNext = null;
+        vTyped = null;
+        vImg = null;
+        vScrNext = null;
+        vAct = vTable = vHist = vHistCard = null;
+        sigRows = "";
+        sigHist = "";
+        lastScr = "";
+        shownRound = -1;
+        shownSc = "";
+        shownKey = "";
+    }
+
+    /** The top bar says "Battle" and, under it, the room. */
+    private void setHeader(String sub) {
+        try {
+            Fragment parent = getParentFragment();
+            if (parent instanceof TimerFragmentMain) ((TimerFragmentMain) parent).setBattleHeader(sub);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String headerSub() {
+        if (room == null) return "rooms";
+        return room.code + " · " + BattleRoom.titleOf(room.cur != null ? room.cur.pz : room.startPuzzle);
+    }
+
+    /** The three dots in the top bar. */
+    private void showRoomMenu() {
+        if (room == null || getContext() == null) return;
+        final List<String> names = new ArrayList<>();
+        names.add("Share room link");
+        if (room.isHost()) names.add("Change puzzle");
+        names.add("Leave room");
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("Room " + room.code)
+                .setItems(names.toArray(new String[0]), (d, which) -> {
+                    String n = names.get(which);
+                    if (n.startsWith("Share")) {
+                        shareRoom();
+                    } else if (n.startsWith("Change")) {
+                        pickPuzzle(key -> {
+                            if (room == null) return;
+                            if (room.changePuzzle(key)) Toast.makeText(requireContext(), "New scramble for " + BattleRoom.titleOf(key), Toast.LENGTH_SHORT).show();
+                            else Toast.makeText(requireContext(), "Finish your solve first", Toast.LENGTH_SHORT).show();
+                        });
+                    } else {
+                        leave(false);
+                    }
+                })
+                .show();
+    }
+
+    private void shareRoom() {
+        if (room == null) return;
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_TEXT, "Race me on ZTimer! Room " + room.code + "  " + link());
+        startActivity(Intent.createChooser(i, "Share room"));
+    }
+
+    // ------------------------------------------------------------------------------ the timer (the Timer's own time display)
+
+    private boolean inspectionOn() {
+        return room != null && room.cur != null && Prefs.getBoolean(R.string.pk_inspection_enabled, false)
+                && PuzzleUtils.isInspectionEnabled(room.cur.pz);
+    }
+
+    private int inspectionSeconds() {
+        return Prefs.getInt(R.string.pk_inspection_time, 15);
+    }
+
+    private final Runnable holdArm = () -> {
+        if (room != null && room.arm(SystemClock.elapsedRealtime()) && chrono != null) chrono.setHighlighted(true);
+        refresh();
+    };
+
+    /** Keeps the clock number changing, and counts the inspection down, like the Timer. */
+    private final Runnable inspectTick = new Runnable() {
+        @Override
+        public void run() {
+            if (room == null || chrono == null || !inspecting) return;
+            String st = room.my.st;
+            if (!"inspect".equals(st) && !"hold".equals(st) && !"armed".equals(st)) {
+                inspecting = false;
+                return;
+            }
+            long over = (SystemClock.elapsedRealtime() - inspectStart) / 1000 - inspectionSeconds();
+            if (over >= 2) { // more than two seconds late: DNF, like the Timer
+                inspecting = false;
+                chrono.setHighlighted(false);
+                chrono.setText("DNF");
+                room.inspectionDnf();
+                return;
+            }
+            if (!"armed".equals(st)) chrono.setHighlighted(false);
+            chrono.setText(over >= 0 ? "+2" : String.valueOf(inspectionSeconds() - (SystemClock.elapsedRealtime() - inspectStart) / 1000));
+            main.postDelayed(this, 100);
+        }
+    };
+
+    private void startInspection() {
+        if (room == null || !room.startInspection()) return;
+        inspecting = true;
+        inspectStart = SystemClock.elapsedRealtime();
+        chrono.reset();
+        main.removeCallbacks(inspectTick);
+        main.post(inspectTick);
+    }
+
+    /** Puts a finished time on the clock the way the Timer does for an external timer. */
+    private void showTime(long ms, int p2, int dnf) {
+        if (chrono == null) return;
+        chrono.reset();
+        chrono.start();
+        chrono.setExternalTime(ms);
+        chrono.stop();
+        chrono.setPenalty(dnf != 0 ? PuzzleUtils.PENALTY_DNF : (p2 != 0 ? PuzzleUtils.PENALTY_PLUSTWO : PuzzleUtils.NO_PENALTY));
+    }
+
+    private void stopSolve() {
+        if (room == null || chrono == null) return;
+        chrono.stop();
+        long ms = chrono.getElapsedTime();
+        room.stopAt(ms);
+    }
+
+    private void padDown() {
+        if (room == null || chrono == null) return;
+        touching = true;
+        String st = room.my.st;
+        if ("run".equals(st)) {
+            touching = false;
+            stopSolve();
+            return;
+        }
+        if ("idle".equals(st) && inspectionOn() && room.cur != null && room.my.n == room.cur.n) {
+            touching = false;
+            startInspection();
+            return;
+        }
+        String a = room.pressDown(SystemClock.elapsedRealtime());
+        if ("hold".equals(a)) {
+            if (!inspecting && !chrono.isStarted()) chrono.holdForStart();
+            main.removeCallbacks(holdArm);
+            if (Prefs.getBoolean(R.string.pk_hold_to_start_enabled, true)) {
+                main.postDelayed(holdArm, BattleRoom.HOLD_MS);
+            } else {
+                room.arm(SystemClock.elapsedRealtime() + BattleRoom.HOLD_MS); // no wait: ready as soon as you touch
+                chrono.setHighlighted(true);
+            }
+        }
+        refresh();
+    }
+
+    private void padUp() {
+        if (room == null || !touching || chrono == null) return;
+        touching = false;
+        main.removeCallbacks(holdArm);
+        String r = room.release(SystemClock.elapsedRealtime());
+        chrono.setHighlighted(false);
+        if ("run".equals(r)) {
+            long over = inspecting ? (SystemClock.elapsedRealtime() - inspectStart) / 1000 - inspectionSeconds() : -1;
+            inspecting = false;
+            main.removeCallbacks(inspectTick);
+            chrono.reset();
+            chrono.start();
+            if (over >= 0) room.setInspectionPlusTwo(true);
+        } else if ("cancel".equals(r)) {
+            if (!inspecting) chrono.cancelHoldForStart();
+        }
+        refresh();
+    }
+
+    /** Events from the Bluetooth timer or the Stackmat, handed over by the Timer tab's code. */
+    private void onExternal(int event, long ms) {
+        if (room == null || chrono == null) return;
+        String st = room.my.st;
+        switch (event) {
+            case ExternalTimerBridge.HANDS_ON:
+                if (room.extHold() && !inspecting && !chrono.isStarted()) chrono.holdForStart();
+                chrono.setHighlighted(false);
+                break;
+            case ExternalTimerBridge.READY:
+                if (room.extReady()) chrono.setHighlighted(true);
+                break;
+            case ExternalTimerBridge.START:
+                if (room.extStart(SystemClock.elapsedRealtime())) {
+                    long over = inspecting ? (SystemClock.elapsedRealtime() - inspectStart) / 1000 - inspectionSeconds() : -1;
+                    inspecting = false;
+                    main.removeCallbacks(inspectTick);
+                    chrono.setHighlighted(false);
+                    chrono.reset();
+                    chrono.start();
+                    if (over >= 0) room.setInspectionPlusTwo(true);
+                }
+                break;
+            case ExternalTimerBridge.STOP:
+                if ("run".equals(st)) {
+                    chrono.setExternalTime(ms);
+                    chrono.stop();
+                    room.stopAt(ms);
+                }
+                break;
+            case ExternalTimerBridge.RESET:
+            case ExternalTimerBridge.HANDS_OFF:
+                if (room.extCancel()) {
+                    chrono.setHighlighted(false);
+                    if (chrono.isStarted()) chrono.stop();
+                    if ("run".equals(st) || "idle".equals(room.my.st)) chrono.reset();
+                    else if (!inspecting) chrono.cancelHoldForStart();
+                }
+                break;
+            default:
+                break;
+        }
+        refresh();
+    }
+
+    // ------------------------------------------------------------------------------ the room screen
+
     @SuppressLint("ClickableViewAccessibility")
     private void buildRoom() {
         if (content == null || room == null) return;
         clearRoomViews();
         content.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        setHeader(headerSub());
 
-        // ---- the room: code and tools
-        LinearLayout top = new LinearLayout(requireContext());
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout left = new LinearLayout(requireContext());
-        left.setOrientation(LinearLayout.VERTICAL);
-        vCode = ui.text(room.code, 22, true, 1f);
-        vCode.setLetterSpacing(0.1f);
-        left.addView(vCode);
-        vSub = ui.text("", 12, false, 0.7f);
-        left.addView(vSub);
-        top.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tl.setMargins(ui.dp(4), 0, 0, 0);
-        top.addView(button("Share", false, v -> {
-            Intent i = new Intent(Intent.ACTION_SEND);
-            i.setType("text/plain");
-            i.putExtra(Intent.EXTRA_TEXT, "Race me on ZTimer! Room " + room.code + "  " + link());
-            startActivity(Intent.createChooser(i, "Share room"));
-        }), tl);
-        bPuz = button("Puzzle", false, v -> pickPuzzle(key -> {
-            if (room == null) return;
-            if (room.changePuzzle(key)) Toast.makeText(requireContext(), "New scramble for " + BattleRoom.titleOf(key), Toast.LENGTH_SHORT).show();
-            else Toast.makeText(requireContext(), "Finish your solve first", Toast.LENGTH_SHORT).show();
-        }));
-        top.addView(bPuz, tl);
-        top.addView(button("Leave", false, v -> leave(false)), tl);
-        content.addView(top, gap());
         vNet = ui.text("", 12, true, 0.85f);
         vNet.setGravity(Gravity.CENTER);
-        content.addView(vNet, gap());
+        vNet.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(6));
+        content.addView(vNet, ui.matchWrap(0, 0, 0, 0));
 
-        // ---- the scramble, like the timer
-        vScr = ui.text("", 18, false, 1f);
-        vScr.setGravity(Gravity.CENTER);
-        vScr.setLineSpacing(0, 1.15f);
-        vScr.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
-        content.addView(vScr, gap());
+        // ---- the scramble: the Timer's own scramble box
+        View box = inflater.inflate(R.layout.item_scramble_box, content, false);
+        vScrText = box.findViewById(R.id.scramble_text);
+        for (int id : new int[]{R.id.scramble_button_hint, R.id.scramble_button_settings, R.id.scramble_button_undo,
+                R.id.scramble_button_manual_entry, R.id.scramble_button_edit, R.id.scramble_progress}) {
+            View v = box.findViewById(id);
+            if (v != null) v.setVisibility(View.GONE);
+        }
+        vScrNext = box.findViewById(R.id.scramble_button_reset); // the refresh arrows: the next scramble
+        if (vScrNext != null) vScrNext.setOnClickListener(v -> {
+            if (room != null && !room.next()) {
+                Toast.makeText(requireContext(), room.isHost() ? "Finish your solve first" : "The host starts the next scramble", Toast.LENGTH_SHORT).show();
+            }
+        });
+        float scrScale = Math.max(10, Prefs.getInt(R.string.pk_scramble_text_size, 100)) / 100f;
+        vScrText.setTextSize(TypedValue.COMPLEX_UNIT_PX, vScrText.getTextSize() * scrScale);
+        if (!Prefs.getBoolean(R.string.pk_show_scramble_background, false) && box instanceof CardView) {
+            // same as the Timer: no card behind the scramble unless the setting asks for it
+            ((CardView) box).setCardBackgroundColor(Color.TRANSPARENT);
+            ((CardView) box).setCardElevation(0);
+            int timerText = ThemeUtils.fetchAttrColor(requireContext(), R.attr.colorTimerText);
+            vScrText.setTextColor(timerText);
+            if (vScrNext instanceof ImageView) ((ImageView) vScrNext).setColorFilter(timerText);
+        }
+        content.addView(box, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // ---- the time, like the timer: the big area is the button
-        vPad = new LinearLayout(requireContext());
-        vPad.setOrientation(LinearLayout.VERTICAL);
-        vPad.setGravity(Gravity.CENTER);
-        vPad.setMinimumHeight(ui.dp(230));
-        vTime = ui.text("0.00", 76, true, 1f);
-        vTime.setGravity(Gravity.CENTER);
-        vTime.setIncludeFontPadding(false);
+        // ---- the time: the Timer's own time display; the big area is the button
+        FrameLayout timeArea = new FrameLayout(requireContext());
+        timeArea.setMinimumHeight(Math.round(getResources().getDisplayMetrics().heightPixels * 0.30f));
+        chrono = (ChronometerMilli) inflater.inflate(R.layout.view_battle_chronometer, timeArea, false);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        if (Prefs.getBoolean(R.string.pk_advanced_timer_settings_enabled, false)) {
+            float scale = Prefs.getInt(R.string.pk_timer_text_size, 100) / 100f;
+            TypedValue tv = new TypedValue();
+            getResources().getValue(R.dimen.timer_text_scale, tv, true);
+            float base = 90 * tv.getFloat();
+            chrono.setAutoSizeTextTypeUniformWithConfiguration((int) (base * scale) / 2, (int) (base * scale), 2, TypedValue.COMPLEX_UNIT_SP);
+        }
+        timeArea.addView(chrono, cp);
         vMsg = ui.text("", 14, false, 0.7f);
         vMsg.setGravity(Gravity.CENTER);
-        vPad.addView(vTime, ui.matchWrap(0, 0, 0, 0));
-        vPad.addView(vMsg, ui.matchWrap(0, ui.dp(6), 0, 0));
-        vPad.setOnTouchListener((v, ev) -> {
+        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
+        mp.setMargins(0, 0, 0, ui.dp(10));
+        timeArea.addView(vMsg, mp);
+        timeArea.setOnTouchListener((v, ev) -> {
+            if (vTyped != null && vTyped.getVisibility() == View.VISIBLE) return false;
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     padDown();
@@ -575,7 +804,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
                     return true;
             }
         });
-        content.addView(vPad, gap());
+        content.addView(timeArea, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // ---- typed times (when "enter times manually" is on)
         vTyped = ui.input("Type your time, then Done");
@@ -614,6 +843,19 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         vAuto = ui.text("", 13, true, 0.7f);
         vAuto.setGravity(Gravity.CENTER);
         content.addView(vAuto, gap());
+
+        // ---- the scramble picture, bottom centre like on the Timer
+        vImg = new ImageView(requireContext());
+        vImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        float imgScale = Prefs.getBoolean(R.string.pk_advanced_timer_settings_enabled, false)
+                ? Math.max(10, Prefs.getInt(R.string.pk_scramble_image_size, 100)) / 100f : 1f;
+        int iw = Math.round(getResources().getDimensionPixelSize(R.dimen.timer_img_w) * 1.5f * imgScale);
+        int ih = Math.round(getResources().getDimensionPixelSize(R.dimen.timer_img_h) * 1.5f * imgScale);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(iw, ih);
+        ilp.gravity = Gravity.CENTER_HORIZONTAL;
+        ilp.setMargins(0, 0, 0, ui.dp(10));
+        vImg.setVisibility(Prefs.getBoolean(R.string.pk_show_scramble_image, true) ? View.VISIBLE : View.GONE);
+        content.addView(vImg, ilp);
 
         // ---- the others, live
         LinearLayout cubers = ui.card(false);
@@ -671,14 +913,32 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         row.addView(cell(wins, sp, false, a, Gravity.END), new LinearLayout.LayoutParams(ui.dp(34), ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView stv = cell(st, head ? 11 : 12, false, head ? 0.6f : 0.8f, Gravity.START);
         stv.setPadding(ui.dp(8), 0, 0, 0);
+        if (!head && "solving".equals(st.toLowerCase(Locale.US).replace("…", ""))) stv.setTextColor(ui.accent);
         row.addView(stv, new LinearLayout.LayoutParams(ui.dp(92), ViewGroup.LayoutParams.WRAP_CONTENT));
         row.addView(cell(time, sp, !old && !head, old ? 0.6f : a, Gravity.END), new LinearLayout.LayoutParams(ui.dp(66), ViewGroup.LayoutParams.WRAP_CONTENT));
         return row;
     }
 
+    /** Makes the scramble picture the way the Timer does, off the main thread. */
+    private void loadImage(final String pz, final String sc) {
+        if (vImg == null || !Prefs.getBoolean(R.string.pk_show_scramble_image, true)) return;
+        new Thread(() -> {
+            Drawable d = null;
+            try {
+                ScrambleGenerator g = new ScrambleGenerator(pz);
+                d = g.generateImageFromScramble(PreferenceManager.getDefaultSharedPreferences(CubicTimer.getAppContext()), sc);
+            } catch (Throwable ignored) {
+            }
+            final Drawable fd = d;
+            main.post(() -> {
+                if (vImg != null && sc.equals(lastScr)) vImg.setImageDrawable(fd);
+            });
+        }).start();
+    }
+
     private void refresh() {
         final BattleRoom r = room;
-        if (r == null || vPad == null || content == null || !isAdded()) return;
+        if (r == null || chrono == null || content == null || !isAdded()) return;
         if (r.missing && !r.creator) {
             String c = r.code;
             leave(true);
@@ -690,18 +950,16 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         BattleRoom.My my = r.my;
         int n = r.presentIds().size();
         boolean host = r.isHost();
+        setHeader(headerSub());
 
-        vSub.setText(BattleRoom.titleOf(cur != null ? cur.pz : r.startPuzzle) + " · " + n + (n == 1 ? " cuber" : " cubers"));
-        bPuz.setVisibility(host ? View.VISIBLE : View.GONE);
+        // ---- connection
         String net = "";
         int netColor = ui.text;
         if ("open".equals(r.link)) {
-            if (n == 1) net = "Waiting for others. Give them the code " + r.code + " or tap Share.";
-        } else if ("lost".equals(r.link)) {
-            net = "Connection lost, trying to reconnect…";
-            netColor = RED;
-        } else if ("error".equals(r.link)) {
-            net = "Could not reach the battle server. Check your connection.";
+            if (n == 1) net = "Waiting for others. Give them the code " + r.code + " or use the menu to share it.";
+        } else if ("lost".equals(r.link) || "error".equals(r.link)) {
+            net = ("lost".equals(r.link) ? "Connection lost, trying to reconnect" : "Could not reach the battle server")
+                    + (r.linkDetail.isEmpty() ? "…" : "\n(" + r.linkDetail + ")");
             netColor = RED;
         } else {
             net = "Connecting…";
@@ -710,50 +968,56 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         vNet.setTextColor(netColor);
         vNet.setVisibility(net.isEmpty() ? View.GONE : View.VISIBLE);
 
-        // ---- scramble, sized and backed like the timer's
+        // ---- scramble
         String sc = cur == null ? "" : cur.sc;
-        vScr.setText(sc.isEmpty() ? (r.note.isEmpty() ? (r.creator ? "Making the first scramble…" : "Looking for the room…") : r.note) : sc);
-        vScr.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.min(40f, 18f * Math.max(10, Prefs.getInt(R.string.pk_scramble_text_size, 100)) / 100f));
-        if (Prefs.getBoolean(R.string.pk_show_scramble_background, false)) {
-            vScr.setBackground(ui.rounded(ui.itemBg, ui.dp(WcaUi.R_CARD)));
-        } else {
-            vScr.setBackground(null);
-        }
+        vScrText.setText(sc.isEmpty() ? (r.note.isEmpty() ? (r.creator ? "Making the first scramble…" : "Looking for the room…") : r.note) : sc);
         if (!sc.isEmpty() && !sc.equals(lastScr)) {
             lastScr = sc;
-            vScr.setAlpha(0.3f);
-            vScr.animate().alpha(1f).setDuration(300).start();
+            vScrText.setAlpha(0.3f);
+            vScrText.animate().alpha(1f).setDuration(300).start();
+            if (vImg != null) vImg.setImageDrawable(null);
+            loadImage(cur.pz, sc);
         }
+        if (vScrNext != null) vScrNext.setAlpha(r.canNext() ? 0.9f : 0.3f);
 
-        // ---- the time
+        // ---- the clock follows my state
         String st = my.st;
         boolean late = cur != null && my.n != cur.n;
         boolean manual = Prefs.getBoolean(R.string.pk_enable_manual_entry, false);
-        String time = "0.00";
+        if (my.n != shownRound || !my.sc.equals(shownSc)) {
+            if (!"run".equals(st) && !"done".equals(st)) {
+                shownRound = my.n;
+                shownSc = my.sc;
+                shownKey = "";
+                inspecting = false;
+                main.removeCallbacks(inspectTick);
+                chrono.setHighlighted(false);
+                if (!chrono.isStarted()) chrono.reset();
+            }
+        }
+        if ("done".equals(st)) {
+            String key = my.n + ":" + my.ms + ":" + my.p2 + ":" + my.dnf;
+            if (!key.equals(shownKey)) {
+                shownKey = key;
+                inspecting = false;
+                showTime(my.ms, my.p2, my.dnf);
+            }
+        }
         String msg = "";
         if (cur == null) {
-            time = "…";
+            msg = "";
         } else if ("idle".equals(st)) {
-            msg = manual ? "" : "Hold, then release to start";
+            msg = manual ? "" : (inspectionOn() ? "Tap to start the inspection" : "Hold, then release to start");
+        } else if ("inspect".equals(st)) {
+            msg = "Inspection: hold, then release to start";
         } else if ("run".equals(st)) {
-            time = BattleRoom.fmt(SystemClock.elapsedRealtime() - my.t0);
             msg = late ? "A new scramble is ready. Finish this solve first." : "";
         } else if ("done".equals(st)) {
-            BattleRoom.Round mr = r.rounds.get(my.n);
-            BattleRoom.Res res = mr == null ? null : mr.res.get(r.id);
-            time = res != null ? res.text() : BattleRoom.fmt(my.ms);
             int wait = r.waitingFor();
             msg = late ? "New scramble coming up…" : (wait > 0 && n > 1 ? "Waiting for " + wait + (wait == 1 ? " other" : " others") + "…" : n > 1 ? "Everybody is done" : "");
         }
-        vTime.setTextSize(TypedValue.COMPLEX_UNIT_SP, timerSp());
-        if (!"run".equals(st)) vTime.setText(time);
         vMsg.setText(msg);
-        vTime.setTextColor("hold".equals(st) ? RED : ("armed".equals(st) ? GREEN : ui.text));
-        vTime.setAlpha(cur == null ? 0.5f : 1f);
-        if ("run".equals(st)) {
-            main.removeCallbacks(clockTick);
-            main.post(clockTick);
-        }
+        chrono.setAlpha(cur == null ? 0.5f : 0.95f);
         vTyped.setVisibility(manual && cur != null && "idle".equals(st) && !late ? View.VISIBLE : View.GONE);
 
         // ---- buttons

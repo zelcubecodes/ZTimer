@@ -108,7 +108,9 @@ public class BattleRoom {
     public static class My {
         public int n;
         public String sc = "";
-        public String st = "idle"; // idle, hold, armed, run, done
+        public String st = "idle"; // idle, inspect, hold, armed, run, done
+        /** The hold started from the inspection, so letting go too early goes back to the inspection. */
+        public boolean insp;
         public long t0;
         public long holdAt;
         public long ms;
@@ -251,6 +253,7 @@ public class BattleRoom {
                 return "solving";
             case "done":
                 return "solved";
+            case "inspect":
             case "hold":
             case "armed":
                 return "inspect";
@@ -276,9 +279,17 @@ public class BattleRoom {
 
     // ---------------------------------------------------------------- the connection
 
+    /** Why the connection is not working, when it is not: shown on the screen so the cause can be seen. */
+    public String linkDetail = "";
+
     public void onLink(String st) {
+        onLink(st, "");
+    }
+
+    public void onLink(String st, String detail) {
         if (closed) return;
         link = st;
+        linkDetail = detail == null ? "" : detail;
         if ("open".equals(st)) {
             openedAt = clock.now();
             lastPing = openedAt;
@@ -663,7 +674,8 @@ public class BattleRoom {
             finish(t);
             return "stop";
         }
-        if ("idle".equals(my.st) && cur != null && my.n == cur.n) {
+        if (("idle".equals(my.st) || "inspect".equals(my.st)) && cur != null && my.n == cur.n) {
+            my.insp = "inspect".equals(my.st);
             my.st = "hold";
             my.holdAt = t;
             pushStat();
@@ -692,12 +704,95 @@ public class BattleRoom {
             return "run";
         }
         if ("hold".equals(my.st)) {
-            my.st = "idle";
+            my.st = my.insp ? "inspect" : "idle";
             pushStat();
             changed();
             return "cancel";
         }
         return "";
+    }
+
+    // ---- inspection (the same 15 seconds as on the Timer) and external timers (Bluetooth timer, Stackmat)
+
+    /** The inspection starts: the others see "Getting ready". */
+    public boolean startInspection() {
+        if (!"idle".equals(my.st) || cur == null || my.n != cur.n) return false;
+        my.st = "inspect";
+        pushStat();
+        changed();
+        return true;
+    }
+
+    /** Went over the inspection time by more than two seconds: a DNF without solving. */
+    public boolean inspectionDnf() {
+        if (!"inspect".equals(my.st) && !"hold".equals(my.st) && !"armed".equals(my.st)) return false;
+        my.ms = 0;
+        my.dnf = 1;
+        my.p2 = 0;
+        my.st = "done";
+        my.doneAt = clock.now();
+        pushStat();
+        setMyRes();
+        changed();
+        return true;
+    }
+
+    /** Sets the +2 from going over the inspection time (while solving or after). */
+    public void setInspectionPlusTwo(boolean on) {
+        if (!"run".equals(my.st) && !"done".equals(my.st)) return;
+        my.p2 = on ? 1 : 0;
+        my.dnf = 0;
+        if ("done".equals(my.st)) setMyRes();
+    }
+
+    /** Hands on the pads of an external timer. */
+    public boolean extHold() {
+        if ((!"idle".equals(my.st) && !"inspect".equals(my.st)) || cur == null || my.n != cur.n) return false;
+        my.insp = "inspect".equals(my.st);
+        my.st = "hold";
+        pushStat();
+        changed();
+        return true;
+    }
+
+    /** The external timer says it is ready (green). */
+    public boolean extReady() {
+        if (!"hold".equals(my.st)) return false;
+        my.st = "armed";
+        changed();
+        return true;
+    }
+
+    /** The external timer started. */
+    public boolean extStart(long t) {
+        if (cur == null || my.n != cur.n || "run".equals(my.st) || "done".equals(my.st)) return false;
+        my.st = "run";
+        my.t0 = t;
+        pushStat();
+        changed();
+        return true;
+    }
+
+    /** The external timer stopped with this exact time. */
+    public boolean stopAt(long ms) {
+        if (!"run".equals(my.st)) return false;
+        my.t0 = 0;
+        finish(ms);
+        return true;
+    }
+
+    /** Hands taken off, or a reset: back to waiting (a running solve is dropped). */
+    public boolean extCancel() {
+        if ("hold".equals(my.st) || "armed".equals(my.st)) {
+            my.st = my.insp ? "inspect" : "idle";
+        } else if ("run".equals(my.st)) {
+            my.st = "idle";
+        } else {
+            return false;
+        }
+        pushStat();
+        changed();
+        return true;
     }
 
     private void finish(long t) {

@@ -235,6 +235,10 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
         public void onClick(View view) {
             switch (view.getId()) {
                 case R.id.nav_button_category:
+                    if (viewPager != null && viewPager.getCurrentItem() == BATTLE_PAGE) {
+                        com.hatopigeon.cubictimer.battle.BattleFragment.openRoomMenu();
+                        break;
+                    }
                     if (viewPager != null && viewPager.getCurrentItem() == TRAINER_PAGE) {
                         showTrainerCategoryDialog();
                         break;
@@ -530,8 +534,26 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
     }
 
     /** Puts the Timer tab's puzzle and category back into the title, after leaving the Trainer tab. */
+    private String battleSub = "rooms";
+
+    /** The Battle tab puts its room in the top bar: "Battle" and, under it, the room code and puzzle. */
+    public void setBattleHeader(String sub) {
+        battleSub = sub == null || sub.isEmpty() ? "rooms" : sub;
+        if (viewPager != null && viewPager.getCurrentItem() == BATTLE_PAGE) updateBattleHeader();
+    }
+
+    private void updateBattleHeader() {
+        if (puzzleCategoryText == null || puzzleNameText == null) return;
+        puzzleNameText.setText("Battle");
+        puzzleCategoryText.setText(battleSub);
+    }
+
     private void updatePuzzleSpinnerHeaderText() {
         if (puzzleCategoryText == null || puzzleNameText == null) return;
+        if (viewPager != null && viewPager.getCurrentItem() == BATTLE_PAGE) {
+            updateBattleHeader();
+            return;
+        }
         puzzleCategoryText.setText(currentPuzzleCategory.toLowerCase());
         if (currentTimerMode.equals(TIMER_MODE_TRAINER))
             puzzleNameText.setText(getString(R.string.title_trainer, TrainerSets.displayName(currentPuzzleSubset)));
@@ -1271,8 +1293,12 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
             fade(wcaTitle, wca);
             fade(recordsBtn, wca);
             fade(rankingsBtn, wca);
-            fade(puzzleSpinnerLayout, !wca && !battle);
-            fade(navButtonCategory, !wca && !battle);
+            // Battle keeps the title (with the room in it) and uses the right-hand button as its room menu
+            fade(puzzleSpinnerLayout, !wca);
+            fade(navButtonCategory, !wca);
+            View spinnerArrow = mToolbar.findViewById(R.id.spinnerIcon);
+            if (spinnerArrow != null) spinnerArrow.setVisibility(battle ? View.GONE : View.VISIBLE);
+            navButtonCategory.setImageResource(battle ? R.drawable.ic_outline_more_vert_18px : R.drawable.ic_outline_category_24);
             fade(navButtonCases, trainer && TrainerSets.hasChoosableCases(trainerSubset));
             if (wca) {
                 bindWcaSwitch();
@@ -1286,8 +1312,10 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
                 return;
             }
             if (battle) {
+                updateBattleHeader();
                 fade(navButtonHistory, false);
-                fade(navButtonBluetooth, false);
+                // the Bluetooth timer works in Battle too: the Timer tab's code connects it and hands the events over
+                fade(navButtonBluetooth, smartTimerEnabled);
                 fade(navButtonStatsMode, false);
                 fade(puzzleNumber, false);
                 fade(navButtonCases, false);
@@ -1405,6 +1433,9 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
 
         // Setup action bar click listener
         puzzleSpinnerLayout.setOnClickListener(v -> {
+            if (viewPager != null && viewPager.getCurrentItem() == BATTLE_PAGE) {
+                return; // the Battle title is not a picker
+            }
             if (viewPager != null && viewPager.getCurrentItem() == TRAINER_PAGE) {
                 showTrainerMenu();
             } else if (statsSubset != null && onStatsPages()) {
