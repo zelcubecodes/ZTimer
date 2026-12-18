@@ -536,9 +536,40 @@ public class SettingsActivity extends AppCompatActivity {
             }
         }
 
+        /** When an appearance setting changes, show the timer preview for a moment so the change can be seen. */
+        private final android.content.SharedPreferences.OnSharedPreferenceChangeListener previewListener
+                = (prefs, key) -> {
+            if (key == null || getActivity() == null) return;
+            int[] shown = {R.string.pk_show_scramble_image, R.string.pk_show_scramble_background, R.string.pk_show_session_stats,
+                    R.string.pk_show_session_stats_mo3, R.string.pk_show_session_stats_ao1000, R.string.pk_show_bpa_ao5,
+                    R.string.pk_show_bpa_ao12, R.string.pk_show_recent_results, R.string.pk_show_quick_actions,
+                    R.string.pk_large_quick_actions_enabled};
+            for (int id : shown) {
+                if (key.equals(getString(id))) {
+                    com.hatopigeon.cubictimer.layout.TimerPreviewView.showFloating(getActivity());
+                    return;
+                }
+            }
+        };
+
+        @Override
+        public void onPause() {
+            super.onPause();
+            try {
+                androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext())
+                        .unregisterOnSharedPreferenceChangeListener(previewListener);
+            } catch (Exception ignored) {
+            }
+        }
+
         @Override
         public void onResume() {
             super.onResume();
+            try {
+                androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext())
+                        .registerOnSharedPreferenceChangeListener(previewListener);
+            } catch (Exception ignored) {
+            }
             // Set the Inspection Alert preference summary to display the correct information
             // about time elapsed depending on user's current inspection duration
             updateInspectionAlertText();
@@ -728,10 +759,20 @@ public class SettingsActivity extends AppCompatActivity {
                 text.setTypeface(Typeface.DEFAULT_BOLD);
             text.setText(showText);
 
+            // show the real timer screen instead of a bit of text
+            final com.hatopigeon.cubictimer.layout.TimerPreviewView preview = new com.hatopigeon.cubictimer.layout.TimerPreviewView(mContext);
+            if (dialogView instanceof android.view.ViewGroup) {
+                text.setVisibility(View.GONE);
+                preview.setOverride(prefKeyResID, seekBar.getProgress());
+                ((android.view.ViewGroup) dialogView).addView(preview, 0,
+                        new LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+
             seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar seekBar, int i, boolean b) {
                     text.setTextSize(TypedValue.COMPLEX_UNIT_PX, defaultTextSizePx * (i / 100f));
+                    preview.setOverride(prefKeyResID, i);
                 }
 
                 @Override
@@ -784,6 +825,15 @@ public class SettingsActivity extends AppCompatActivity {
             image.getLayoutParams().width *= (seekBar.getProgress() / 100f);
             image.getLayoutParams().height *= (seekBar.getProgress() / 100f);
 
+            // show the real timer screen instead of a lone picture
+            final com.hatopigeon.cubictimer.layout.TimerPreviewView preview = new com.hatopigeon.cubictimer.layout.TimerPreviewView(mContext);
+            if (dialogView instanceof android.view.ViewGroup) {
+                image.setVisibility(View.GONE);
+                preview.setOverride(prefKeyResID, seekBar.getProgress());
+                ((android.view.ViewGroup) dialogView).addView(preview, 0,
+                        new LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+
 
             seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
@@ -793,6 +843,7 @@ public class SettingsActivity extends AppCompatActivity {
                     params.width = (int) (defaultWidth * (i / 100f));
                     params.height = (int) (defaultHeight * (i / 100f));
                     image.setLayoutParams(params);
+                    preview.setOverride(prefKeyResID, i);
                 }
 
                 @Override

@@ -25,9 +25,13 @@ public class BattleRoomTest {
         }
 
         Peer add(String name, final String id) {
+            return add(name, id, false);
+        }
+
+        Peer add(String name, final String id, boolean host) {
             final Peer p = new Peer();
             p.id = id;
-            p.room = new BattleRoom("ABC", id, name, "333",
+            p.room = new BattleRoom("ABC", id, name, "333", host,
                     m -> queue.add(new Object[]{p, new HashMap<>(m)}),
                     (pz, cb) -> cb.done("SCR" + (++n) + " " + pz),
                     () -> t, null);
@@ -73,14 +77,17 @@ public class BattleRoomTest {
     @Test
     public void roomLifecycle() {
         World w = new World();
-        World.Peer a = w.add("Ann", "a1"), b = w.add("Bob", "b1");
+        World.Peer a = w.add("Ann", "a1", true), b = w.add("Bob", "b1");
         w.open(a);
-        w.advance(3000);
+        w.advance(1000);
         assertEquals(1, a.room.cur.n);
+        assertTrue(a.room.isHost());
         w.open(b);
         w.advance(1000);
         assertEquals(a.room.cur.sc, b.room.cur.sc);
         assertEquals(2, a.room.presentIds().size());
+        assertTrue(!b.room.isHost());
+        assertEquals("a1", b.room.hostNow());
 
         w.solve(a, 8000);
         w.solve(b, 9500);
@@ -115,6 +122,7 @@ public class BattleRoomTest {
         w.advance(4000);
         assertEquals(3, a.room.cur.n);
         assertEquals(1, a.room.waitingFor());
+        assertTrue(!b.room.next());
         assertTrue(a.room.next());
         w.flush();
         w.advance(500);
@@ -127,7 +135,7 @@ public class BattleRoomTest {
     @Test
     public void simultaneousStartAgreesOnOneScramble() {
         World w = new World();
-        World.Peer a = w.add("Ann", "a1"), b = w.add("Bob", "b1");
+        World.Peer a = w.add("Ann", "a1", true), b = w.add("Bob", "b1", true);
         a.room.onLink("open");
         b.room.onLink("open");
         w.flush();
@@ -139,9 +147,9 @@ public class BattleRoomTest {
     @Test
     public void newScrambleNeverInterruptsARunningSolve() {
         World w = new World();
-        World.Peer a = w.add("Ann", "a1"), b = w.add("Bob", "b1");
+        World.Peer a = w.add("Ann", "a1", true), b = w.add("Bob", "b1");
         w.open(a);
-        w.advance(3000);
+        w.advance(1000);
         w.open(b);
         w.advance(1000);
         b.room.pressDown(w.t);
@@ -181,5 +189,43 @@ public class BattleRoomTest {
         assertTrue(!BattleRoom.validCode("ab"));
         assertEquals("1:05.43", BattleRoom.fmt(65430));
         assertEquals("8.12", BattleRoom.fmt(8123));
+    }
+
+    @Test
+    public void joiningAMissingRoomIsRefused() {
+        World w = new World();
+        World.Peer b = w.add("Bob", "b1");
+        w.open(b);
+        w.advance(4000);
+        assertEquals(null, b.room.cur);
+        assertTrue(b.room.missing);
+    }
+
+    @Test
+    public void hostChangesPuzzleHandsOverAndTimesCanBeTyped() {
+        World w = new World();
+        World.Peer a = w.add("Ann", "a1", true), b = w.add("Bob", "b1"), c = w.add("Cy", "c1");
+        w.open(a);
+        w.advance(1000);
+        w.open(b);
+        w.open(c);
+        w.advance(1000);
+        assertTrue(!b.room.changePuzzle("222"));
+        assertTrue(a.room.changePuzzle("222"));
+        w.flush();
+        w.advance(500);
+        assertEquals("222", b.room.cur.pz);
+        assertEquals(2, c.room.cur.n);
+        assertTrue(b.room.enter(7340));
+        w.flush();
+        assertEquals(7340, a.room.rounds.get(2).res.get("b1").ms);
+        a.room.close();
+        w.queue.clear();
+        w.peers.remove(a);
+        w.t += 20000;
+        w.advance(1000);
+        assertEquals("b1", b.room.hostNow());
+        assertTrue(b.room.isHost());
+        assertEquals("b1", c.room.hostNow());
     }
 }

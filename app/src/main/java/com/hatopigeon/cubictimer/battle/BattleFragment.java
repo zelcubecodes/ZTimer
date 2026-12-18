@@ -7,8 +7,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.inputmethod.EditorInfo;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -25,6 +27,9 @@ import androidx.preference.PreferenceManager;
 import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.CubicTimer;
 import com.hatopigeon.cubictimer.fragment.TimerFragmentMain;
+import com.hatopigeon.cubictimer.sync.SyncDialog;
+import com.hatopigeon.cubictimer.sync.SyncManager;
+import com.hatopigeon.cubictimer.utils.Prefs;
 import com.hatopigeon.cubictimer.utils.PuzzleUtils;
 import com.hatopigeon.cubictimer.utils.ScrambleGenerator;
 import com.hatopigeon.cubictimer.wca.WcaUi;
@@ -65,14 +70,14 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private boolean touching = false;
 
     // ---- lobby choices that survive redraws
-    private String lobbyName = "";
     private String lobbyCode = "";
     private String lobbyPuzzle = PuzzleUtils.TYPE_333;
 
     // ---- views of the room screen (null while the lobby is showing)
-    private TextView vCode, vSub, vNet, vScrTitle, vScr, vTime, vMsg, vAuto;
-    private LinearLayout vPad, vAct, vTable, vHist, vHistCard, vScrCard;
-    private TextView bP2, bDnf, bNext;
+    private TextView vCode, vSub, vNet, vScr, vTime, vMsg, vAuto;
+    private EditText vTyped;
+    private LinearLayout vPad, vAct, vTable, vHist, vHistCard;
+    private TextView bP2, bDnf, bNext, bPuz;
     private String sigRows = "", sigHist = "", lastScr = "";
 
     public static BattleFragment newInstance() {
@@ -106,8 +111,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         content = new LinearLayout(requireContext());
         content.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(content, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        lobbyName = savedName();
-        lobbyCode = pref("ztBattleRoom", "");
+        lobbyCode = "";
         lobbyPuzzle = startPuzzle();
         if (room != null) buildRoom(); else buildLobby();
         return scroll;
@@ -149,9 +153,15 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         }
     }
 
-    private String savedName() {
-        String n = pref("ztBattleName", "").trim();
-        return n.isEmpty() ? "" : n;
+    /** The name in a room is the nickname from Sync. */
+    private String syncNick() {
+        try {
+            String n = SyncManager.getNick(requireContext());
+            n = n == null ? "" : n.trim();
+            return n.length() > 16 ? n.substring(0, 16) : n;
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     /** The puzzle of the Timer tab if rooms support it, else 3x3x3. A saved choice wins. */
@@ -217,11 +227,12 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
 
     // ------------------------------------------------------------------------------ joining and leaving
 
-    private void join(String code, String name, String puzzleKey) {
+    private void join(String code, String puzzleKey, boolean host) {
         leave(true);
         String url = getString(R.string.sync_supabase_url);
         String key = getString(R.string.sync_supabase_key);
-        final BattleRoom r = new BattleRoom(code, meId, name, puzzleKey,
+        String nick = syncNick();
+        final BattleRoom r = new BattleRoom(code, meId, nick.isEmpty() ? "Cuber" : nick, puzzleKey, host,
                 m -> {
                     BattleTransport t = tp;
                     if (t == null) return;
@@ -264,7 +275,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         public void run() {
             if (room == null) return;
             room.tick();
-            main.postDelayed(this, 1000);
+            if (room != null) main.postDelayed(this, 1000);
         }
     };
 
@@ -325,7 +336,11 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         String a = room.pressDown(SystemClock.elapsedRealtime());
         if ("hold".equals(a)) {
             main.removeCallbacks(holdArm);
-            main.postDelayed(holdArm, BattleRoom.HOLD_MS);
+            if (Prefs.getBoolean(R.string.pk_hold_to_start_enabled, true)) {
+                main.postDelayed(holdArm, BattleRoom.HOLD_MS);
+            } else {
+                room.arm(SystemClock.elapsedRealtime() + BattleRoom.HOLD_MS); // no wait: ready as soon as you touch
+            }
         }
     }
 
@@ -355,9 +370,10 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     }
 
     private void clearRoomViews() {
-        vCode = vSub = vNet = vScrTitle = vScr = vTime = vMsg = vAuto = null;
-        vPad = vAct = vTable = vHist = vHistCard = vScrCard = null;
-        bP2 = bDnf = bNext = null;
+        vCode = vSub = vNet = vScr = vTime = vMsg = vAuto = null;
+        vTyped = null;
+        vPad = vAct = vTable = vHist = vHistCard = null;
+        bP2 = bDnf = bNext = bPuz = null;
         sigRows = "";
         sigHist = "";
         lastScr = "";
@@ -367,74 +383,74 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         if (content == null) return;
         clearRoomViews();
         content.removeAllViews();
-        LinearLayout c = ui.card(false);
-        content.addView(c, gap());
-        c.addView(ui.text("Battle room", 18, true, 1f));
-        TextView s = sub("Join a room with other cubers. Everybody in the room gets the same scramble, and you see each other's times as they come in.");
-        s.setPadding(0, ui.dp(4), 0, ui.dp(10));
-        c.addView(s);
 
-        c.addView(ui.label("Your name", 12, true));
-        final EditText name = ui.input("Your name");
-        name.setText(lobbyName);
-        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(16)});
-        c.addView(name, ui.matchWrap(0, ui.dp(4), 0, ui.dp(10)));
-        name.addTextChangedListener(watcher(v -> lobbyName = v));
+        // ---- who I am: the Sync nickname
+        LinearLayout who = ui.card(false);
+        content.addView(who, gap());
+        who.addView(ui.text("PLAYING AS", 11, true, 0.7f));
+        String nick = syncNick();
+        TextView nm = ui.text(nick.isEmpty() ? "Cuber" : nick, 24, true, 1f);
+        nm.setPadding(0, ui.dp(2), 0, ui.dp(4));
+        who.addView(nm);
+        if (nick.isEmpty()) {
+            who.addView(sub("Your name in rooms is your Sync nickname. Pick one in Sync so the others know who you are."));
+            who.addView(button("Open Sync", false, v -> {
+                if (getActivity() != null) SyncDialog.show(getActivity());
+            }), ui.matchWrap(0, 0, 0, 0));
+        } else {
+            who.addView(sub("This is your Sync nickname. You can change it in Sync."));
+        }
 
-        c.addView(ui.label("Room code", 12, true));
-        LinearLayout codeRow = new LinearLayout(requireContext());
-        codeRow.setOrientation(LinearLayout.HORIZONTAL);
-        codeRow.setGravity(Gravity.CENTER_VERTICAL);
-        final EditText codeIn = ui.input("ROOM");
+        // ---- create a room (I am the host)
+        LinearLayout c1 = ui.card(false);
+        content.addView(c1, gap());
+        c1.addView(ui.text("Create a room", 18, true, 1f));
+        TextView s1 = sub("You are the host. You get a room code to give to your friends, you choose the puzzle, and everyone gets the same scramble.");
+        s1.setPadding(0, ui.dp(4), 0, ui.dp(10));
+        c1.addView(s1);
+        c1.addView(ui.label("Puzzle", 12, true));
+        final TextView puzzle = button(BattleRoom.titleOf(lobbyPuzzle), false, null);
+        puzzle.setOnClickListener(v -> pickPuzzle(key -> {
+            lobbyPuzzle = key;
+            puzzle.setText(BattleRoom.titleOf(key));
+        }));
+        c1.addView(puzzle, ui.matchWrap(0, ui.dp(4), 0, ui.dp(12)));
+        c1.addView(button("Create room", true, v -> {
+            savePref("ztBattlePuzzle", lobbyPuzzle);
+            join(newCode(), lobbyPuzzle, true);
+        }), ui.matchWrap(0, 0, 0, 0));
+
+        // ---- join a room (someone else is the host)
+        LinearLayout c2 = ui.card(false);
+        content.addView(c2, gap());
+        c2.addView(ui.text("Join a room", 18, true, 1f));
+        TextView s2 = sub("Type the code the host gave you.");
+        c2.addView(s2);
+        final EditText codeIn = ui.input("ROOM CODE");
         codeIn.setText(lobbyCode);
         codeIn.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                 | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         codeIn.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.AllCaps(), new android.text.InputFilter.LengthFilter(20)});
+        codeIn.setGravity(Gravity.CENTER);
+        codeIn.setLetterSpacing(0.2f);
         codeIn.addTextChangedListener(watcher(v -> lobbyCode = v));
-        codeRow.addView(codeIn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView dice = button("Random", false, v -> codeIn.setText(newCode()));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.setMargins(ui.dp(8), 0, 0, 0);
-        codeRow.addView(dice, dlp);
-        c.addView(codeRow, ui.matchWrap(0, ui.dp(4), 0, 0));
-        TextView hint = ui.text("Letters and numbers, 3 to 20 characters. Share the code and your friends type the same one. A room that does not exist yet is created when you join.", 12, false, 0.7f);
-        hint.setPadding(0, ui.dp(6), 0, ui.dp(10));
-        c.addView(hint);
-
-        c.addView(ui.label("Puzzle", 12, true));
-        final TextView puzzle = button(BattleRoom.titleOf(lobbyPuzzle), false, null);
-        puzzle.setOnClickListener(v -> {
-            final String[] titles = new String[BattleRoom.PUZZLES.length];
-            for (int i = 0; i < titles.length; i++) titles[i] = BattleRoom.PUZZLES[i][0];
-            new androidx.appcompat.app.AlertDialog.Builder(requireContext())
-                    .setTitle("Puzzle")
-                    .setItems(titles, (d, which) -> {
-                        lobbyPuzzle = BattleRoom.PUZZLES[which][1];
-                        puzzle.setText(BattleRoom.titleOf(lobbyPuzzle));
-                    })
-                    .show();
-        });
-        c.addView(puzzle, ui.matchWrap(0, ui.dp(4), 0, 0));
-        TextView hint2 = ui.text("Only used if you are the first one in the room. After that the room keeps its puzzle.", 12, false, 0.7f);
-        hint2.setPadding(0, ui.dp(6), 0, ui.dp(12));
-        c.addView(hint2);
-
-        c.addView(button("Join room", true, v -> {
+        c2.addView(codeIn, ui.matchWrap(0, ui.dp(4), 0, ui.dp(12)));
+        c2.addView(button("Join room", true, v -> {
             String code = lobbyCode.trim().toUpperCase(Locale.US);
             if (!BattleRoom.validCode(code)) {
                 Toast.makeText(requireContext(), "Room codes are 3 to 20 letters or numbers", Toast.LENGTH_SHORT).show();
                 return;
             }
-            String n = lobbyName.trim();
-            savePref("ztBattleName", n);
-            savePref("ztBattleRoom", code);
-            savePref("ztBattlePuzzle", lobbyPuzzle);
-            join(code, n.isEmpty() ? "Cuber" : n, lobbyPuzzle);
+            join(code, lobbyPuzzle, false);
         }), ui.matchWrap(0, 0, 0, 0));
     }
 
     private interface TextCb {
         void on(String value);
+    }
+
+    private interface KeyCb {
+        void on(String key);
     }
 
     private android.text.TextWatcher watcher(final TextCb cb) {
@@ -454,62 +470,98 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         };
     }
 
+    private void pickPuzzle(final KeyCb cb) {
+        final String[] titles = new String[BattleRoom.PUZZLES.length];
+        for (int i = 0; i < titles.length; i++) titles[i] = BattleRoom.PUZZLES[i][0];
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("Puzzle")
+                .setItems(titles, (d, which) -> cb.on(BattleRoom.PUZZLES[which][1]))
+                .show();
+    }
+
+    /** "1234" is 12.34, "123456" is 1:23.45, "12.34" and "1:23.45" work too. 0 means it could not be read. */
+    private static long parseTyped(String raw) {
+        String t = raw == null ? "" : raw.trim();
+        try {
+            if (t.matches("\\d+")) {
+                long n = Long.parseLong(t);
+                long cs = n % 100, sec = (n / 100) % 100, min = n / 10000;
+                return ((min * 60 + sec) * 100 + cs) * 10;
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(?:(\\d+):)?(\\d+(?:\\.\\d+)?)$").matcher(t);
+            if (m.matches()) {
+                double mins = m.group(1) == null ? 0 : Double.parseDouble(m.group(1));
+                return Math.round((mins * 60 + Double.parseDouble(m.group(2))) * 1000);
+            }
+        } catch (Exception ignored) {
+        }
+        return 0;
+    }
+
+    /** Same sizes as the real timer: 76sp, bigger or smaller with the advanced timer size setting. */
+    private float timerSp() {
+        float scale = Prefs.getBoolean(R.string.pk_advanced_timer_settings_enabled, false)
+                ? Math.max(10, Prefs.getInt(R.string.pk_timer_text_size, 100)) / 100f : 1f;
+        return Math.min(120f, 76f * scale);
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private void buildRoom() {
         if (content == null || room == null) return;
         clearRoomViews();
         content.removeAllViews();
 
-        // ---- header
-        LinearLayout head = ui.card(false);
-        content.addView(head, gap());
+        // ---- the room: code and tools
         LinearLayout top = new LinearLayout(requireContext());
         top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout left = new LinearLayout(requireContext());
         left.setOrientation(LinearLayout.VERTICAL);
-        left.addView(ui.text("ROOM", 11, true, 0.7f));
-        vCode = ui.text(room.code, 32, true, 1f);
-        vCode.setLetterSpacing(0.08f);
+        vCode = ui.text(room.code, 22, true, 1f);
+        vCode.setLetterSpacing(0.1f);
         left.addView(vCode);
-        vSub = ui.text("", 13, false, 0.75f);
+        vSub = ui.text("", 12, false, 0.7f);
         left.addView(vSub);
         top.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView leaveBtn = button("Leave", false, v -> leave(false));
-        top.addView(leaveBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        head.addView(top, ui.matchWrap(0, 0, 0, 0));
-        vNet = ui.text("", 12, true, 0.85f);
-        vNet.setPadding(0, ui.dp(6), 0, ui.dp(8));
-        head.addView(vNet);
-        head.addView(button("Share link", false, v -> {
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tl.setMargins(ui.dp(4), 0, 0, 0);
+        top.addView(button("Share", false, v -> {
             Intent i = new Intent(Intent.ACTION_SEND);
             i.setType("text/plain");
             i.putExtra(Intent.EXTRA_TEXT, "Race me on ZTimer! Room " + room.code + "  " + link());
             startActivity(Intent.createChooser(i, "Share room"));
-        }), ui.matchWrap(0, 0, 0, 0));
+        }), tl);
+        bPuz = button("Puzzle", false, v -> pickPuzzle(key -> {
+            if (room == null) return;
+            if (room.changePuzzle(key)) Toast.makeText(requireContext(), "New scramble for " + BattleRoom.titleOf(key), Toast.LENGTH_SHORT).show();
+            else Toast.makeText(requireContext(), "Finish your solve first", Toast.LENGTH_SHORT).show();
+        }));
+        top.addView(bPuz, tl);
+        top.addView(button("Leave", false, v -> leave(false)), tl);
+        content.addView(top, gap());
+        vNet = ui.text("", 12, true, 0.85f);
+        vNet.setGravity(Gravity.CENTER);
+        content.addView(vNet, gap());
 
-        // ---- scramble
-        vScrCard = ui.card(false);
-        content.addView(vScrCard, gap());
-        vScrTitle = ui.text("Scramble", 12, true, 0.8f);
-        vScrCard.addView(vScrTitle);
-        vScr = ui.text("", 19, true, 1f);
+        // ---- the scramble, like the timer
+        vScr = ui.text("", 18, false, 1f);
         vScr.setGravity(Gravity.CENTER);
-        vScr.setLineSpacing(0, 1.2f);
-        vScr.setPadding(0, ui.dp(8), 0, ui.dp(4));
-        vScrCard.addView(vScr);
+        vScr.setLineSpacing(0, 1.15f);
+        vScr.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+        content.addView(vScr, gap());
 
-        // ---- timer pad
-        vPad = ui.card(false);
+        // ---- the time, like the timer: the big area is the button
+        vPad = new LinearLayout(requireContext());
+        vPad.setOrientation(LinearLayout.VERTICAL);
         vPad.setGravity(Gravity.CENTER);
-        vPad.setMinimumHeight(ui.dp(200));
-        vTime = ui.text("0.00", 64, true, 1f);
+        vPad.setMinimumHeight(ui.dp(230));
+        vTime = ui.text("0.00", 76, true, 1f);
         vTime.setGravity(Gravity.CENTER);
-        vTime.setTextColor(ui.safe);
-        vMsg = ui.text("", 14, false, 0.8f);
+        vTime.setIncludeFontPadding(false);
+        vMsg = ui.text("", 14, false, 0.7f);
         vMsg.setGravity(Gravity.CENTER);
-        vMsg.setTextColor(ui.safe);
         vPad.addView(vTime, ui.matchWrap(0, 0, 0, 0));
-        vPad.addView(vMsg, ui.matchWrap(0, ui.dp(4), 0, 0));
+        vPad.addView(vMsg, ui.matchWrap(0, ui.dp(6), 0, 0));
         vPad.setOnTouchListener((v, ev) -> {
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -524,6 +576,23 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             }
         });
         content.addView(vPad, gap());
+
+        // ---- typed times (when "enter times manually" is on)
+        vTyped = ui.input("Type your time, then Done");
+        vTyped.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        vTyped.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        vTyped.setGravity(Gravity.CENTER);
+        vTyped.setOnEditorActionListener((tv, actionId, ev) -> {
+            if (room == null) return true;
+            long ms = parseTyped(tv.getText().toString());
+            if (ms <= 0) {
+                Toast.makeText(requireContext(), "Type a time like 12.34 or 1234", Toast.LENGTH_SHORT).show();
+                return true;
+            }
+            if (room.enter(ms)) tv.setText("");
+            return true;
+        });
+        content.addView(vTyped, gap());
 
         // ---- +2, DNF, next
         vAct = new LinearLayout(requireContext());
@@ -546,7 +615,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         vAuto.setGravity(Gravity.CENTER);
         content.addView(vAuto, gap());
 
-        // ---- cubers
+        // ---- the others, live
         LinearLayout cubers = ui.card(false);
         content.addView(cubers, gap());
         cubers.addView(ui.text("Cubers", 14, true, 0.85f));
@@ -554,7 +623,6 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         vTable.setOrientation(LinearLayout.VERTICAL);
         cubers.addView(vTable, ui.matchWrap(0, ui.dp(6), 0, 0));
 
-        // ---- earlier scrambles
         vHistCard = ui.card(false);
         content.addView(vHistCard, gap());
         vHistCard.addView(ui.text("Earlier scrambles", 14, true, 0.85f));
@@ -590,16 +658,16 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         return t;
     }
 
-    private LinearLayout tableRow(String n, String name, String wins, String st, String time, boolean me, boolean old, boolean head) {
+    private LinearLayout tableRow(String n, String name, boolean host, String wins, String st, String time, boolean me, boolean old, boolean head) {
         LinearLayout row = new LinearLayout(requireContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(ui.dp(4), ui.dp(head ? 2 : 6), ui.dp(4), ui.dp(head ? 2 : 6));
-        if (me) row.setBackground(ui.rounded((ui.accent & 0x00FFFFFF) | 0x26000000, ui.dp(6)));
+        if (me) row.setBackground(ui.rounded((ui.accent & 0x00FFFFFF) | 0x26000000, ui.dp(WcaUi.inner(WcaUi.R_CARD, 0))));
         float sp = head ? 11 : 14;
         float a = head ? 0.6f : 1f;
         row.addView(cell(n, sp, head, a, Gravity.START), new LinearLayout.LayoutParams(ui.dp(22), ViewGroup.LayoutParams.WRAP_CONTENT));
-        row.addView(cell(name, sp, !head, a, Gravity.START), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(cell(name + (host ? "  ★" : ""), sp, !head, a, Gravity.START), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(cell(wins, sp, false, a, Gravity.END), new LinearLayout.LayoutParams(ui.dp(34), ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView stv = cell(st, head ? 11 : 12, false, head ? 0.6f : 0.8f, Gravity.START);
         stv.setPadding(ui.dp(8), 0, 0, 0);
@@ -611,16 +679,24 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private void refresh() {
         final BattleRoom r = room;
         if (r == null || vPad == null || content == null || !isAdded()) return;
+        if (r.missing && !r.creator) {
+            String c = r.code;
+            leave(true);
+            buildLobby();
+            Toast.makeText(requireContext(), "There is no room with the code " + c, Toast.LENGTH_LONG).show();
+            return;
+        }
         BattleRoom.Cur cur = r.cur;
         BattleRoom.My my = r.my;
         int n = r.presentIds().size();
+        boolean host = r.isHost();
 
         vSub.setText(BattleRoom.titleOf(cur != null ? cur.pz : r.startPuzzle) + " · " + n + (n == 1 ? " cuber" : " cubers"));
-        String net;
+        bPuz.setVisibility(host ? View.VISIBLE : View.GONE);
+        String net = "";
         int netColor = ui.text;
         if ("open".equals(r.link)) {
-            net = n == 1 ? "Connected. Waiting for others to join with this code…" : "Connected";
-            netColor = GREEN;
+            if (n == 1) net = "Waiting for others. Give them the code " + r.code + " or tap Share.";
         } else if ("lost".equals(r.link)) {
             net = "Connection lost, trying to reconnect…";
             netColor = RED;
@@ -632,57 +708,53 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         }
         vNet.setText(net);
         vNet.setTextColor(netColor);
+        vNet.setVisibility(net.isEmpty() ? View.GONE : View.VISIBLE);
 
-        // ---- scramble
+        // ---- scramble, sized and backed like the timer's
         String sc = cur == null ? "" : cur.sc;
-        vScrTitle.setText(cur == null ? "Scramble" : BattleRoom.titleOf(cur.pz) + " · scramble " + cur.n);
-        vScr.setText(sc.isEmpty() ? (r.note.isEmpty() ? "Looking for the room…" : r.note) : sc);
+        vScr.setText(sc.isEmpty() ? (r.note.isEmpty() ? (r.creator ? "Making the first scramble…" : "Looking for the room…") : r.note) : sc);
+        vScr.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.min(40f, 18f * Math.max(10, Prefs.getInt(R.string.pk_scramble_text_size, 100)) / 100f));
+        if (Prefs.getBoolean(R.string.pk_show_scramble_background, false)) {
+            vScr.setBackground(ui.rounded(ui.itemBg, ui.dp(WcaUi.R_CARD)));
+        } else {
+            vScr.setBackground(null);
+        }
         if (!sc.isEmpty() && !sc.equals(lastScr)) {
             lastScr = sc;
-            vScrCard.setAlpha(0.4f);
-            vScrCard.animate().alpha(1f).setDuration(300).start();
+            vScr.setAlpha(0.3f);
+            vScr.animate().alpha(1f).setDuration(300).start();
         }
 
-        // ---- pad
+        // ---- the time
         String st = my.st;
         boolean late = cur != null && my.n != cur.n;
+        boolean manual = Prefs.getBoolean(R.string.pk_enable_manual_entry, false);
         String time = "0.00";
         String msg = "";
         if (cur == null) {
             time = "…";
-            msg = r.note.isEmpty() ? "Waiting for a scramble" : r.note;
         } else if ("idle".equals(st)) {
-            msg = "Hold, then release to start";
-        } else if ("hold".equals(st)) {
-            msg = "Keep holding…";
-        } else if ("armed".equals(st)) {
-            msg = "Release!";
+            msg = manual ? "" : "Hold, then release to start";
         } else if ("run".equals(st)) {
             time = BattleRoom.fmt(SystemClock.elapsedRealtime() - my.t0);
-            msg = late ? "A new scramble is ready. Finish this solve first." : "Tap to stop";
-        } else {
+            msg = late ? "A new scramble is ready. Finish this solve first." : "";
+        } else if ("done".equals(st)) {
             BattleRoom.Round mr = r.rounds.get(my.n);
             BattleRoom.Res res = mr == null ? null : mr.res.get(r.id);
             time = res != null ? res.text() : BattleRoom.fmt(my.ms);
             int wait = r.waitingFor();
             msg = late ? "New scramble coming up…" : (wait > 0 && n > 1 ? "Waiting for " + wait + (wait == 1 ? " other" : " others") + "…" : n > 1 ? "Everybody is done" : "");
         }
+        vTime.setTextSize(TypedValue.COMPLEX_UNIT_SP, timerSp());
         if (!"run".equals(st)) vTime.setText(time);
         vMsg.setText(msg);
-        int padColor = "hold".equals(st) ? RED : ("armed".equals(st) ? GREEN : 0);
-        if (padColor != 0) {
-            GradientDrawable g = ui.rounded((padColor & 0x00FFFFFF) | 0x44000000, ui.dp(8));
-            g.setStroke(ui.dp(2), padColor);
-            vPad.setBackground(g);
-        } else {
-            GradientDrawable g = ui.rounded(ui.itemBg, ui.dp(8));
-            if ("run".equals(st)) g.setStroke(ui.dp(2), ui.accent);
-            vPad.setBackground(g);
-        }
+        vTime.setTextColor("hold".equals(st) ? RED : ("armed".equals(st) ? GREEN : ui.text));
+        vTime.setAlpha(cur == null ? 0.5f : 1f);
         if ("run".equals(st)) {
             main.removeCallbacks(clockTick);
             main.post(clockTick);
         }
+        vTyped.setVisibility(manual && cur != null && "idle".equals(st) && !late ? View.VISIBLE : View.GONE);
 
         // ---- buttons
         boolean done = "done".equals(st) && !late;
@@ -691,26 +763,30 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         ui.stylePill(bDnf, my.dnf != 0);
         bP2.setText(my.p2 != 0 ? "+2 on" : "+2");
         bDnf.setText(my.dnf != 0 ? "DNF on" : "DNF");
-        bNext.setText(r.waitingFor() > 0 && n > 1 ? "Skip waiting, next scramble" : "Next scramble");
+        bNext.setVisibility(r.canNext() ? View.VISIBLE : View.GONE);
+        bNext.setText(host && r.waitingFor() > 0 && n > 1 ? "Skip waiting" : "Next scramble");
         int ai = r.autoIn();
-        vAuto.setText(done && ai > 0 ? "Next scramble in " + ai + "…" : "");
-        vAuto.setVisibility(done && ai > 0 ? View.VISIBLE : View.GONE);
+        String auto = "";
+        if (done && ai > 0) auto = "Next scramble in " + ai + "…";
+        else if (done && !r.canNext() && r.waitingFor() > 0 && n > 1) auto = "The host starts the next scramble when everybody is done";
+        vAuto.setText(auto);
+        vAuto.setVisibility(auto.isEmpty() ? View.GONE : View.VISIBLE);
 
         // ---- cubers (rebuilt only when something changed)
         List<BattleRoom.Row> rows = r.standings();
         StringBuilder sig = new StringBuilder();
         for (BattleRoom.Row x : rows) {
-            sig.append(x.id).append('|').append(x.name).append('|').append(x.wins).append('|').append(x.st).append('|')
+            sig.append(x.id).append('|').append(x.name).append('|').append(x.wins).append('|').append(x.st).append('|').append(x.host).append('|')
                     .append(x.res == null ? "" : x.res.text()).append('|').append(x.last == null ? "" : x.last.text()).append(';');
         }
         if (!sig.toString().equals(sigRows)) {
             sigRows = sig.toString();
             vTable.removeAllViews();
-            vTable.addView(tableRow("#", "Name", "Wins", "Status", "Time", false, false, true));
+            vTable.addView(tableRow("#", "Name", false, "Wins", "Status", "Time", false, false, true));
             int i = 1;
             for (BattleRoom.Row x : rows) {
                 String t = x.res != null ? x.res.text() : (x.last != null ? x.last.text() : "–");
-                LinearLayout row = tableRow(String.valueOf(i++), x.name + (x.me ? " (you)" : ""), String.valueOf(x.wins), statText(x.st), t,
+                LinearLayout row = tableRow(String.valueOf(i++), x.name + (x.me ? " (you)" : ""), x.host, String.valueOf(x.wins), statText(x.st), t,
                         x.me, x.res == null, false);
                 if (x.away) row.setAlpha(0.5f);
                 vTable.addView(row);

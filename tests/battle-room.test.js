@@ -7,9 +7,9 @@ function world() {
   const W = { t: 1000, peers: [], queue: [], n: 0 };
   W.now = () => W.t;
   W.gen = (pz, cb) => cb('SCR' + (++W.n) + ' ' + pz);
-  W.add = (name, id) => {
+  W.add = (name, id, host) => {
     const p = { id, inbox: null };
-    p.room = B.createRoom({ code: 'ABC', id, name, pz: '333', now: W.now, gen: W.gen,
+    p.room = B.createRoom({ code: 'ABC', id, name, pz: '333', host: !!host, now: W.now, gen: W.gen,
       mk: (code, onMsg, onLink) => { p.onMsg = onMsg; p.onLink = onLink; return { send: m => W.queue.push([p, JSON.parse(JSON.stringify(m))]), close() {} }; } });
     W.peers.push(p); return p;
   };
@@ -22,12 +22,14 @@ function world() {
 
 // 1. the first one in an empty room starts it; the others get the same scramble
 {
-  const W = world(), a = W.add('Ann', 'a1'), b = W.add('Bob', 'b1');
-  W.open(a); W.advance(3000);
+  const W = world(), a = W.add('Ann', 'a1', true), b = W.add('Bob', 'b1');
+  W.open(a); W.advance(1000);
   assert.strictEqual(a.room.cur.n, 1);
+  assert.ok(a.room.isHost());
   W.open(b); W.advance(1000);
   assert.strictEqual(b.room.cur.sc, a.room.cur.sc, 'same scramble');
   assert.strictEqual(a.room.presentIds().length, 2);
+  assert.strictEqual(b.room.isHost(), false); assert.strictEqual(b.room.hostNow(), 'a1');
   // 2. both solve; times are shared; wins counted after everybody is done
   W.solve(a, 8000); W.solve(b, 9500);
   assert.strictEqual(a.room.allDone(), true);
@@ -55,6 +57,7 @@ function world() {
   W.advance(4000);
   assert.strictEqual(a.room.cur.n, 3, 'must wait for Cy');
   assert.strictEqual(a.room.waitingFor(), 1);
+  assert.strictEqual(b.room.next(), false, 'only the host can skip ahead');
   assert.strictEqual(a.room.next(), true); W.flush(); W.advance(500);
   assert.strictEqual(c.room.cur.n, 4);
   // 6. somebody leaves: the others do not wait for them
@@ -64,7 +67,7 @@ function world() {
 
 // 7. two people start the same room at the same moment: everybody ends up on one scramble
 {
-  const W = world(), a = W.add('Ann', 'a1'), b = W.add('Bob', 'b1');
+  const W = world(), a = W.add('Ann', 'a1', true), b = W.add('Bob', 'b1', true);
   a.room.start(); b.room.start(); a.onLink('open'); b.onLink('open');
   W.advance(3000);
   assert.strictEqual(a.room.cur.sc, b.room.cur.sc, 'tie broken the same way');
@@ -73,8 +76,8 @@ function world() {
 
 // 8. a new scramble never interrupts a solve in progress
 {
-  const W = world(), a = W.add('Ann', 'a1'), b = W.add('Bob', 'b1');
-  W.open(a); W.advance(3000); W.open(b); W.advance(1000);
+  const W = world(), a = W.add('Ann', 'a1', true), b = W.add('Bob', 'b1');
+  W.open(a); W.advance(1000); W.open(b); W.advance(1000);
   b.room.pressDown(W.t); W.t += 600; b.room.arm(W.t); b.room.release(W.t);   // Bob is running
   W.solve(a, 5000);
   a.room.next(); W.flush();
@@ -95,5 +98,25 @@ function world() {
   assert.strictEqual(a.room.cur, null);
   assert.ok(B.validCode('ABC12') && !B.validCode('ab') && !B.validCode('a b c'));
   assert.strictEqual(B.fmt(65430), '1:05.43'); assert.strictEqual(B.fmt(8123), '8.12');
+}
+
+// 10. joining a room that does not exist: nothing is created, the joiner is told
+{
+  const W = world(), b = W.add('Bob', 'b1'); W.open(b); W.advance(4000);
+  assert.strictEqual(b.room.cur, null); assert.strictEqual(b.room.missing, true);
+}
+// 11. host changes the puzzle; the host leaves and the next one takes over; typing a time
+{
+  const W = world(), a = W.add('Ann', 'a1', true), b = W.add('Bob', 'b1'), c = W.add('Cy', 'c1');
+  W.open(a); W.advance(1000); W.open(b); W.open(c); W.advance(1000);
+  assert.strictEqual(b.room.changePuzzle('222'), false, 'not the host');
+  assert.strictEqual(a.room.changePuzzle('222'), true); W.flush(); W.advance(500);
+  assert.strictEqual(b.room.cur.pz, '222'); assert.strictEqual(c.room.cur.n, 2);
+  assert.strictEqual(b.room.enter(7340), true); W.flush();
+  assert.strictEqual(a.room.rounds[2].res.b1.ms, 7340);
+  a.room.close(); a.dead = true; W.queue.length = 0; a.deaf = true;
+  W.t += 20000; W.advance(1000);
+  assert.strictEqual(b.room.hostNow(), 'b1'); assert.strictEqual(b.room.isHost(), true); assert.strictEqual(c.room.hostNow(), 'b1');
+  assert.strictEqual(b.room.standings()[0].host || b.room.standings().some(r => r.host && r.me), true);
 }
 console.log('battle-room: all tests passed');

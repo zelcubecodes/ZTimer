@@ -128,6 +128,7 @@ public class BattleRoom {
         public boolean me;
         public boolean away;
         public int wins;
+        public boolean host;
         public String st;
         public Res res;
         public Res last;
@@ -151,6 +152,12 @@ public class BattleRoom {
     public final String id;
     public final String name;
     public final String startPuzzle;
+    /** I made this room (I am the host unless I leave). */
+    public final boolean creator;
+    /** The id of the host as far as I know. */
+    public String hostId = "";
+    /** A joiner found nobody in the room: there is no such room. */
+    public boolean missing = false;
 
     /** "connecting", "open", "lost" or "error". */
     public String link = "connecting";
@@ -170,8 +177,10 @@ public class BattleRoom {
     private boolean proposing = false;
     private long openedAt, lastPing, lastHello, lastResync;
 
-    public BattleRoom(String code, String id, String name, String puzzleKey, Out out, Gen gen, Clock clock, Listener listener) {
+    public BattleRoom(String code, String id, String name, String puzzleKey, boolean host, Out out, Gen gen, Clock clock, Listener listener) {
         this.code = code;
+        this.creator = host;
+        if (host) this.hostId = id;
         this.id = id;
         String n = name == null || name.trim().isEmpty() ? "Cuber" : name.trim();
         this.name = n.length() > 16 ? n.substring(0, 16) : n;
@@ -306,6 +315,16 @@ public class BattleRoom {
         return true;
     }
 
+    /** The host made the room. If the host is gone, the lowest id still here takes over. */
+    public String hostNow() {
+        List<String> ids = presentIds();
+        return !hostId.isEmpty() && ids.contains(hostId) ? hostId : ids.get(0);
+    }
+
+    public boolean isHost() {
+        return hostNow().equals(id);
+    }
+
     public int waitingFor() {
         if (cur == null) return 0;
         Round r = rounds.get(cur.n);
@@ -348,6 +367,7 @@ public class BattleRoom {
         c.pz = pz;
         c.by = by;
         cur = c;
+        missing = false;
         addRound(n, sc, pz);
         autoAt = 0;
         note = "";
@@ -367,10 +387,11 @@ public class BattleRoom {
         pushStat();
     }
 
-    private void adoptScr(int n, String sc, String pzIn, String by) {
+    private void adoptScr(int n, String sc, String pzIn, String by, String host) {
         if (n < 1 || sc == null || sc.isEmpty() || sc.length() > 5000) return;
         String pz = knownPuzzle(pzIn) ? pzIn : "333";
         if (cur == null || n > cur.n) {
+            if (hostId.isEmpty() && host != null && !host.isEmpty()) hostId = host;
             setCur(n, sc, pz, by);
             return;
         }
@@ -383,17 +404,18 @@ public class BattleRoom {
             if (by.compareTo(cur.by) < 0 && (my.n != n || "idle".equals(my.st))) {
                 rounds.remove(n);
                 my = new My();
+                if (host != null && !host.isEmpty()) hostId = host;
                 setCur(n, sc, pz, by);
             }
         }
     }
 
-    private void propose(final int n) {
+    private void propose(final int n, String pzOver) {
         if (proposing) return;
         proposing = true;
         note = "Getting a scramble…";
         changed();
-        final String pz = cur != null ? cur.pz : startPuzzle;
+        final String pz = knownPuzzle(pzOver) ? pzOver : (cur != null ? cur.pz : startPuzzle);
         gen.make(pz, sc -> {
             proposing = false;
             note = "";
@@ -407,20 +429,42 @@ public class BattleRoom {
                 changed();
                 return;
             }
+            if (hostId.isEmpty()) hostId = id;
             Map<String, Object> m = msg("scr");
             m.put("n", n);
             m.put("sc", sc.trim());
             m.put("pz", pz);
+            m.put("host", hostId);
             send(m);
             setCur(n, sc.trim(), pz, id);
         });
     }
 
-    /** Only after I have finished the current scramble. */
+    /** The host can always move on; everybody else only once the whole room is done (the room does it by itself anyway). */
+    public boolean canNext() {
+        return cur != null && my.n == cur.n && "done".equals(my.st) && (isHost() || allDone());
+    }
+
     public boolean next() {
-        if (cur == null || my.n != cur.n || !"done".equals(my.st)) return false;
+        if (!canNext()) return false;
         my.doneAt = 0;
-        propose(cur.n + 1);
+        propose(cur.n + 1, null);
+        return true;
+    }
+
+    /** The host changes the puzzle: the room gets a new scramble of that puzzle right away. */
+    public boolean changePuzzle(String pz) {
+        if (cur == null || !isHost() || !knownPuzzle(pz) || "run".equals(my.st) || proposing) return false;
+        my.doneAt = 0;
+        propose(cur.n + 1, pz);
+        return true;
+    }
+
+    /** A time typed in by hand (input method "Typing"). */
+    public boolean enter(long ms) {
+        if (!"idle".equals(my.st) || cur == null || my.n != cur.n || ms <= 0) return false;
+        my.t0 = 0;
+        finish(ms);
         return true;
     }
 
@@ -513,6 +557,7 @@ public class BattleRoom {
                 p.st = "ready";
                 Map<String, Object> s = msg("state");
                 s.put("to", from);
+                s.put("host", hostId);
                 if (cur != null) {
                     Map<String, Object> c = new HashMap<>();
                     c.put("n", cur.n);
@@ -538,11 +583,13 @@ public class BattleRoom {
                         }
                     }
                 }
+                String hostIn = str(m.get("host"));
+                if (hostId.isEmpty() && !hostIn.isEmpty()) hostId = hostIn;
                 Object co = m.get("cur");
                 if (co instanceof Map) {
                     Map<String, Object> c = (Map<String, Object>) co;
                     String by = str(c.get("by"));
-                    adoptScr(inum(c.get("n")), str(c.get("sc")), str(c.get("pz")), by.isEmpty() ? from : by);
+                    adoptScr(inum(c.get("n")), str(c.get("sc")), str(c.get("pz")), by.isEmpty() ? from : by, hostIn);
                 }
                 Object ho = m.get("hist");
                 if (ho instanceof List) {
@@ -574,7 +621,7 @@ public class BattleRoom {
                 break;
             }
             case "scr":
-                adoptScr(inum(m.get("n")), str(m.get("sc")), str(m.get("pz")), from);
+                adoptScr(inum(m.get("n")), str(m.get("sc")), str(m.get("pz")), from, str(m.get("host")));
                 break;
             case "res": {
                 int n = inum(m.get("n"));
@@ -728,6 +775,7 @@ public class BattleRoom {
             row.id = pid;
             row.name = nameOf(pid);
             row.me = me;
+            row.host = pid.equals(hostNow());
             row.away = away;
             Integer wv = wins.get(pid);
             row.wins = wv == null ? 0 : wv;
@@ -806,13 +854,17 @@ public class BattleRoom {
                 send(m);
             }
             if (cur == null) {
-                if (t - lastHello >= HELLO_MS) sendHello();
-                if (t - openedAt >= START_MS) propose(1);
+                if (creator) {
+                    propose(1, null); // I made this room: I start it
+                } else {
+                    if (t - lastHello >= HELLO_MS) sendHello();
+                    if (t - openedAt >= START_MS && !missing) missing = true; // nobody answered: no such room
+                }
             }
         }
         syncMy();
         List<String> ids = presentIds();
-        if (cur != null && my.n == cur.n && "done".equals(my.st) && ids.size() >= 2 && allDone() && ids.get(0).equals(id)) {
+        if (cur != null && my.n == cur.n && "done".equals(my.st) && ids.size() >= 2 && allDone() && isHost()) {
             if (autoAt == 0) {
                 autoAt = t + AUTO_MS;
             } else if (t >= autoAt) {

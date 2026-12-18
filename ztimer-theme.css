@@ -1700,64 +1700,69 @@ html.zt-noanim *,html.zt-noanim *::before,html.zt-noanim *::after{transition-dur
 .zpv-scr{font-weight:600;white-space:nowrap}
 
 /* ---- battle rooms ----
-   Corner rule: inner radius = outer radius - padding. Cards are 22px with 10px padding, so everything inside them is 12px. */
-.zbt{display:flex;flex-direction:column;gap:12px;max-width:560px;margin:0 auto;padding:4px 0 24px}
-.zbt .zbt-card{border-radius:22px;padding:10px;margin:0;display:flex;flex-direction:column;gap:8px}
+   The screen is the timer: scramble at the top, big time in the middle, quick buttons under it. The other cubers are listed below.
+   Corner rule: inner radius = outer radius - padding. Cards are 20px with 8px padding, so what is inside them is 12px. */
+html.zp-battle #zactionbar{display:flex!important;z-index:46!important}
+html.zp-battle #zp-battle .zp-head{display:none}
+html.zp-battle #zp-battle{padding-top:calc(72px + env(safe-area-inset-top,0px))}
+html.zp-battle .za-bt,html.zp-battle .za-cases,html.zp-battle .za-hist,html.zp-battle .za-scope,html.zp-battle .za-catbtn,html.zp-battle .za-wca{display:none!important}
+html.zp-battle .za-input{display:flex!important}
+html.zp-battle .za-name::after{display:none}
+html.zp-battle .za-title{cursor:default}
+.zbt{display:flex;flex-direction:column;gap:12px;max-width:620px;margin:0 auto;padding:0 0 96px}
+.zbt .zbt-card{border-radius:20px;padding:8px;margin:0;display:flex;flex-direction:column;gap:8px}
 .zbt-card h3{margin:0;padding:6px 8px 2px}
 .zbt-sub{margin:0;padding:0 8px;font-size:13px;color:var(--zt-muted);line-height:1.4}
 .zbt-hint{margin:0;padding:0 8px;font-size:12px;color:var(--zt-muted);line-height:1.35}
-.zbt-warn{margin:0;font-size:13px;font-weight:600;color:#d1404f}
+.zbt-warn{font-weight:600;color:#d1404f}
+.zbt-who{padding:0 8px;font-size:24px;font-weight:800}
 .zbt-lab{padding:0 8px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--zt-link);margin-top:2px}
-.zbt-in{width:100%;box-sizing:border-box;background:var(--zt-surface2);color:var(--zt-ink);border:2px solid transparent;border-radius:12px;padding:11px 12px;font:inherit;font-size:16px;font-weight:600;transition:border-color .18s ease,box-shadow .18s ease}
-.zbt .zbt-in,.zbt input.zbt-in,.zbt select.zbt-in{width:100%!important;height:auto!important;min-height:46px;box-sizing:border-box!important;margin:0!important;background-color:var(--zt-surface2)!important;color:var(--zt-ink)!important;border:2px solid transparent!important;border-radius:12px!important;padding:11px 12px!important;font:inherit;font-size:16px!important;font-weight:600}
-.zbt .zbt-in:focus{border-color:var(--zt-link)!important}
+.zbt .zbt-in,.zbt input.zbt-in,.zbt select.zbt-in{width:100%!important;height:auto!important;min-height:46px;box-sizing:border-box!important;margin:0!important;background-color:var(--zt-surface2)!important;color:var(--zt-ink)!important;border:2px solid transparent!important;border-radius:12px!important;padding:11px 12px!important;font:inherit;font-size:16px!important;font-weight:600;transition:border-color .18s ease,box-shadow .18s ease}
+.zbt .zbt-in:focus{border-color:var(--zt-link)!important;outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--zt-link) 22%,transparent)}
 .zbt input.zbt-in:not(.zbt-code){text-align:left!important}
-.zbt .zbt-code{text-align:center!important}
-.zbt select.zbt-in{display:block!important;max-width:none!important;min-width:100%!important}
-.zbt .zbt-codewrap .zbt-in{flex:1;min-width:0;width:auto!important}
-.zbt-in:focus{outline:none;border-color:var(--zt-link);box-shadow:0 0 0 3px color-mix(in srgb,var(--zt-link) 22%,transparent)}
-select.zbt-in{appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 20px) 52%,calc(100% - 14px) 52%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px}
-.zbt-codewrap{display:flex;gap:8px;align-items:stretch}
-.zbt-code{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.28em;text-align:center;font-size:20px}
-.zbt-dice{flex:none;width:48px;border:0;border-radius:12px;background:var(--zt-surface2);color:var(--zt-ink);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .12s ease,background-color .18s ease}
-.zbt-dice .zi{width:22px;height:22px}
-.zbt-dice:active{transform:scale(.94)}
+.zbt .zbt-code{text-align:center!important;text-transform:uppercase;letter-spacing:.28em;font-size:20px!important}
+.zbt select.zbt-in{display:block!important;max-width:none!important;min-width:100%!important;appearance:none;-webkit-appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 20px) 52%,calc(100% - 14px) 52%;background-size:6px 6px;background-repeat:no-repeat;padding-right:36px!important}
 .zbt-btn{border:0;border-radius:12px;padding:12px 16px;font:inherit;font-size:15px;font-weight:700;background:var(--zt-surface2);color:var(--zt-ink);cursor:pointer;transition:transform .12s ease,background-color .18s ease,opacity .18s ease}
 .zbt-btn:active{transform:scale(.97)}
 .zbt-btn.pri{background:var(--zt-link);color:var(--zt-onlink)}
 .zbt-btn.on{background:#e0455a;color:#fff}
-.zbt-btn.ghost{background:transparent;color:var(--zt-muted)}
-.zbt-row{display:flex;gap:8px}.zbt-row .zbt-btn{flex:1}
-.zbt-headrow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
-.zbt-headtxt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
-.zbt-headtxt .zbt-lab{margin:0}
-.zbt-code-big{font-size:32px;font-weight:800;letter-spacing:.1em;line-height:1.1;padding:0 8px;overflow-wrap:anywhere}
-.zbt-headsub{padding:0 8px;font-size:13px;color:var(--zt-muted)}
-.zbt .zbt-btn.zbt-leave{flex:none;width:auto;padding:8px 14px;font-size:13px;margin-top:2px}
-.zbt-net{margin:0 8px;font-size:12px;font-weight:600;color:var(--zt-muted);padding-left:14px;position:relative}
-.zbt-net::before{content:"";position:absolute;left:0;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--zt-muted)}
-.zbt-net.ok::before{background:#2fb35b}.zbt-net.bad{color:#d1404f}.zbt-net.bad::before{background:#d1404f}
-.zbt-scr{padding:2px 8px 6px;font-size:19px;font-weight:600;line-height:1.45;text-align:center;word-spacing:.15em;white-space:pre-wrap;overflow-wrap:anywhere}
-.zbt-card.flash{animation:zbtflash .6s ease}
-@keyframes zbtflash{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--zt-link) 55%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
-.zbt-pad{border-radius:22px;background:var(--zt-surface);border:2px solid var(--zt-line);min-height:200px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px;text-align:center;user-select:none;-webkit-user-select:none;touch-action:none;cursor:pointer;transition:background-color .2s ease,border-color .2s ease,transform .12s ease}
-.zbt-pad:active{transform:scale(.995)}
-.zbt-pad .zbt-time{font-size:64px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.zbt-btn.sm{padding:7px 12px;font-size:13px;border-radius:12px;background:var(--zt-surface);box-shadow:0 1px 4px rgba(0,0,60,.15)}
+/* top of the room */
+.zbt-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.zbt-roomline{display:flex;align-items:baseline;gap:10px;min-width:0}
+.zbt-code-big{font-size:20px;font-weight:800;letter-spacing:.12em}
+.zbt-roomsub{font-size:13px;color:var(--zt-muted)}
+.zbt-tools{display:flex;gap:6px}
+.zbt-net{text-align:center;font-size:12px;font-weight:600;color:var(--zt-muted)}
+.zbt-net.bad{color:#d1404f}
+/* the scramble: as on the timer */
+.zbt-scr{text-align:center;font-weight:600;line-height:1.3;padding:4px 6px;white-space:pre-wrap;overflow-wrap:anywhere;word-spacing:.12em;border-radius:20px;transition:box-shadow .3s ease}
+.zbt-scr.bg{background:var(--zt-surface);padding:12px 14px;box-shadow:0 1px 6px rgba(0,0,60,.12)}
+.zbt-scr.flash{animation:zbtflash .6s ease}
+@keyframes zbtflash{0%{opacity:.35}100%{opacity:1}}
+/* the time: the big area is the button, like the timer */
+.zbt-pad{min-height:min(40vh,300px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;user-select:none;-webkit-user-select:none;touch-action:none;cursor:pointer;border-radius:20px}
+.zbt-pad .zbt-time{font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;font-family:'Quicksand','Segoe UI',Roboto,Arial,sans-serif;color:var(--zt-lcd,var(--zt-fg));text-shadow:var(--zt-shadow);transition:color .15s ease}
 .zbt-pad .zbt-msg{font-size:14px;color:var(--zt-muted);min-height:18px}
-.zbt-pad.hold{background:color-mix(in srgb,#e0455a 22%,var(--zt-surface));border-color:#e0455a}
-.zbt-pad.armed{background:color-mix(in srgb,#2fb35b 26%,var(--zt-surface));border-color:#2fb35b}
-.zbt-pad.run{border-color:var(--zt-link)}
-.zbt-pad.wait,.zbt-pad.done{cursor:default}.zbt-pad.wait .zbt-time{color:var(--zt-muted)}
-.zbt-act{display:flex;gap:8px;flex-wrap:wrap}.zbt-act .zbt-btn{flex:1;white-space:nowrap}.zbt-act .zbt-btn.pri{flex:2 1 100%}
-.zbt-act.zbt-hide{display:none}
-.zbt-auto{text-align:center;font-size:13px;font-weight:600;color:var(--zt-muted);height:0;overflow:hidden;opacity:0;transition:opacity .2s ease,height .2s ease}
-.zbt-auto.on{height:18px;opacity:1}
+.zbt-pad.hold .zbt-time{color:#e0455a}
+.zbt-pad.armed .zbt-time{color:#2fb35b}
+.zbt-pad.wait,.zbt-pad.done{cursor:default}
+.zbt-pad.wait .zbt-time{opacity:.5}
+.zbt-typed{align-self:center;width:min(320px,90%);box-sizing:border-box;text-align:center;font:inherit;font-size:18px;font-weight:600;padding:10px 12px;border-radius:12px;border:2px solid transparent;background:var(--zt-surface2);color:var(--zt-ink)}
+.zbt-typed:focus{outline:none;border-color:var(--zt-link)}
+.zbt-quick{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.zbt-quick .zbt-btn{width:auto!important;flex:1 1 40%;max-width:200px;padding:10px 18px}
+.zbt-quick .zbt-btn.pri{flex:1 1 100%;max-width:404px}
+.zbt-auto{text-align:center;font-size:13px;font-weight:600;color:var(--zt-muted);min-height:0;transition:opacity .2s ease}
+.zbt-auto:empty{display:none}
+/* the others */
 .zbt-table{display:flex;flex-direction:column;gap:2px}
 .zbt-tr{display:grid;grid-template-columns:22px minmax(0,1fr) 38px 92px 72px;align-items:center;gap:6px;padding:8px;border-radius:12px;font-size:14px;transition:background-color .2s ease}
 .zbt-tr.me{background:color-mix(in srgb,var(--zt-link) 14%,transparent)}
 .zbt-tr.away{opacity:.5}
 .zbt-th{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--zt-muted);padding-top:2px;padding-bottom:2px}
 .zbt-c-name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zbt-host{font-style:normal;font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--zt-link);color:var(--zt-onlink);vertical-align:1px}
 .zbt-c-w,.zbt-c-t{text-align:right;font-variant-numeric:tabular-nums}.zbt-c-t{font-weight:700}.zbt-c-t.old{font-weight:500;color:var(--zt-muted)}
 .zbt-c-s{font-size:12px;color:var(--zt-muted)}
 .zbt-c-s.st-solving{color:var(--zt-link);font-weight:700;animation:zbtpulse 1.2s ease-in-out infinite}
@@ -1771,4 +1776,30 @@ select.zbt-in{appearance:none;-webkit-appearance:none;background-image:linear-gr
 .zbt-chip{padding:2px 8px;border-radius:8px;background:var(--zt-surface2);font-variant-numeric:tabular-nums}
 .zbt-chip.first{background:color-mix(in srgb,#2fb35b 24%,var(--zt-surface2));font-weight:700}
 .zbt-chip.me{box-shadow:inset 0 0 0 1px var(--zt-link)}
-@media(prefers-reduced-motion:reduce){.zbt-btn,.zbt-pad,.zbt-in,.zbt-dice,.zbt-tr,.zbt-auto{transition:none}.zbt-card.flash,.zbt-c-s.st-solving{animation:none}}
+@media(prefers-reduced-motion:reduce){.zbt-btn,.zbt-in,.zbt-tr,.zbt-auto,.zbt-pad .zbt-time{transition:none}.zbt-scr.flash,.zbt-c-s.st-solving{animation:none}}
+
+/* ---- live timer preview on the Appearance page ----
+   Corner rule: card 20px with 8px padding, so the screen inside is 12px. */
+.zlive{position:sticky;top:0;z-index:6;margin:0 0 12px;padding:8px;border-radius:20px;background:var(--zt-surface);box-shadow:0 4px 16px rgba(0,0,60,.22)}
+.zlive-h{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;color:var(--zt-ink);font:inherit;padding:2px 6px 6px;cursor:pointer;text-align:left}
+.zlive-h b{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--zt-link)}
+.zlive-h span{flex:1;font-size:12px;color:var(--zt-muted)}
+.zlive-h .zchev{transform:rotate(-90deg);transition:transform .2s ease}
+.zlive.shut .zlive-h .zchev{transform:rotate(90deg)}
+.zlive.shut .zlive-screen{display:none}
+.zlive.shut .zlive-h{padding-bottom:2px}
+.zlive-screen{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px;border-radius:12px;background:var(--zt-surface2);color:var(--zt-fg,var(--zt-ink));overflow:hidden;max-height:min(34vh,300px)}
+.zlive-scr{text-align:center;font-weight:600;line-height:1.3;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:2px 8px;border-radius:8px;transition:font-size .15s ease}
+.zlive-scr.bg{background:var(--zt-surface);box-shadow:0 1px 4px rgba(0,0,60,.15);padding:6px 10px}
+.zlive-time{font-weight:700;line-height:1.05;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--zt-lcd,var(--zt-fg));transition:font-size .15s ease}
+.zlive-small{font-size:.7em}
+.zlive-stats,.zlive-rec{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 10px;font-size:11px;color:var(--zt-muted);font-variant-numeric:tabular-nums}
+.zlive-rec span{padding:1px 6px;border-radius:6px;background:var(--zt-surface)}
+.zlive-quick{display:flex;gap:4px;font-size:10px;font-weight:700}
+.zlive-quick span{padding:3px 8px;border-radius:8px;background:var(--zt-surface)}
+.zlive-quick.big span{padding:6px 12px;font-size:12px}
+.zlive-tabs{display:flex;gap:14px;padding-top:2px}.zlive-tabs i{width:10px;height:10px;border-radius:50%;background:var(--zt-muted);opacity:.55}
+.zlive .off{display:none!important}
+.zlive .hl{animation:zlivehl .8s ease}
+@keyframes zlivehl{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--zt-link) 70%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+@media(prefers-reduced-motion:reduce){.zlive .hl{animation:none}.zlive-scr,.zlive-time{transition:none}}

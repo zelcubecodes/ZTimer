@@ -1129,6 +1129,7 @@
     return $('<button class="za-btn"></button>').attr({ title: title, 'aria-label': title }).append(icon(ic)).on('click', fn);
   }
   function updateBar() {
+    if (current === 'battle' && window.ZT_BATTLE) { var bt = ZT_BATTLE.barText(); actionbar.find('.za-name').text(bt[0]); actionbar.find('.za-cat').text(bt[1]); actionbar.find('.za-input').toggleClass('on', String(kernel.getProp('input')) !== 't'); return; }
     var c = currentPuzzle();
     actionbar.find('.za-name').text(mode === 'trainer' ? 'Training ' + c.name : c.name); actionbar.find('.za-cat').text(c.cat);
     actionbar.find('.za-input').toggleClass('on', String(kernel.getProp('input')) !== 't');
@@ -1498,13 +1499,13 @@
      They are not shown. Remove a key from this list to show its row again when the customisation overhaul brings them back. */
   var DORMANT = { scrSize: 1, scrAlign: 1, scrMono: 1, imgSize: 1 };
   function kSw(key, title, sum) { return { key: key, t: 'sw', title: title, sum: sum, get: function () { return !!kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
-  function zSw(key, title, sum) { return { t: 'sw', title: title, sum: sum, get: function () { return !!zs(key); }, set: function (v) { zsSet(key, v); } }; }
+  function zSw(key, title, sum) { return { key: key, t: 'sw', title: title, sum: sum, get: function () { return !!zs(key); }, set: function (v) { zsSet(key, v); } }; }
   function cSw(title, sum, get, set) { return { t: 'sw', title: title, sum: sum, get: get, set: set }; }
   function kNum(key, title, sum, min, max) { return { key: key, t: 'num', title: title, sum: sum, min: min, max: max, get: function () { return +kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
   function kSel(key, title, sum, opts) { return { key: key, t: 'sel', title: title, sum: sum, opts: opts, get: function () { return kernel.getProp(key); }, set: function (v) { kernel.setProp(key, v); }, has: function () { return !DORMANT[key] && kernel.getProp(key) !== undefined; } }; }
-  function zSel(key, title, sum, opts) { return { t: 'sel', title: title, sum: sum, opts: opts, get: function () { return zs(key); }, set: function (v) { zsSet(key, v); } }; }
+  function zSel(key, title, sum, opts) { return { key: key, t: 'sel', title: title, sum: sum, opts: opts, get: function () { return zs(key); }, set: function (v) { zsSet(key, v); } }; }
   function zNumK(key, title, sum, min, max) { var r = zNum(key, title, sum, min, max); r.key = key; return r; }
-  function zNum(key, title, sum, min, max) { return { t: 'num', title: title, sum: sum, min: min, max: max, get: function () { return +zs(key); }, set: function (v) { zsSet(key, v); } }; }
+  function zNum(key, title, sum, min, max) { return { key: key, t: 'num', title: title, sum: sum, min: min, max: max, get: function () { return +zs(key); }, set: function (v) { zsSet(key, v); } }; }
   /* average trim, the way the app does it: one row that opens a dialog with a slider and the number of solves each average leaves out */
   function trimPct() { var v = String(kernel.getProp('trim')); if (/^p\d+$/.test(v)) return +v.slice(1); if (v === 'm') return 50; if (v === '1') return 1; return 0; }
   function trimRow() { return { t: 'go', title: 'Average trim', sum: 'Controls the number of best and worst solves excluded from the averages', val: function () { return trimPct() + '%'; }, fn: function () { trimDialog(); } }; }
@@ -1690,29 +1691,44 @@
     d.ov.on('remove', function () { clearInterval(poll); });
     refresh(); poll = setInterval(function () { if (!document.body.contains(d.ov[0])) { clearInterval(poll); return; } var was = box.hasClass('on'); if (was !== connected()) refresh(); }, 1200);
   }
-  /* ---- live preview: a small card that shows a size or look change while it is being made, like the app's pop-up ---- */
-  var previewT = null;
-  function showPreview(key) {
-    var kind = PREVIEW[key]; if (!kind) return;
-    var box = $('#zpreview');
-    if (!box.length) box = $('<div id="zpreview" aria-hidden="true"></div>').appendTo('body');
-    box.empty();
-    if (kind === 'timer') {
-      var size = Math.max(1, Math.min(100, +kernel.getProp('timerSize') || 20)), fam = kernel.getProp('font'), small = !!kernel.getProp('smallADP'),
-        fs = Math.round(14 + size * 1.3), face = { r: 'inherit', Arial: 'Arial, sans-serif', lcd: 'inherit', lcd2: 'inherit', lcd3: 'inherit', lcd4: 'inherit', lcd5: 'inherit', Roboto: 'Roboto, Arial, sans-serif' }[fam] || 'inherit';
-      var t = $('<div class="zpv-time"></div>').css({ fontSize: Math.min(fs, 150) + 'px', fontFamily: face }).html(small ? '12.<span style="font-size:.75em">34</span>' : '12.34');
-      box.append($('<b></b>').text('Timer preview'), t);
-    } else if (kind === 'scramble') {
-      var sc = Math.max(50, Math.min(200, +zs('scrTextSize') || 100)) / 100;
-      box.append($('<b></b>').text('Scramble preview'), $('<div class="zpv-scr"></div>').css('font-size', Math.round(22 * sc) + 'px').text("R U R' U' F2 L D2"));
-    } else if (kind === 'image') {
-      var isz = Math.max(5, Math.min(50, +kernel.getProp('imgSize') || 15)), w = Math.round(30 + isz * 3.2), cols = ['#fff', '#f90', '#2b4', '#e22', '#26e', '#fd2'], net = $('<div class="zpv-net"></div>').css({ width: w + 'px', height: Math.round(w * 0.75) + 'px' });
+  /* ---- live preview: the Appearance page shows the timer screen itself, and it changes as the settings change ---- */
+  var lpv = null;
+  var LIVE_PART = { timerSize: 'time', font: 'time', smallADP: 'time', useMilli: 'time', scrTextSize: 'scr', scrBg: 'scr', imgSize: 'img', showImg: 'img',
+    cStats: 'stats', cMo3: 'stats', cAo1000: 'stats', cBpa5: 'stats', cBpa12: 'stats', cRecent: 'rec', zQuick: 'quick', bigQuick: 'quick', zBar: 'tabs' };
+  function buildLivePreview() {
+    var K = 0.6, box = $('<div class="zlive" aria-hidden="false"></div>'), open = localStorage.ztLiveOpen !== '0';
+    var head = $('<button type="button" class="zlive-h"></button>').append($('<b></b>').text('Preview'), $('<span></span>').text('Your timer, live'), $('<i class="zchev"></i>'));
+    var P = { scr: $('<div class="zlive-scr"></div>'), time: $('<div class="zlive-time"></div>'), img: $('<div class="zlive-img"></div>'), stats: $('<div class="zlive-stats"></div>'),
+      rec: $('<div class="zlive-rec"></div>'), quick: $('<div class="zlive-quick"></div>'), tabs: $('<div class="zlive-tabs"></div>') };
+    var screen = $('<div class="zlive-screen"></div>').append(P.scr, P.time, P.img, P.stats, P.rec, P.quick, P.tabs);
+    box.append(head, screen).toggleClass('shut', !open);
+    head.on('click', function () { var o = box.hasClass('shut'); box.toggleClass('shut', !o); try { localStorage.ztLiveOpen = o ? '1' : '0'; } catch (e) {} });
+    function flag(k) { try { return !!kernel.getProp(k); } catch (e) { return false; } }
+    function update(key) {
+      var scale = Math.max(50, Math.min(200, +zs('scrTextSize') || 100)) / 100, size = Math.max(1, Math.min(100, +kernel.getProp('timerSize') || 20)), fam = kernel.getProp('font');
+      var face = { r: 'inherit', Arial: 'Arial, sans-serif', lcd: "'Courier New', monospace", lcd2: "'Courier New', monospace", lcd3: "'Courier New', monospace", lcd4: "'Courier New', monospace", lcd5: "'Courier New', monospace", Roboto: 'Roboto, Arial, sans-serif' }[fam] || 'inherit';
+      var cur = ''; try { cur = ($('#scrambleTxt').text() || '').trim(); } catch (e) {}
+      if (!cur || cur.length > 90) cur = "R U R' U' F2 L D2 B' R2 U2 F";
+      P.scr.text(cur).css('font-size', Math.max(9, Math.round(22 * scale * K)) + 'px').toggleClass('bg', !!zs('scrBg'));
+      var ms3 = !!kernel.getProp('useMilli'), small = !!kernel.getProp('smallADP'), dec = ms3 ? '345' : '34';
+      P.time.css({ fontSize: Math.max(22, Math.min(150, Math.round((14 + size * 1.3) * K))) + 'px', fontFamily: face }).html(small ? '12.<span class="zlive-small">' + dec + '</span>' : '12.' + dec);
+      var isz = Math.max(5, Math.min(50, +kernel.getProp('imgSize') || 15)), w = Math.round((30 + isz * 3.2) * K), cols = ['#fff', '#f90', '#2b4', '#e22', '#26e', '#fd2'];
+      P.img.empty().toggleClass('off', !zs('showImg'));
+      var net = $('<div class="zpv-net"></div>').css({ width: w + 'px', height: Math.round(w * 0.75) + 'px' }).appendTo(P.img);
       for (var f = 0; f < 12; f++) $('<i></i>').css('background', cols[(f * 5 + (f >> 2)) % 6]).appendTo(net);
-      box.append($('<b></b>').text('Image preview'), net);
+      var st = [];
+      if (zs('cStats')) { st.push('ao5 11.82'); st.push('ao12 12.40'); if (zs('cMo3')) st.push('mo3 12.01'); if (zs('cAo1000')) st.push('ao1000 13.10'); if (zs('cBpa5')) st.push('bpa5 10.95'); if (zs('cBpa12')) st.push('bpa12 11.60'); }
+      P.stats.empty().toggleClass('off', !st.length); st.forEach(function (t) { $('<span></span>').text(t).appendTo(P.stats); });
+      P.rec.empty().toggleClass('off', !zs('cRecent')); ['12.34', '11.98', '13.07', '10.89'].forEach(function (t) { $('<span></span>').text(t).appendTo(P.rec); });
+      P.quick.empty().toggleClass('off', !flag('zQuick')).toggleClass('big', !!zs('bigQuick')); ['Delete', 'Retry', 'DNF', '+2', 'Comment'].forEach(function (t) { $('<span></span>').text(t).appendTo(P.quick); });
+      P.tabs.empty().toggleClass('off', !flag('zBar')); for (var i = 0; i < 5; i++) $('<i></i>').appendTo(P.tabs);
+      var part = key && LIVE_PART[key]; if (part && P[part]) { P[part].removeClass('hl'); void P[part][0].offsetWidth; P[part].addClass('hl'); }
     }
-    box.addClass('show'); clearTimeout(previewT); previewT = setTimeout(function () { box.removeClass('show'); }, 1800);
+    update();
+    return { box: box, update: update };
   }
-  var PREVIEW = { timerSize: 'timer', font: 'timer', smallADP: 'timer', imgSize: 'image', scrTextSize: 'scramble' };
+  function livePreview(key) { if (lpv && lpv.box.closest('body').length) { try { lpv.update(key); } catch (e) {} } }
+  function showPreview(key) { livePreview(key); }
   function appRow(r, p) {
     var row = $('<div class="zopt"></div>'), text = $('<div class="zo-t"></div>').append($('<b></b>').text(r.title));
     if (r.sum) text.append($('<span></span>').text(r.sum));
@@ -1724,20 +1740,20 @@
     if (r.t === 'go') { row.addClass('go').on('click', function () { if (off) return; if (typeof r.fn === 'string') optGo(r.fn); else r.fn(); }); if (r.val) row.append($('<span class="zo-val"></span>').text(r.val())); row.append('<i class="zchev"></i>'); return row; }
     if (r.t === 'sw') {
       var on = !!r.get(), sw = $('<button class="zsw" role="switch"></button>').toggleClass('on', on).attr('aria-checked', on).prop('disabled', off).append('<i></i>');
-      row.addClass('tap').on('click', function () { if (off) return; var v = !r.get(); r.set(v); sw.toggleClass('on', v).attr('aria-checked', v); again(); if (r.key) showPreview(r.key); }); row.append(sw);
+      row.addClass('tap').on('click', function () { if (off) return; var v = !r.get(); r.set(v); sw.toggleClass('on', v).attr('aria-checked', v); again(); livePreview(r.key); }); row.append(sw);
     } else if (r.t === 'sel') {
       var s2 = $('<select class="zosel"></select>').prop('disabled', off), idx = 0, cur = r.get();
       r.opts.forEach(function (c, k) { $('<option></option>').val(k).text(c[1]).appendTo(s2); if (String(c[0]) === String(cur)) idx = k; });
-      s2.val(idx).on('change', function () { r.set(r.opts[+this.value][0]); again(); if (r.key) showPreview(r.key); }); row.append(s2);
+      s2.val(idx).on('change', function () { r.set(r.opts[+this.value][0]); again(); livePreview(r.key); }); row.append(s2);
     } else if (r.t === 'num') {
       /* type the number you want, like the app */
       var inp = $('<input type="number" class="zonum" inputmode="numeric">').attr({ min: r.min, max: r.max, step: 1 }).val(r.get()).prop('disabled', off);
       function commit() {
         var v = parseInt(inp.val(), 10); if (isNaN(v)) v = r.get();
         v = Math.max(r.min, Math.min(r.max, v)); inp.val(v);
-        if (v !== r.get()) { r.set(v); if (r.key) showPreview(r.key); }
+        if (v !== r.get()) { r.set(v); livePreview(r.key); }
       }
-      inp.on('input', function () { var v = parseInt(this.value, 10); if (!isNaN(v) && v >= r.min && v <= r.max) { r.set(v); if (r.key) showPreview(r.key); } })
+      inp.on('input', function () { var v = parseInt(this.value, 10); if (!isNaN(v) && v >= r.min && v <= r.max) { r.set(v); livePreview(r.key); } })
         .on('change blur', function () { commit(); lastSig = ''; }).on('keydown', function (e) { if (e.which === 13) { commit(); this.blur(); again(); } }).on('click', function (e) { e.stopPropagation(); });
       row.addClass('numtype').append(inp);
     }
@@ -1803,14 +1819,16 @@
         card.append(row);
       });
     }
+    lpv = null;
+    function addLive(host) { if (sec && sec[0] === 'look') { lpv = buildLivePreview(); host.append(lpv.box); } }
     var top = $('<div class="zset-top"></div>').appendTo(body);
     if (wide) {
       top.append(searchBox());
       var grid = $('<div class="zset-grid"></div>').appendTo(body), side = $('<div class="zset-side"></div>').appendTo(grid), main = $('<div class="zset-main"></div>').appendTo(grid);
       sectionList(side);
-      if (q) results(main); else { main.append($('<h2 class="zset-h"></h2>').text(sec[1]), $('<p class="zset-d"></p>').text(sec[3])); sec[4].forEach(function (g) { addGroup(main, g[0], g[1]); }); }
+      if (q) results(main); else { main.append($('<h2 class="zset-h"></h2>').text(sec[1]), $('<p class="zset-d"></p>').text(sec[3])); addLive(main); sec[4].forEach(function (g) { addGroup(main, g[0], g[1]); }); }
     } else if (q) { top.append(searchBox()); results(body); }
-    else if (sec) { sec[4].forEach(function (g) { addGroup(body, g[0], g[1]); }); }
+    else if (sec) { addLive(body); sec[4].forEach(function (g) { addGroup(body, g[0], g[1]); }); }
     else { top.append(searchBox()); sectionList(body); }
     body.append($('<p class="zp-note"></p>').text('ZTimer Web is free software (GPL-3.0), based on csTimer.'));
   }
@@ -2447,8 +2465,8 @@
     if (screen) enterMode(id, done);
     bar.find('.ztab').each(function () { $(this).toggleClass('on', $(this).data('p') === (id === 'trainerpick' ? 'trainer' : id)); });
     clearInterval(timerId); timerId = null;
-    $('html').toggleClass('zpage-open', !screen).toggleClass('zp-bar', id === 'solves' || id === 'stats' || id === 'wca').toggleClass('zp-wca', id === 'wca');
-    if (id === 'solves' || id === 'stats' || id === 'wca') updateBar();
+    $('html').toggleClass('zpage-open', !screen).toggleClass('zp-bar', id === 'solves' || id === 'stats' || id === 'wca').toggleClass('zp-wca', id === 'wca').toggleClass('zp-battle', id === 'battle');
+    if (id === 'solves' || id === 'stats' || id === 'wca' || id === 'battle') updateBar();
     closeDrawer();
     if (screen) { root.hide(); lastSig = ''; updateBar(); updateCorners(); prevId = id; return; }
     kernel.hideDialog();
@@ -2546,7 +2564,8 @@
     setupExtras();
     /* a small door for ztimer-battle.js: the pieces of this file it needs, and nothing else */
     window.ZT_UI = {
-      icon: icon, toast: toast, show: show, holdMs: HOLD_MS,
+      icon: icon, toast: toast, show: show, holdMs: HOLD_MS, appDialog: appDialog, updateBar: function () { updateBar(); },
+      scrScale: function () { return Math.max(50, Math.min(200, +zs('scrTextSize') || 100)) / 100; }, scrBg: function () { return !!zs('scrBg'); },
       scrType: function () { try { return kernel.getProp('scrType'); } catch (e) { return ''; } },
       puzzleName: function () { try { var q = $('#scrambleDiv select'); return q.eq(1).find('option:selected').text() || q.first().find('option:selected').text() || 'Puzzle'; } catch (e) { return 'Puzzle'; } },
       /* asks csTimer for a fresh scramble and hands over its text (the same scramble type the timer page uses) */
@@ -2583,7 +2602,7 @@
       barBtn('keyboard', 'How times are entered', openInputDialog).addClass('za-input'),
       barBtn('trainer', 'Timer or trainer solves', toggleScope).addClass('za-scope'),
       $('<div class="za-title" role="button" tabindex="0"></div>').append($('<b class="za-name"></b>'), $('<span class="za-cat"></span>'))
-        .on('click', function () { if (mode === 'trainer') openTrainerDialog(); else show('puzzles'); }),
+        .on('click', function () { if (current === 'battle') return; if (mode === 'trainer') openTrainerDialog(); else show('puzzles'); }),
       $('<div class="za-wca"></div>'),
       barBtn('checklist', 'Choose cases', function () { var s = findSet(kernel.getProp('scrType')); if (s && caseData(s[1])) { trSet = s; trSel = null; show('trainerpick'); } }).addClass('za-cases'),
       barBtn('hourglass', 'Archived solves', toggleArch).addClass('za-hist'),
