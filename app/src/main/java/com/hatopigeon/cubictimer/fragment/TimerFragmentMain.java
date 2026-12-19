@@ -1298,7 +1298,9 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
             fade(navButtonCategory, !wca);
             View spinnerArrow = mToolbar.findViewById(R.id.spinnerIcon);
             if (spinnerArrow != null) spinnerArrow.setVisibility(battle ? View.GONE : View.VISIBLE);
-            navButtonCategory.setImageResource(battle ? R.drawable.ic_outline_more_vert_18px : R.drawable.ic_outline_category_24);
+            if (navButtonCategory instanceof android.widget.ImageView) {
+                ((android.widget.ImageView) navButtonCategory).setImageResource(battle ? R.drawable.ic_outline_more_vert_18px : R.drawable.ic_outline_category_24);
+            }
             fade(navButtonCases, trainer && TrainerSets.hasChoosableCases(trainerSubset));
             if (wca) {
                 bindWcaSwitch();

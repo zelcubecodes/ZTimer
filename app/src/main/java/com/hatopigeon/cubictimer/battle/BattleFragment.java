@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.media.ToneGenerator;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -32,9 +33,11 @@ import androidx.preference.PreferenceManager;
 import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.CubicTimer;
 import com.hatopigeon.cubictimer.fragment.TimerFragmentMain;
+import com.hatopigeon.cubictimer.items.Solve;
 import com.hatopigeon.cubictimer.layout.ChronometerMilli;
 import com.hatopigeon.cubictimer.sync.SyncDialog;
 import com.hatopigeon.cubictimer.sync.SyncManager;
+import com.hatopigeon.cubictimer.utils.CountdownWarning;
 import com.hatopigeon.cubictimer.utils.Prefs;
 import com.hatopigeon.cubictimer.utils.PuzzleUtils;
 import com.hatopigeon.cubictimer.utils.ScrambleGenerator;
@@ -97,7 +100,9 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private ImageView vImg;
     private View vScrNext;
     private LinearLayout vAct, vTable, vHist, vHistCard;
-    private TextView bP2, bDnf, bNext;
+    private TextView bRedo, bP2, bDnf, bSave, bNext;
+    private String savedKey = "";
+    private CountdownWarning warn1, warn2;
     private String sigRows = "", sigHist = "", lastScr = "";
 
     private final ExternalTimerBridge.Sink externalSink = this::onExternal;
@@ -171,6 +176,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         main.removeCallbacks(holdArm);
         main.removeCallbacks(inspectTick);
         main.removeCallbacks(inspectTick);
+        cancelWarnings();
         ExternalTimerBridge.unregister(externalSink);
         touching = false;
         content = null;
@@ -309,6 +315,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         main.removeCallbacks(ticker);
         main.removeCallbacks(holdArm);
         main.removeCallbacks(inspectTick);
+        cancelWarnings();
         if (room != null) {
             room.close();
             room = null;
@@ -512,7 +519,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private void clearRoomViews() {
         chrono = null;
         vNet = vScrText = vMsg = vAuto = null;
-        bP2 = bDnf = bNext = null;
+        bRedo = bP2 = bDnf = bSave = bNext = null;
         vTyped = null;
         vImg = null;
         vScrNext = null;
@@ -602,6 +609,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             long over = (SystemClock.elapsedRealtime() - inspectStart) / 1000 - inspectionSeconds();
             if (over >= 2) { // more than two seconds late: DNF, like the Timer
                 inspecting = false;
+                cancelWarnings();
                 chrono.setHighlighted(false);
                 chrono.setText("DNF");
                 room.inspectionDnf();
@@ -613,8 +621,42 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         }
     };
 
+    /** The same 8 and 12 second alerts (vibration, beep or voice) as the Timer, from the same settings. */
+    private void startWarnings() {
+        cancelWarnings();
+        if (!Prefs.getBoolean(R.string.pk_inspection_alert_enabled, false)) return;
+        final int t = inspectionSeconds();
+        String vibration = getString(R.string.pk_inspection_alert_vibration);
+        String sound = getString(R.string.pk_inspection_alert_sound);
+        String type = Prefs.getString(R.string.pk_inspection_alert_type, vibration);
+        boolean vib = !type.equals(sound);
+        boolean snd = !type.equals(vibration);
+        String voicePref = Prefs.getString(R.string.pk_inspection_voice, getString(R.string.pk_inspection_voice_none));
+        boolean male = voicePref.equals(getString(R.string.pk_inspection_voice_male));
+        boolean female = voicePref.equals(getString(R.string.pk_inspection_voice_female));
+        int voice8 = male ? R.raw.voice_male_8 : (female ? R.raw.voice_female_8 : 0);
+        int voice12 = male ? R.raw.voice_male_12 : (female ? R.raw.voice_female_12 : 0);
+        boolean hasVoice = voice8 != 0;
+        warn1 = new CountdownWarning.Builder(t == 15 ? 8 : (int) (t * 0.5f))
+                .withVibrate(vib).withTone(snd && !hasVoice).voice(voice8)
+                .toneCode(ToneGenerator.TONE_CDMA_NETWORK_BUSY_ONE_SHOT).toneDuration(400).vibrateDuration(300).build();
+        warn2 = new CountdownWarning.Builder(t == 15 ? 12 : (int) (t * 0.8f))
+                .withVibrate(vib).withTone(snd && !hasVoice).voice(voice12)
+                .toneCode(ToneGenerator.TONE_CDMA_NETWORK_BUSY).toneDuration(800).vibrateDuration(600).build();
+        warn1.start();
+        warn2.start();
+    }
+
+    private void cancelWarnings() {
+        if (warn1 != null) warn1.cancel();
+        if (warn2 != null) warn2.cancel();
+        warn1 = null;
+        warn2 = null;
+    }
+
     private void startInspection() {
         if (room == null || !room.startInspection()) return;
+        startWarnings();
         inspecting = true;
         inspectStart = SystemClock.elapsedRealtime();
         chrono.reset();
@@ -630,6 +672,29 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         chrono.setExternalTime(ms);
         chrono.stop();
         chrono.setPenalty(dnf != 0 ? PuzzleUtils.PENALTY_DNF : (p2 != 0 ? PuzzleUtils.PENALTY_PLUSTWO : PuzzleUtils.NO_PENALTY));
+    }
+
+    /** Keeps this time in the Timer's solves, for the room's puzzle, like a normal solve. */
+    private void saveToSession() {
+        if (room == null || !"done".equals(room.my.st)) return;
+        BattleRoom.My my = room.my;
+        BattleRoom.Round rd = room.rounds.get(my.n);
+        if (rd == null) return;
+        String key = my.n + ":" + my.ms + ":" + my.p2 + ":" + my.dnf;
+        if (key.equals(savedKey)) {
+            Toast.makeText(requireContext(), "Already saved", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int penalty = my.dnf != 0 ? PuzzleUtils.PENALTY_DNF : (my.p2 != 0 ? PuzzleUtils.PENALTY_PLUSTWO : PuzzleUtils.NO_PENALTY);
+        long time = my.dnf != 0 ? 0 : my.ms + (my.p2 != 0 ? 2000 : 0); // like the Timer: includes +2, zero for a DNF
+        try {
+            CubicTimer.getDBHandler().addSolve(new Solve(time, rd.pz, "Normal", System.currentTimeMillis(), rd.sc, penalty, "Battle " + room.code, false));
+            savedKey = key;
+            Toast.makeText(requireContext(), "Saved to your Timer solves", Toast.LENGTH_SHORT).show();
+            refresh();
+        } catch (Exception e) {
+            Toast.makeText(requireContext(), "Could not save the time", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void stopSolve() {
@@ -676,6 +741,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         if ("run".equals(r)) {
             long over = inspecting ? (SystemClock.elapsedRealtime() - inspectStart) / 1000 - inspectionSeconds() : -1;
             inspecting = false;
+            cancelWarnings();
             main.removeCallbacks(inspectTick);
             chrono.reset();
             chrono.start();
@@ -702,6 +768,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
                 if (room.extStart(SystemClock.elapsedRealtime())) {
                     long over = inspecting ? (SystemClock.elapsedRealtime() - inspectStart) / 1000 - inspectionSeconds() : -1;
                     inspecting = false;
+                    cancelWarnings();
                     main.removeCallbacks(inspectTick);
                     chrono.setHighlighted(false);
                     chrono.reset();
@@ -823,19 +890,23 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         });
         content.addView(vTyped, gap());
 
-        // ---- +2, DNF, next
+        // ---- quick buttons that are worth having in a room: redo this scramble, +2, DNF, keep the time
         vAct = new LinearLayout(requireContext());
         vAct.setOrientation(LinearLayout.VERTICAL);
         LinearLayout pen = new LinearLayout(requireContext());
         pen.setOrientation(LinearLayout.HORIZONTAL);
+        bRedo = button("Redo", false, v -> {
+            if (room != null && room.redo()) Toast.makeText(requireContext(), "Time cleared. Solve this scramble again.", Toast.LENGTH_SHORT).show();
+        });
         bP2 = button("+2", false, v -> room.penalty("p2"));
         bDnf = button("DNF", false, v -> room.penalty("dnf"));
-        LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        l1.setMargins(0, 0, ui.dp(4), 0);
-        LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        l2.setMargins(ui.dp(4), 0, 0, 0);
-        pen.addView(bP2, l1);
-        pen.addView(bDnf, l2);
+        bSave = button("Save", false, v -> saveToSession());
+        TextView[] quick = {bRedo, bP2, bDnf, bSave};
+        for (int i = 0; i < quick.length; i++) {
+            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            q.setMargins(i == 0 ? 0 : ui.dp(3), 0, i == quick.length - 1 ? 0 : ui.dp(3), 0);
+            pen.addView(quick[i], q);
+        }
         vAct.addView(pen, ui.matchWrap(0, 0, 0, ui.dp(8)));
         bNext = button("Next scramble", true, v -> room.next());
         vAct.addView(bNext, ui.matchWrap(0, 0, 0, 0));
@@ -995,6 +1066,11 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
                 if (!chrono.isStarted()) chrono.reset();
             }
         }
+        if ("idle".equals(st) && !shownKey.isEmpty()) { // a redo: the clock goes back to zero
+            shownKey = "";
+            chrono.setHighlighted(false);
+            if (!chrono.isStarted()) chrono.reset();
+        }
         if ("done".equals(st)) {
             String key = my.n + ":" + my.ms + ":" + my.p2 + ":" + my.dnf;
             if (!key.equals(shownKey)) {
@@ -1024,6 +1100,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         boolean done = "done".equals(st) && !late;
         vAct.setVisibility(done ? View.VISIBLE : View.GONE);
         ui.stylePill(bP2, my.p2 != 0);
+        bSave.setText(savedKey.equals(my.n + ":" + my.ms + ":" + my.p2 + ":" + my.dnf) ? "Saved ✓" : "Save");
         ui.stylePill(bDnf, my.dnf != 0);
         bP2.setText(my.p2 != 0 ? "+2 on" : "+2");
         bDnf.setText(my.dnf != 0 ? "DNF on" : "DNF");

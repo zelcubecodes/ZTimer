@@ -55,10 +55,10 @@
     };
     R.names[R.id] = R.name;
 
-    function blank(n, sc) { return { n: n, sc: sc, st: 'idle', t0: 0, holdAt: 0, ms: 0, p2: 0, dnf: 0, doneAt: 0 }; }
+    function blank(n, sc) { return { n: n, sc: sc, st: 'idle', t0: 0, holdAt: 0, ms: 0, p2: 0, dnf: 0, doneAt: 0, insp: false }; }
     function changed() { if (o.onChange) o.onChange(); }
     function send(m) { m.v = 2; m.from = R.id; m.name = R.name; if (tp && R.link === 'open') { try { tp.send(m); } catch (e) {} } }
-    function myStat() { var s = R.my.st; return s === 'run' ? 'solving' : s === 'done' ? 'solved' : (s === 'hold' || s === 'armed') ? 'inspect' : 'ready'; }
+    function myStat() { var s = R.my.st; return s === 'run' ? 'solving' : s === 'done' ? 'solved' : (s === 'hold' || s === 'armed' || s === 'inspect') ? 'inspect' : 'ready'; }
     function pushStat() { send({ t: 'stat', st: myStat() }); }
     function sendHello() { R.lastHello = now(); send({ t: 'hello' }); }
 
@@ -217,6 +217,12 @@
           if (!r || r.sc !== m.sc) break;
           r.res[m.from] = x; changed(); break;
         }
+        case 'clr': {
+          var cn = int(m.n), cr = R.rounds[cn];
+          p.st = 'ready';
+          if (cr && cr.sc === m.sc) delete cr.res[m.from];
+          changed(); break;
+        }
         case 'stat':
           if (/^(ready|inspect|solving|solved)$/.test(m.st)) p.st = m.st;
           changed(); break;
@@ -233,20 +239,47 @@
     function pressDown(t) {
       var m = R.my;
       if (m.st === 'run') { finish(t); return 'stop'; }
-      if (m.st === 'idle' && R.cur && m.n === R.cur.n) { m.st = 'hold'; m.holdAt = t; pushStat(); changed(); return 'hold'; }
+      if ((m.st === 'idle' || m.st === 'inspect') && R.cur && m.n === R.cur.n) { m.insp = m.st === 'inspect'; m.st = 'hold'; m.holdAt = t; pushStat(); changed(); return 'hold'; }
       return '';
     }
     function arm(t) { var m = R.my; if (m.st === 'hold' && t - m.holdAt >= HOLD_MS - 5) { m.st = 'armed'; changed(); return true; } return false; }
     function release(t) {
       var m = R.my;
       if (m.st === 'armed') { m.st = 'run'; m.t0 = t; pushStat(); changed(); return 'run'; }
-      if (m.st === 'hold') { m.st = 'idle'; pushStat(); changed(); return 'cancel'; }
+      if (m.st === 'hold') { m.st = m.insp ? 'inspect' : 'idle'; pushStat(); changed(); return 'cancel'; }
       return '';
     }
     function finish(t) {
       var m = R.my;
       m.ms = Math.max(0, Math.round(t - m.t0)); m.st = 'done'; m.doneAt = now();
       pushStat(); setMyRes(); changed();
+    }
+    /* inspection, like the timer: the others see "Getting ready" while it runs */
+    function startInspection() {
+      var m = R.my;
+      if (m.st !== 'idle' || !R.cur || m.n !== R.cur.n) return false;
+      m.st = 'inspect'; pushStat(); changed(); return true;
+    }
+    function inspectionDnf() {
+      var m = R.my;
+      if (m.st !== 'inspect' && m.st !== 'hold' && m.st !== 'armed') return false;
+      m.ms = 0; m.dnf = 1; m.p2 = 0; m.st = 'done'; m.doneAt = now(); pushStat(); setMyRes(); changed(); return true;
+    }
+    function setInspectionPlusTwo(on) {
+      var m = R.my;
+      if (m.st !== 'run' && m.st !== 'done') return;
+      m.p2 = on ? 1 : 0; m.dnf = 0;
+      if (m.st === 'done') setMyRes();
+    }
+    /* "Redo": throw my time away and solve this scramble again. The others see it cleared. */
+    function redo() {
+      var m = R.my;
+      if (m.st !== 'done' || !R.cur || m.n !== R.cur.n) return false;
+      var r = R.rounds[m.n];
+      if (r && r.sc === m.sc) delete r.res[R.id];
+      var n = m.n, sc = m.sc;
+      R.my = blank(n, sc); R.autoAt = 0;
+      send({ t: 'clr', n: n, sc: sc }); pushStat(); changed(); return true;
     }
     /* a time typed in (input method "Typing") */
     function enter(ms) {
@@ -357,6 +390,7 @@
 
     R.start = start; R.close = close; R.tick = tick; R.next = next; R.penalty = penalty;
     R.pressDown = pressDown; R.arm = arm; R.release = release; R.standings = standings; R.history = history;
+    R.startInspection = startInspection; R.inspectionDnf = inspectionDnf; R.setInspectionPlusTwo = setInspectionPlusTwo; R.redo = redo;
     R.isHost = isHost; R.hostNow = effectiveHost; R.canNext = canNext; R.changePuzzle = changePuzzle; R.enter = enter;
     R.presentIds = presentIds; R.allDone = allDone; R.autoIn = autoIn; R.waitingFor = waitingFor; R.myStat = myStat;
     R.nameOf = nameOf; R._onMsg = onMsg; R._onLink = onLink; R.myResult = function () { var r = R.cur && roundRes(R.cur.n); return r ? r[R.id] || null : null; };
@@ -423,6 +457,7 @@
   /* ---------------------------------------------------------------- the page */
   var $ = G.$ || G.jQuery;
   var R = null, $root = null, V = null, tickId = null, raf = null, holdT = null, padDown = false, lastScSeen = '', rowsSig = '';
+  var inspecting = false, insT = null, insStart = 0, insSaid = {};
 
   function cfg() { return G.ZT_SYNC_CONFIG || { url: '', key: '' }; }
   function configured() { return !!(cfg().url && cfg().key && !G.ZT_BATTLE_LOCAL); }
@@ -457,6 +492,38 @@
     return Math.max(44, Math.min(150, Math.round(fs)));
   }
   function scrScale() { try { return ui().scrScale(); } catch (e) { return 1; } }
+  /* inspection follows the timer's own setting "Use WCA inspection" (a/ap always, b/bp except blindfolded, n never; p = count up) */
+  function insMode() { try { var v = G.kernel.getProp('useIns'); return v === true ? 'a' : (v === false || v == null) ? 'n' : String(v); } catch (e) { return 'n'; } }
+  function insOn(pz) {
+    var m = insMode();
+    if (m === 'a' || m === 'ap') return true;
+    if (m === 'b' || m === 'bp') return !/^(333bld|444bld|555bld)$/.test(pz || '');
+    return false;
+  }
+  function say(txt) {
+    try {
+      if (G.kernel.getProp('voiceIns') === 'n' || !G.speechSynthesis) return;
+      var u = new G.SpeechSynthesisUtterance(txt); u.volume = Math.max(0, Math.min(1, (+G.kernel.getProp('voiceVol') || 100) / 100));
+      G.speechSynthesis.cancel(); G.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function stopIns() { clearInterval(insT); insT = null; inspecting = false; }
+  function startIns() {
+    if (!R || !R.startInspection()) return;
+    inspecting = true; insStart = performance.now(); insSaid = {};
+    clearInterval(insT); insT = setInterval(insTick, 100); insTick();
+  }
+  function insTick() {
+    if (!R || !V) { stopIns(); return; }
+    var st = R.my.st;
+    if (st !== 'inspect' && st !== 'hold' && st !== 'armed') { stopIns(); return; }
+    var t = performance.now() - insStart, up = /p$/.test(insMode());
+    if (t > 17000) { stopIns(); R.inspectionDnf(); return; }
+    V.time.text(t > 15000 ? '+2' : String(up ? Math.floor(t / 1000) : 15 - Math.floor(t / 1000)));
+    V.msg.text(t >= 12000 ? 'Go!!!' : t >= 8000 ? '8s!' : 'Inspection');
+    if (t >= 7900 && !insSaid[8]) { insSaid[8] = 1; say('8 seconds'); }
+    if (t >= 11900 && !insSaid[12]) { insSaid[12] = 1; say('12 seconds'); }
+  }
   function typingOn() { try { return String(G.kernel.getProp('input')) === 'i'; } catch (e) { return false; } }
   function parseTyped(t) {
     t = $.trim(t || '');
@@ -520,7 +587,7 @@
     buildRoom(); syncBar();
   }
   function leave(silent) {
-    clearInterval(tickId); tickId = null; cancelAnimationFrame(raf); clearTimeout(holdT); padDown = false;
+    clearInterval(tickId); tickId = null; cancelAnimationFrame(raf); clearTimeout(holdT); padDown = false; stopIns();
     if (R) { try { R.close(); } catch (e) {} }
     R = null; V = null; rowsSig = '';
     if (!silent && $root) lobby();
@@ -555,10 +622,11 @@
     });
     w.append(V.typed);
     V.act = el('div', 'zbt-quick'); w.append(V.act);
+    V.bRedo = btn('Redo', 'q', function () { R.redo(); });
     V.bP2 = btn('+2', 'q', function () { R.penalty('p2'); });
     V.bDnf = btn('DNF', 'q', function () { R.penalty('dnf'); });
     V.bNext = btn('Next scramble', 'q pri', function () { R.next(); });
-    V.act.append(V.bP2, V.bDnf, V.bNext);
+    V.act.append(V.bRedo, V.bP2, V.bDnf, V.bNext);
     V.auto = el('div', 'zbt-auto'); w.append(V.auto);
     V.img = el('img', 'zbt-img').attr('alt', 'scramble').hide(); w.append(V.img);
     /* the others, live */
@@ -587,6 +655,7 @@
     if (!R || !V || !$root || !V.pad) return;
     if (R.missing && !R.creator) { var c = R.code; leave(true); lobby(); toast('There is no room with the code ' + c); return; }
     var cur = R.cur, my = R.my, st = my.st, n = R.presentIds().length, host = R.isHost();
+    if (inspecting && st === 'idle') stopIns();
     V.roomline.empty().append(el('span', 'zbt-code-big', R.code), el('span', 'zbt-roomsub', titleOf(cur ? cur.pz : R.pz) + ' · ' + n + (n === 1 ? ' cuber' : ' cubers')));
     V.bPuz.toggle(host);
     var net = '', cls = 'zbt-net', show = true;
@@ -606,7 +675,8 @@
     var late = cur && my.n !== cur.n, res = R.myResult();
     var time = '0.00', msg = '';
     if (!cur) { time = '…'; msg = ''; }
-    else if (st === 'idle') { msg = typingOn() ? '' : 'Hold, then release to start'; }
+    else if (st === 'idle') { msg = typingOn() ? '' : (insOn(cur.pz) ? 'Tap to start the inspection' : 'Hold, then release to start'); }
+    else if (st === 'inspect') { msg = 'Inspection: hold, then release to start'; }
     else if (st === 'hold') { msg = ''; }
     else if (st === 'armed') { msg = ''; }
     else if (st === 'run') { time = fmt(performance.now() - my.t0); msg = late ? 'A new scramble is ready. Finish this solve first.' : ''; }
@@ -618,13 +688,14 @@
     }
     V.pad.attr('class', 'zbt-pad ' + (!cur ? 'wait' : st));
     V.time.css('font-size', timerPx() + 'px');
-    if (st !== 'run') V.time.text(time);
-    V.msg.text(msg);
+    if (st !== 'run' && !inspecting) V.time.text(time);
+    if (!inspecting) V.msg.text(msg);
     if (st === 'run') loop();
     var showType = typingOn() && cur && st === 'idle' && !late;
     V.typed.toggle(!!showType);
     /* buttons */
     var done = st === 'done' && !late;
+    V.bRedo.toggle(done);
     V.bP2.toggle(done).toggleClass('on', !!my.p2); V.bDnf.toggle(done).toggleClass('on', !!my.dnf);
     V.bNext.toggle(done && R.canNext()).text(host && R.waitingFor() > 0 && n > 1 ? 'Skip waiting' : 'Next scramble');
     V.act.toggle(done);
@@ -680,6 +751,7 @@
   /* touching the screen, or the space bar */
   function padPress() {
     if (!R) return;
+    if (R.my.st === 'idle' && R.cur && R.my.n === R.cur.n && !typingOn() && insOn(R.cur.pz)) { startIns(); return; }
     var a = R.pressDown(performance.now());
     padDown = true;
     var hold = 0; try { hold = +G.kernel.getProp('preTime'); } catch (e) {}
@@ -689,7 +761,8 @@
   function padRelease() {
     if (!R || !padDown) return;
     padDown = false; clearTimeout(holdT);
-    R.release(performance.now());
+    var over = inspecting ? performance.now() - insStart : -1;
+    if (R.release(performance.now()) === 'run' && inspecting) { stopIns(); if (over > 15000) R.setInspectionPlusTwo(true); }
   }
   function active() { return R && $root && $root.is(':visible') && V && V.pad; }
   if ($) {

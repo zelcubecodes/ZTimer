@@ -649,6 +649,13 @@ public class BattleRoom {
                 changed();
                 break;
             }
+            case "clr": {
+                Round cr = rounds.get(inum(m.get("n")));
+                p.st = "ready";
+                if (cr != null && cr.sc.equals(str(m.get("sc")))) cr.res.remove(from);
+                changed();
+                break;
+            }
             case "stat":
                 if (validStat(str(m.get("st")))) p.st = str(m.get("st"));
                 changed();
@@ -743,6 +750,26 @@ public class BattleRoom {
         my.p2 = on ? 1 : 0;
         my.dnf = 0;
         if ("done".equals(my.st)) setMyRes();
+    }
+
+    /** "Redo": throw my time away and solve this scramble again. The others see it cleared. */
+    public boolean redo() {
+        if (!"done".equals(my.st) || cur == null || my.n != cur.n) return false;
+        Round r = rounds.get(my.n);
+        if (r != null && r.sc.equals(my.sc)) r.res.remove(id);
+        int n = my.n;
+        String sc = my.sc;
+        my = new My();
+        my.n = n;
+        my.sc = sc;
+        autoAt = 0;
+        Map<String, Object> m = msg("clr");
+        m.put("n", n);
+        m.put("sc", sc);
+        send(m);
+        pushStat();
+        changed();
+        return true;
     }
 
     /** Hands on the pads of an external timer. */

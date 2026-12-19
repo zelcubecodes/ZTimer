@@ -119,4 +119,23 @@ function world() {
   assert.strictEqual(b.room.hostNow(), 'b1'); assert.strictEqual(b.room.isHost(), true); assert.strictEqual(c.room.hostNow(), 'b1');
   assert.strictEqual(b.room.standings()[0].host || b.room.standings().some(r => r.host && r.me), true);
 }
+// 12. redo clears my time for everybody; inspection shows as "Getting ready"
+{
+  const W = world(), a = W.add('Ann', 'a1', true), b = W.add('Bob', 'b1');
+  W.open(a); W.advance(1000); W.open(b); W.advance(1000);
+  W.solve(a, 9000); W.solve(b, 8000);
+  assert.strictEqual(a.room.allDone(), true);
+  assert.strictEqual(a.room.redo(), true); W.flush();
+  assert.strictEqual(b.room.rounds[1].res.a1, undefined, 'cleared for the others');
+  assert.strictEqual(a.room.my.st, 'idle'); assert.strictEqual(a.room.allDone(), false);
+  W.advance(4000); assert.strictEqual(a.room.cur.n, 1, 'the room waits for the redo');
+  W.solve(a, 7000); assert.strictEqual(b.room.rounds[1].res.a1.ms, 7000);
+  W.advance(4000); assert.strictEqual(a.room.cur.n, 2);
+  assert.strictEqual(a.room.startInspection(), true); W.flush();
+  assert.strictEqual(a.room.myStat(), 'inspect');
+  a.room.pressDown(W.t); assert.strictEqual(a.room.my.st, 'hold');
+  a.room.release(W.t + 50); assert.strictEqual(a.room.my.st, 'inspect');
+  assert.strictEqual(a.room.inspectionDnf(), true); W.flush();
+  assert.strictEqual(b.room.rounds[2].res.a1.dnf, 1);
+}
 console.log('battle-room: all tests passed');

@@ -271,4 +271,26 @@ public class BattleRoomTest {
         assertTrue(b.room.extCancel());
         assertEquals("idle", b.room.my.st);
     }
+
+    @Test
+    public void redoClearsMyTimeForEverybody() {
+        World w = new World();
+        World.Peer a = w.add("Ann", "a1", true), b = w.add("Bob", "b1");
+        w.open(a);
+        w.advance(1000);
+        w.open(b);
+        w.advance(1000);
+        w.solve(a, 9000);
+        w.solve(b, 8000);
+        assertTrue(a.room.allDone());
+        assertTrue(a.room.redo());
+        w.flush();
+        assertEquals(null, b.room.rounds.get(1).res.get("a1"));
+        assertEquals("idle", a.room.my.st);
+        assertTrue(!a.room.allDone());
+        w.advance(4000);
+        assertEquals(1, a.room.cur.n);
+        w.solve(a, 7000);
+        assertEquals(7000, b.room.rounds.get(1).res.get("a1").ms);
+    }
 }
