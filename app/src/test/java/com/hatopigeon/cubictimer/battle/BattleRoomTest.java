@@ -22,6 +22,7 @@ public class BattleRoomTest {
         class Peer {
             BattleRoom room;
             String id;
+            boolean opened;
         }
 
         Peer add(String name, final String id) {
@@ -42,7 +43,7 @@ public class BattleRoomTest {
         void flush() {
             while (!queue.isEmpty()) {
                 Object[] e = queue.remove(0);
-                for (Peer q : peers) if (q != e[0]) {
+                for (Peer q : peers) if (q != e[0] && q.opened) {
                     @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) e[1];
                     q.room.onMessage(new HashMap<>(m));
                 }
@@ -50,6 +51,7 @@ public class BattleRoomTest {
         }
 
         void open(Peer p) {
+            p.opened = true;
             p.room.onLink("open");
             flush();
         }
@@ -136,6 +138,8 @@ public class BattleRoomTest {
     public void simultaneousStartAgreesOnOneScramble() {
         World w = new World();
         World.Peer a = w.add("Ann", "a1", true), b = w.add("Bob", "b1", true);
+        a.opened = true;
+        b.opened = true;
         a.room.onLink("open");
         b.room.onLink("open");
         w.flush();
@@ -292,5 +296,19 @@ public class BattleRoomTest {
         assertEquals(1, a.room.cur.n);
         w.solve(a, 7000);
         assertEquals(7000, b.room.rounds.get(1).res.get("a1").ms);
+    }
+
+    @Test
+    public void creatingARoomWithACodeInUseIsRefused() {
+        World w = new World();
+        World.Peer a = w.add("Ann", "a1", true), c = w.add("Cy", "c1", true);
+        w.open(a);
+        w.advance(2000);
+        assertTrue(a.room.cur != null);
+        w.open(c);
+        w.advance(3000);
+        assertTrue(c.room.taken);
+        assertEquals(null, c.room.cur);
+        assertEquals("a1", a.room.hostNow());
     }
 }

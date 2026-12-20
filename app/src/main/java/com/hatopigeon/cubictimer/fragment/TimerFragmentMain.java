@@ -1317,6 +1317,7 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
                 updateBattleHeader();
                 fade(navButtonHistory, false);
                 // the Bluetooth timer works in Battle too: the Timer tab's code connects it and hands the events over
+                if (navButtonBluetooth != null) navButtonBluetooth.setEnabled(true); // it may have been disabled when it was hidden
                 fade(navButtonBluetooth, smartTimerEnabled);
                 fade(navButtonStatsMode, false);
                 fade(puzzleNumber, false);

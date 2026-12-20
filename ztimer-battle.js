@@ -38,7 +38,8 @@
   var AWAY_MS = 60000;     /* gone for this long = dropped from the list */
   var PING_MS = 4000;
   var HELLO_MS = 1500;     /* ask the room for its state this often until we have a scramble */
-  var START_MS = 2500;     /* nobody answered in this long: the room is empty, we start it */
+  var START_MS = 2500;
+  var CREATE_WAIT_MS = 1000; /* a creator listens this long for an existing room with the same code before starting a new one */     /* nobody answered in this long: the room is empty, we start it */
   var AUTO_MS = 3000;      /* everybody finished: next scramble after this long */
   var ADOPT_MS = 1500;     /* keep showing my own time at least this long before a new scramble replaces it */
   var KEEP = 60;           /* rounds remembered */
@@ -51,7 +52,7 @@
       code: o.code, id: o.id, name: (o.name || 'Cuber').slice(0, 16), pz: puzzleByKey(o.pz) ? o.pz : '333',
       link: 'connecting', err: '', note: '', players: dict(), names: dict(), cur: null, rounds: dict(), my: blank(0, ''),
       autoAt: 0, openedAt: 0, lastPing: 0, lastHello: 0, lastResync: 0, proposing: false,
-      creator: !!o.host, hostId: o.host ? o.id : '', missing: false
+      creator: !!o.host, hostId: o.host ? o.id : '', missing: false, taken: false
     };
     R.names[R.id] = R.name;
 
@@ -194,6 +195,7 @@
         case 'state':
           if (m.to !== R.id) break;
           if (m.names && typeof m.names === 'object') Object.keys(m.names).forEach(function (id) { if (id !== R.id && typeof m.names[id] === 'string') R.names[id] = m.names[id].slice(0, 16); });
+          if (R.creator && !R.cur && !R.proposing && m.cur) { R.taken = true; changed(); break; }   /* the code is already in use */
           if (!R.hostId && typeof m.host === 'string' && m.host) R.hostId = m.host;
           if (m.cur) adoptScr(m.cur, typeof m.cur.by === 'string' && m.cur.by ? m.cur.by : m.from, m.host);
           if (m.hist && m.hist.length) m.hist.forEach(function (h) {
@@ -389,7 +391,7 @@
       if (R.link === 'open') {
         if (t - R.lastPing >= PING_MS) { R.lastPing = t; send({ t: 'ping', st: myStat(), n: R.cur ? R.cur.n : 0 }); }
         if (!R.cur) {
-          if (R.creator) propose(1);                                     /* I made this room: I start it */
+          if (R.creator) { if (!R.taken && t - R.openedAt >= CREATE_WAIT_MS) propose(1); }   /* I made this room: I start it, unless the code is taken */
           else {
             if (t - R.lastHello >= HELLO_MS) sendHello();
             if (t - R.openedAt >= START_MS && !R.missing) R.missing = true; /* nobody answered: no such room */
@@ -525,41 +527,41 @@
   /* ---- the lobby is a normal page; a room is the Timer screen itself ---- */
   function render(body) { $root = body; lobby(); syncBar(); }
 
+  /* the first page: everything on one screen, no scrolling */
   function lobby() {
     $root.empty(); syncBar();
     var pre = '';
     try { var q = new URLSearchParams(location.search); pre = (q.get('room') || q.get('battle') || '').replace(/[^0-9a-zA-Z]/g, '').slice(0, 20); } catch (e) {}
     var w = el('div', 'zbt zbt-lobby');
     var nick = syncNick();
-    var who = card(); w.append(who);
-    who.append(el('div', 'zbt-lab', 'Playing as'));
-    who.append(el('div', 'zbt-who', nick || 'Cuber'));
-    if (!nick) who.append(el('p', 'zbt-hint', 'Your name in rooms is your Sync nickname. Pick one in Sync so the others know who you are.'), btn('Open Sync', '', function () { try { ui().show('sync'); } catch (e) {} }));
-    else who.append(el('p', 'zbt-hint', 'This is your Sync nickname. You can change it in Sync.'));
+    var who = el('div', 'zbt-who').append(el('span', 'zbt-whol', 'Playing as'), el('b', null, nick || 'Cuber'));
+    if (!nick) who.append(btn('Set a nickname in Sync', 'sm', function () { try { ui().show('sync'); } catch (e) {} }));
+    w.append(who);
 
     var c1 = card('Create a room'); w.append(c1);
-    c1.append(el('p', 'zbt-sub', 'You are the host. You get a room code to give to your friends, you choose the puzzle, and everyone gets the same scramble.'));
     var sel = el('select', 'zbt-in');
     PUZZLES.forEach(function (p) { $('<option></option>').val(p[1]).text(p[0]).appendTo(sel); });
     sel.val(startPuzzle());
-    c1.append(el('label', 'zbt-lab', 'Puzzle'), sel);
-    c1.append(btn('Create room', 'pri', function () {
+    var own = el('input', 'zbt-in zbt-code').attr({ type: 'text', maxlength: 20, placeholder: 'Own code (optional)', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false' });
+    function create() {
+      var code = $.trim(own.val()).replace(/\s+/g, '').toUpperCase();
+      if (code && !validCode(code)) { toast('Room codes are 3 to 20 letters or numbers'); return; }
       store('ztBattlePuzzle', sel.val());
-      join(randomCode(), sel.val(), true);
-    }));
+      join(code || randomCode(), sel.val(), true);
+    }
+    own.on('keydown', function (e) { if (e.which === 13) create(); });
+    c1.append(sel, el('div', 'zbt-pair').append(own, btn('Create', 'pri', create)));
 
     var c2 = card('Join a room'); w.append(c2);
-    c2.append(el('p', 'zbt-sub', 'Type the code the host gave you.'));
-    var cd = el('input', 'zbt-in zbt-code').attr({ type: 'text', maxlength: 20, placeholder: 'ROOM CODE', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', value: pre });
-    c2.append(cd);
+    var cd = el('input', 'zbt-in zbt-code').attr({ type: 'text', maxlength: 20, placeholder: 'Room code', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', value: pre });
     function go() {
       var code = $.trim(cd.val()).replace(/\s+/g, '').toUpperCase();
       if (!validCode(code)) { toast('Room codes are 3 to 20 letters or numbers'); return; }
       join(code, '333', false);
     }
     cd.on('keydown', function (e) { if (e.which === 13) go(); });
-    c2.append(btn('Join room', 'pri', go));
-    if (!configured()) w.append(el('p', 'zbt-sub zbt-warn', 'No online server is set up, so a room only works between tabs of this browser.'));
+    c2.append(el('div', 'zbt-pair').append(cd, btn('Join', 'pri', go)));
+    if (!configured()) w.append(el('p', 'zbt-hint', 'No online server is set up, so rooms only work between tabs of this browser.'));
     $root.append(w);
   }
 
@@ -666,6 +668,7 @@
     try { if (env.prevType && kernel().getProp('scrType') !== env.prevType) kernel().setProp('scrType', env.prevType); } catch (e) {}
     env.prevType = ''; store('ztBattlePrevScr', '');
     $('#zactionbar .za-catbtn .zi').attr('class', 'zi zi-category');
+    document.documentElement.classList.remove('zp-nothost');
     hideCorners();
   }
   /* a page that was closed in the middle of a room must not leave the Timer on the room's puzzle */
@@ -742,13 +745,15 @@
   function esc(t) { return $('<div></div>').text(t).html(); }
   function refresh() {
     if (!R) return;
+    if (R.taken) { var tc = R.code; leave(true); try { ui().show('battle'); } catch (e) {} toast('The code ' + tc + ' is already in use. Pick another one.'); return; }
     if (R.missing && !R.creator) { var c = R.code; leave(true); try { ui().show('battle'); } catch (e) {} toast('There is no room with the code ' + c); return; }
     if (!env.active || !env.corners) return;
+    document.documentElement.classList.toggle('zp-nothost', !R.isHost());   /* only the host sees the arrows for the next scramble */
     var cur = R.cur, n = R.presentIds().length, host = R.isHost(), rows = R.standings();
     /* left corner: the room, where the Timer shows its stats */
     var hostRow = rows.filter(function (r) { return r.host; })[0], me = rows.filter(function (r) { return r.me; })[0];
     var net = R.link === 'open' ? '' : (R.link === 'lost' ? '<br><u>Reconnecting…</u>' : R.link === 'error' ? '<br><u>No connection' + (R.err ? ' (' + esc(R.err) + ')' : '') + '</u>' : '<br><u>Connecting…</u>');
-    env.corners.l.html('Room: <b>' + esc(R.code) + '</b><br>Puzzle: <b>' + esc(titleOf(cur ? cur.pz : R.pz)) + '</b><br>Cubers: <b>' + n + '</b><br>Host: <b>' + esc(hostRow ? hostRow.name : '–') + '</b><br>Round: <b>' + (cur ? cur.n : '–') + '</b>' + (me ? '<br>Wins: <b>' + me.wins + '</b>' : '') + net);
+    env.corners.l.html('Room: <b>' + esc(R.code) + '</b><br>Cubers: <b>' + n + '</b><br>Host: <b>' + esc(hostRow ? hostRow.name : '–') + '</b><br>Round: <b>' + (cur ? cur.n : '–') + '</b>' + (me ? '<br>Wins: <b>' + me.wins + '</b>' : '') + net);
     /* right corner: the others, live */
     var lines = ['<span class="zc-recent">Cubers:</span>'], shown = rows.slice(0, 6);
     shown.forEach(function (r) {

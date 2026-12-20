@@ -401,6 +401,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         return t;
     }
 
+    /** The first page: everything on one screen, no scrolling. */
     private void buildLobby() {
         if (content == null || frame == null) return;
         clearRoomViews();
@@ -411,66 +412,86 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         scroll.setVisibility(View.VISIBLE);
         content.removeAllViews();
         setHeader("rooms");
+        final int gap = ui.dp(8);
 
         // ---- who I am: the Sync nickname
-        LinearLayout who = ui.card(false);
-        content.addView(who, gap());
+        LinearLayout who = new LinearLayout(requireContext());
+        who.setOrientation(LinearLayout.HORIZONTAL);
+        who.setGravity(Gravity.CENTER_VERTICAL);
+        who.setPadding(ui.dp(6), 0, 0, 0);
         who.addView(ui.text("PLAYING AS", 11, true, 0.7f));
         String nick = syncNick();
-        TextView nm = ui.text(nick.isEmpty() ? "Cuber" : nick, 24, true, 1f);
-        nm.setPadding(0, ui.dp(2), 0, ui.dp(4));
+        TextView nm = ui.text(nick.isEmpty() ? "Cuber" : nick, 16, true, 1f);
+        nm.setPadding(ui.dp(8), 0, 0, 0);
         who.addView(nm);
         if (nick.isEmpty()) {
-            who.addView(sub("Your name in rooms is your Sync nickname. Pick one in Sync so the others know who you are."));
-            who.addView(button("Open Sync", false, v -> {
+            TextView sync = button("Set a nickname in Sync", false, v -> {
                 if (getActivity() != null) SyncDialog.show(getActivity());
-            }), ui.matchWrap(0, 0, 0, 0));
-        } else {
-            who.addView(sub("This is your Sync nickname. You can change it in Sync."));
+            });
+            LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sl.setMargins(ui.dp(10), 0, 0, 0);
+            who.addView(sync, sl);
         }
+        content.addView(who, ui.matchWrap(0, 0, 0, gap));
 
-        // ---- create a room (I am the host)
+        // ---- create a room (I am the host): pick the puzzle, and a code of my own if I want one
         LinearLayout c1 = ui.card(false);
-        content.addView(c1, gap());
-        c1.addView(ui.text("Create a room", 18, true, 1f));
-        TextView s1 = sub("You are the host. You get a room code to give to your friends, you choose the puzzle, and everyone gets the same scramble.");
-        s1.setPadding(0, ui.dp(4), 0, ui.dp(10));
-        c1.addView(s1);
-        c1.addView(ui.label("Puzzle", 12, true));
+        content.addView(c1, ui.matchWrap(0, 0, 0, gap));
+        c1.addView(ui.text("Create a room", 15, true, 1f));
         final TextView puzzle = button(BattleRoom.titleOf(lobbyPuzzle), false, null);
         puzzle.setOnClickListener(v -> pickPuzzle(key -> {
             lobbyPuzzle = key;
             puzzle.setText(BattleRoom.titleOf(key));
         }));
-        c1.addView(puzzle, ui.matchWrap(0, ui.dp(4), 0, ui.dp(12)));
-        c1.addView(button("Create room", true, v -> {
+        c1.addView(puzzle, ui.matchWrap(0, ui.dp(6), 0, 0));
+        LinearLayout createRow = new LinearLayout(requireContext());
+        createRow.setOrientation(LinearLayout.HORIZONTAL);
+        createRow.setGravity(Gravity.CENTER_VERTICAL);
+        final EditText ownCode = codeInput("Own code (optional)");
+        createRow.addView(ownCode, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.setMargins(ui.dp(8), 0, 0, 0);
+        createRow.addView(button("Create", true, v -> {
+            String code = ownCode.getText().toString().trim().toUpperCase(Locale.US);
+            if (!code.isEmpty() && !BattleRoom.validCode(code)) {
+                Toast.makeText(requireContext(), "Room codes are 3 to 20 letters or numbers", Toast.LENGTH_SHORT).show();
+                return;
+            }
             savePref("ztBattlePuzzle", lobbyPuzzle);
-            join(newCode(), lobbyPuzzle, true);
-        }), ui.matchWrap(0, 0, 0, 0));
+            join(code.isEmpty() ? newCode() : code, lobbyPuzzle, true);
+        }), bl);
+        c1.addView(createRow, ui.matchWrap(0, ui.dp(6), 0, 0));
 
         // ---- join a room (someone else is the host)
         LinearLayout c2 = ui.card(false);
-        content.addView(c2, gap());
-        c2.addView(ui.text("Join a room", 18, true, 1f));
-        TextView s2 = sub("Type the code the host gave you.");
-        c2.addView(s2);
-        final EditText codeIn = ui.input("ROOM CODE");
+        content.addView(c2, ui.matchWrap(0, 0, 0, 0));
+        c2.addView(ui.text("Join a room", 15, true, 1f));
+        LinearLayout joinRow = new LinearLayout(requireContext());
+        joinRow.setOrientation(LinearLayout.HORIZONTAL);
+        joinRow.setGravity(Gravity.CENTER_VERTICAL);
+        final EditText codeIn = codeInput("Room code");
         codeIn.setText(lobbyCode);
-        codeIn.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        codeIn.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.AllCaps(), new android.text.InputFilter.LengthFilter(20)});
-        codeIn.setGravity(Gravity.CENTER);
-        codeIn.setLetterSpacing(0.2f);
         codeIn.addTextChangedListener(watcher(v -> lobbyCode = v));
-        c2.addView(codeIn, ui.matchWrap(0, ui.dp(4), 0, ui.dp(12)));
-        c2.addView(button("Join room", true, v -> {
+        joinRow.addView(codeIn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        joinRow.addView(button("Join", true, v -> {
             String code = lobbyCode.trim().toUpperCase(Locale.US);
             if (!BattleRoom.validCode(code)) {
                 Toast.makeText(requireContext(), "Room codes are 3 to 20 letters or numbers", Toast.LENGTH_SHORT).show();
                 return;
             }
             join(code, lobbyPuzzle, false);
-        }), ui.matchWrap(0, 0, 0, 0));
+        }), bl);
+        c2.addView(joinRow, ui.matchWrap(0, ui.dp(6), 0, 0));
+    }
+
+    private EditText codeInput(String hint) {
+        EditText e = ui.input(hint);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.AllCaps(), new android.text.InputFilter.LengthFilter(20)});
+        e.setGravity(Gravity.CENTER);
+        e.setSingleLine(true);
+        return e;
     }
 
     private interface TextCb {
@@ -834,6 +855,15 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         vStatus = timerRoot.findViewById(R.id.diffText);
         vInfoLeft = timerRoot.findViewById(R.id.sessionDetailTextOther);
         vInfoRight = timerRoot.findViewById(R.id.sessionRecentResultText);
+        // the cubers sit at the bottom right, like the room does at the bottom left (the Timer puts its recent results above the averages, which are hidden here)
+        RelativeLayout.LayoutParams rp = (RelativeLayout.LayoutParams) vInfoRight.getLayoutParams();
+        RelativeLayout.LayoutParams lp0 = (RelativeLayout.LayoutParams) vInfoLeft.getLayoutParams();
+        rp.removeRule(RelativeLayout.ABOVE);
+        rp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        rp.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
+        rp.bottomMargin = lp0.bottomMargin;
+        rp.topMargin = 0;
+        vInfoRight.setLayoutParams(rp);
         vConn = timerRoot.findViewById(R.id.ble_status_message);
         vQa = timerRoot.findViewById(R.id.qa_layout);
         bRedo = timerRoot.findViewById(R.id.qa_remove);
@@ -1163,6 +1193,13 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private void refresh() {
         final BattleRoom r = room;
         if (r == null || chrono == null || timerRoot == null || !isAdded()) return;
+        if (r.taken) {
+            String c = r.code;
+            leave(true);
+            buildLobby();
+            Toast.makeText(requireContext(), "The code " + c + " is already in use. Pick another one.", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (r.missing && !r.creator) {
             String c = r.code;
             leave(true);
@@ -1197,7 +1234,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             if (vImg != null) vImg.setImageDrawable(null);
             loadImage(cur.pz, sc);
         }
-        if (vScrNext != null) vScrNext.setAlpha(r.canNext() ? 1f : 0.35f);
+        if (vScrNext != null) vScrNext.setVisibility(host ? View.VISIBLE : View.GONE); // only the host sees the arrows for the next scramble
 
         // ---- the clock follows my state
         String st = my.st;
@@ -1266,7 +1303,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             if (x.host) hostRow = x;
             if (x.me) meRow = x;
         }
-        vInfoLeft.setText("Room: " + r.code + "\nPuzzle: " + BattleRoom.titleOf(cur != null ? cur.pz : r.startPuzzle) + "\nCubers: " + n
+        vInfoLeft.setText("Room: " + r.code + "\nCubers: " + n
                 + "\nHost: " + (hostRow == null ? "–" : hostRow.name) + "\nRound: " + (cur == null ? "–" : String.valueOf(cur.n))
                 + (meRow == null ? "" : "\nWins: " + meRow.wins));
         StringBuilder right = new StringBuilder("Cubers:");

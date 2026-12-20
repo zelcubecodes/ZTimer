@@ -66,6 +66,8 @@ public class BattleRoom {
     static final long PING_MS = 4000;
     static final long HELLO_MS = 1500;
     static final long START_MS = 2500;
+    /** A creator listens this long for an existing room with the same code before starting a new one. */
+    static final long CREATE_WAIT_MS = 1000;
     static final long AUTO_MS = 3000;
     static final long ADOPT_MS = 1500;
     static final int KEEP = 60;
@@ -160,6 +162,8 @@ public class BattleRoom {
     public String hostId = "";
     /** A joiner found nobody in the room: there is no such room. */
     public boolean missing = false;
+    /** I tried to create a room whose code is already in use by another room. */
+    public boolean taken = false;
 
     /** "connecting", "open", "lost" or "error". */
     public String link = "connecting";
@@ -596,6 +600,11 @@ public class BattleRoom {
                 }
                 String hostIn = str(m.get("host"));
                 if (hostId.isEmpty() && !hostIn.isEmpty()) hostId = hostIn;
+                if (creator && cur == null && !proposing && m.get("cur") instanceof Map) {
+                    taken = true; // somebody is already running a room with this code
+                    changed();
+                    break;
+                }
                 Object co = m.get("cur");
                 if (co instanceof Map) {
                     Map<String, Object> c = (Map<String, Object>) co;
@@ -977,7 +986,7 @@ public class BattleRoom {
             }
             if (cur == null) {
                 if (creator) {
-                    propose(1, null); // I made this room: I start it
+                    if (!taken && t - openedAt >= CREATE_WAIT_MS) propose(1, null); // I made this room: I start it, unless the code is taken
                 } else {
                     if (t - lastHello >= HELLO_MS) sendHello();
                     if (t - openedAt >= START_MS && !missing) missing = true; // nobody answered: no such room

@@ -1819,3 +1819,18 @@ html.zp-room .zbt-corner{display:block}
 .zbt-cr{right:12px;text-align:right;pointer-events:auto;cursor:pointer}
 .zbt-wait{position:fixed;left:0;right:0;top:calc(50% + 46px);z-index:31;text-align:center;font-size:14px;font-weight:600;color:color-mix(in srgb,var(--zt-fg) 80%,transparent);text-shadow:var(--zt-shadow2);pointer-events:none;display:none;padding:0 16px}
 html.zp-room .zbt-wait.on{display:block}
+
+html.zp-room.zp-nothost .zsb[title="New scramble"]{display:none!important}
+/* the first page of Battle: compact, everything on one screen */
+.zbt-lobby{gap:8px}
+.zbt-lobby .zbt-card{padding:8px;gap:6px;border-radius:20px}
+.zbt-lobby .zbt-card h3{padding:2px 8px 0;font-size:15px}
+.zbt-who{display:flex;align-items:center;gap:8px;padding:4px 10px;font-size:15px;flex-wrap:wrap}
+.zbt-who .zbt-whol{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--zt-link)}
+.zbt-pair{display:flex;gap:6px}
+.zbt .zbt-pair input.zbt-in{flex:1 1 0;min-width:0;width:auto!important}
+.zbt .zbt-pair .zbt-btn{flex:none;width:auto;min-width:84px;padding:10px 16px}
+.zbt-lobby .zbt .zbt-in,.zbt-lobby .zbt-in{min-height:42px;padding-top:9px!important;padding-bottom:9px!important}
+.zbt-lobby .zbt-code{letter-spacing:.12em;font-size:16px!important}
+
+.zbt .zbt-code::placeholder{text-transform:none;letter-spacing:0;font-weight:600}

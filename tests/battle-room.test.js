@@ -157,4 +157,12 @@ function world() {
   W.advance(4000);
   assert.strictEqual(a.room.extHold(), true); assert.strictEqual(a.room.extCancel(), true); assert.strictEqual(a.room.my.st, 'idle');
 }
+// 14. creating a room with a code that is already in use is refused
+{
+  const W = world(), a = W.add('Ann', 'a1', true), c = W.add('Cy', 'c1', true);
+  W.open(a); W.advance(2000); assert.ok(a.room.cur);
+  W.open(c); W.advance(3000);
+  assert.strictEqual(c.room.taken, true); assert.strictEqual(c.room.cur, null);
+  assert.strictEqual(a.room.hostNow(), 'a1');
+}
 console.log('battle-room: all tests passed');
