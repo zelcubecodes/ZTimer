@@ -1804,3 +1804,18 @@ html.zp-battle .za-title{cursor:default}
 .zlive .hl{animation:zlivehl .8s ease}
 @keyframes zlivehl{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--zt-link) 70%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
 @media(prefers-reduced-motion:reduce){.zlive .hl{animation:none}.zlive-scr,.zlive-time{transition:none}}
+
+/* ---- a Battle room runs on the Timer screen: the stats make room for the room ---- */
+html.zp-room #zcorner-l,html.zp-room #zcorner-r{display:none!important}
+html.zp-room .za-catbtn{display:flex!important}
+html.zp-room .zsb[title="Previous scramble"],html.zp-room .zsb[title="Add time"],html.zp-room .zsb[title="Edit scramble"],html.zp-room .zscrl{display:none!important}
+html.zp-room #zquick input[title^="Retry"]{display:none!important}
+.zbt-corner{position:fixed;z-index:30;bottom:52px;font-size:14px;line-height:1.2;color:color-mix(in srgb,var(--zt-fg) 88%,transparent);text-shadow:var(--zt-shadow2);display:none;pointer-events:none;max-width:46vw}
+.zbt-corner b{font-weight:700;color:var(--zt-fg)}
+.zbt-corner u{text-decoration:none;color:#d1404f;font-weight:700}
+.zbt-corner .zc-recent{display:inline}
+html.zp-room .zbt-corner{display:block}
+.zbt-cl{left:12px}
+.zbt-cr{right:12px;text-align:right;pointer-events:auto;cursor:pointer}
+.zbt-wait{position:fixed;left:0;right:0;top:calc(50% + 46px);z-index:31;text-align:center;font-size:14px;font-weight:600;color:color-mix(in srgb,var(--zt-fg) 80%,transparent);text-shadow:var(--zt-shadow2);pointer-events:none;display:none;padding:0 16px}
+html.zp-room .zbt-wait.on{display:block}

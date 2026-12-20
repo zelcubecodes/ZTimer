@@ -1,8 +1,14 @@
 package com.hatopigeon.cubictimer.battle;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
 import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Point;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.media.ToneGenerator;
 import android.os.Bundle;
@@ -15,11 +21,13 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RelativeLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -76,8 +84,10 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private final String meId = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12);
 
     private WcaUi ui;
-    private ScrollView scroll;
-    private LinearLayout content;
+    private FrameLayout frame;
+    private ScrollView scroll;       // the lobby
+    private LinearLayout content;    // inside the lobby
+    private View timerRoot;          // the room: the Timer's own layout
 
     // ---- room state (lives as long as the fragment, so swiping to another tab does not drop you out)
     private BattleRoom room;
@@ -93,17 +103,15 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private String lobbyCode = "";
     private String lobbyPuzzle = PuzzleUtils.TYPE_333;
 
-    // ---- views of the room screen (null while the lobby is showing)
+    // ---- views of the room screen: the Timer's views (null while the lobby is showing)
     private ChronometerMilli chrono;
-    private TextView vNet, vScrText, vMsg, vAuto;
+    private TextView vScrText, vStatus, vInfoLeft, vInfoRight, vConn;
     private EditText vTyped;
-    private ImageView vImg;
-    private View vScrNext;
-    private LinearLayout vAct, vTable, vHist, vHistCard;
-    private TextView bRedo, bP2, bDnf, bSave, bNext;
-    private String savedKey = "";
+    private ImageView vImg, vExpanded;
+    private View vScrBox, vScrNext, vStart, vQa, bRedo, bP2, bDnf, bSave;
+    private String sigImg = "", savedKey = "", lastScr = "";
     private CountdownWarning warn1, warn2;
-    private String sigRows = "", sigHist = "", lastScr = "";
+    private android.animation.Animator zoomAnim;
 
     private final ExternalTimerBridge.Sink externalSink = this::onExternal;
 
@@ -142,19 +150,20 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
 
     private View buildView() {
         ui = new WcaUi(requireContext());
+        frame = new FrameLayout(requireContext());
+        frame.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         scroll = new ScrollView(requireContext());
-        scroll.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
-        scroll.setKeepScreenOn(true);
         scroll.setPadding(ui.dp(12), ui.dp(TOP_PAD_DP), ui.dp(12), ui.dp(BOTTOM_PAD_DP));
         content = new LinearLayout(requireContext());
         content.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(content, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        frame.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         lobbyCode = "";
         lobbyPuzzle = startPuzzle();
         if (room != null) buildRoom(); else buildLobby();
-        return scroll;
+        return frame;
     }
 
     @Override
@@ -179,8 +188,11 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         cancelWarnings();
         ExternalTimerBridge.unregister(externalSink);
         touching = false;
+        if (zoomAnim != null) zoomAnim.cancel();
         content = null;
         scroll = null;
+        timerRoot = null;
+        frame = null;
         clearRoomViews();
     }
 
@@ -390,8 +402,13 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     }
 
     private void buildLobby() {
-        if (content == null) return;
+        if (content == null || frame == null) return;
         clearRoomViews();
+        if (timerRoot != null) {
+            frame.removeView(timerRoot);
+            timerRoot = null;
+        }
+        scroll.setVisibility(View.VISIBLE);
         content.removeAllViews();
         setHeader("rooms");
 
@@ -518,14 +535,11 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
 
     private void clearRoomViews() {
         chrono = null;
-        vNet = vScrText = vMsg = vAuto = null;
-        bRedo = bP2 = bDnf = bSave = bNext = null;
+        vScrText = vStatus = vInfoLeft = vInfoRight = vConn = null;
         vTyped = null;
-        vImg = null;
-        vScrNext = null;
-        vAct = vTable = vHist = vHistCard = null;
-        sigRows = "";
-        sigHist = "";
+        vImg = vExpanded = null;
+        vScrBox = vScrNext = vStart = vQa = bRedo = bP2 = bDnf = bSave = null;
+        sigImg = "";
         lastScr = "";
         shownRound = -1;
         shownSc = "";
@@ -706,8 +720,9 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
 
     private void padDown() {
         if (room == null || chrono == null) return;
-        touching = true;
         String st = room.my.st;
+        if ("done".equals(st)) return; // the solve is done; Redo (the cross) or wait for the next scramble
+        touching = true;
         if ("run".equals(st)) {
             touching = false;
             stopSolve();
@@ -800,64 +815,86 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
 
     // ------------------------------------------------------------------------------ the room screen
 
+    /** The Timer's own layout, so the room looks and sits exactly like the Timer. */
     @SuppressLint("ClickableViewAccessibility")
     private void buildRoom() {
-        if (content == null || room == null) return;
+        if (frame == null || room == null) return;
         clearRoomViews();
-        content.removeAllViews();
-        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        if (timerRoot != null) frame.removeView(timerRoot);
+        timerRoot = LayoutInflater.from(requireContext()).inflate(R.layout.fragment_timer, frame, false);
+        frame.addView(timerRoot);
+        scroll.setVisibility(View.GONE);
+        timerRoot.setKeepScreenOn(true);
         setHeader(headerSub());
 
-        vNet = ui.text("", 12, true, 0.85f);
-        vNet.setGravity(Gravity.CENTER);
-        vNet.setPadding(ui.dp(8), 0, ui.dp(8), ui.dp(6));
-        content.addView(vNet, ui.matchWrap(0, 0, 0, 0));
+        chrono = timerRoot.findViewById(R.id.chronometer);
+        vStart = timerRoot.findViewById(R.id.startTimerLayout);
+        vImg = timerRoot.findViewById(R.id.scramble_img);
+        vExpanded = timerRoot.findViewById(R.id.expanded_image);
+        vStatus = timerRoot.findViewById(R.id.diffText);
+        vInfoLeft = timerRoot.findViewById(R.id.sessionDetailTextOther);
+        vInfoRight = timerRoot.findViewById(R.id.sessionRecentResultText);
+        vConn = timerRoot.findViewById(R.id.ble_status_message);
+        vQa = timerRoot.findViewById(R.id.qa_layout);
+        bRedo = timerRoot.findViewById(R.id.qa_remove);
+        bDnf = timerRoot.findViewById(R.id.qa_dnf);
+        bP2 = timerRoot.findViewById(R.id.qa_plustwo);
+        bSave = timerRoot.findViewById(R.id.qa_comment);
 
-        // ---- the scramble: the Timer's own scramble box
-        View box = inflater.inflate(R.layout.item_scramble_box, content, false);
-        vScrText = box.findViewById(R.id.scramble_text);
-        for (int id : new int[]{R.id.scramble_button_hint, R.id.scramble_button_settings, R.id.scramble_button_undo,
-                R.id.scramble_button_manual_entry, R.id.scramble_button_edit, R.id.scramble_progress}) {
-            View v = box.findViewById(id);
+        // the stats and the other things of the Timer are not part of a room
+        for (int id : new int[]{R.id.congratsText, R.id.lapTimeText, R.id.inspection_text, R.id.detail_average_record_message,
+                R.id.sessionDetailTextAverage, R.id.multi_phase_status_message, R.id.serial_status_message, R.id.qa_undo,
+                R.id.qa_retry, R.id.progressSpinner}) {
+            View v = timerRoot.findViewById(id);
             if (v != null) v.setVisibility(View.GONE);
         }
-        vScrNext = box.findViewById(R.id.scramble_button_reset); // the refresh arrows: the next scramble
+
+        // ---- the scramble: the Timer's own scramble box
+        vScrBox = timerRoot.findViewById(R.id.scramble_box);
+        vScrText = vScrBox.findViewById(R.id.scramble_text);
+        for (int id : new int[]{R.id.scramble_button_hint, R.id.scramble_button_settings, R.id.scramble_button_undo,
+                R.id.scramble_button_manual_entry, R.id.scramble_button_edit, R.id.scramble_progress}) {
+            View v = vScrBox.findViewById(id);
+            if (v != null) v.setVisibility(View.GONE);
+        }
+        vScrNext = vScrBox.findViewById(R.id.scramble_button_reset); // the refresh arrows: the next scramble
         if (vScrNext != null) vScrNext.setOnClickListener(v -> {
             if (room != null && !room.next()) {
-                Toast.makeText(requireContext(), room.isHost() ? "Finish your solve first" : "The host starts the next scramble", Toast.LENGTH_SHORT).show();
+                Toast.makeText(requireContext(), room.my.st.equals("done") ? "The host starts the next scramble when everybody is done" : "Finish your solve first", Toast.LENGTH_SHORT).show();
             }
         });
-        float scrScale = Math.max(10, Prefs.getInt(R.string.pk_scramble_text_size, 100)) / 100f;
-        vScrText.setTextSize(TypedValue.COMPLEX_UNIT_PX, vScrText.getTextSize() * scrScale);
-        if (!Prefs.getBoolean(R.string.pk_show_scramble_background, false) && box instanceof CardView) {
+        vScrText.setTextSize(TypedValue.COMPLEX_UNIT_PX, vScrText.getTextSize() * Math.max(10, Prefs.getInt(R.string.pk_scramble_text_size, 100)) / 100f);
+        if (!Prefs.getBoolean(R.string.pk_show_scramble_background, false) && vScrBox instanceof CardView) {
             // same as the Timer: no card behind the scramble unless the setting asks for it
-            ((CardView) box).setCardBackgroundColor(Color.TRANSPARENT);
-            ((CardView) box).setCardElevation(0);
+            ((CardView) vScrBox).setCardBackgroundColor(Color.TRANSPARENT);
+            ((CardView) vScrBox).setCardElevation(0);
             int timerText = ThemeUtils.fetchAttrColor(requireContext(), R.attr.colorTimerText);
             vScrText.setTextColor(timerText);
             if (vScrNext instanceof ImageView) ((ImageView) vScrNext).setColorFilter(timerText);
         }
-        content.addView(box, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // ---- the time: the Timer's own time display; the big area is the button
-        FrameLayout timeArea = new FrameLayout(requireContext());
-        timeArea.setMinimumHeight(Math.round(getResources().getDisplayMetrics().heightPixels * 0.30f));
-        chrono = (ChronometerMilli) inflater.inflate(R.layout.view_battle_chronometer, timeArea, false);
-        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        // ---- sizes, as the Timer applies them
         if (Prefs.getBoolean(R.string.pk_advanced_timer_settings_enabled, false)) {
-            float scale = Prefs.getInt(R.string.pk_timer_text_size, 100) / 100f;
+            float timerScale = Prefs.getInt(R.string.pk_timer_text_size, 100) / 100f;
+            float imgScale = Prefs.getInt(R.string.pk_scramble_image_size, 100) / 100f;
             TypedValue tv = new TypedValue();
             getResources().getValue(R.dimen.timer_text_scale, tv, true);
             float base = 90 * tv.getFloat();
-            chrono.setAutoSizeTextTypeUniformWithConfiguration((int) (base * scale) / 2, (int) (base * scale), 2, TypedValue.COMPLEX_UNIT_SP);
+            chrono.setAutoSizeTextTypeUniformWithConfiguration((int) (base * timerScale) / 2, (int) (base * timerScale), 2, TypedValue.COMPLEX_UNIT_SP);
+            vImg.getLayoutParams().width *= imgScale;
+            vImg.getLayoutParams().height *= imageHeightMultiplier(imgScale);
         }
-        timeArea.addView(chrono, cp);
-        vMsg = ui.text("", 14, false, 0.7f);
-        vMsg.setGravity(Gravity.CENTER);
-        FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
-        mp.setMargins(0, 0, 0, ui.dp(10));
-        timeArea.addView(vMsg, mp);
-        timeArea.setOnTouchListener((v, ev) -> {
+        vImg.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        vExpanded.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        vImg.setVisibility(Prefs.getBoolean(R.string.pk_show_scramble_image, true) ? View.VISIBLE : View.GONE);
+        vImg.setOnClickListener(v -> zoomImage(vImg)); // press the picture to see it big, like on the Timer
+        // the touch area fills the screen, like on the Timer
+        ViewGroup.MarginLayoutParams sp = (ViewGroup.MarginLayoutParams) vStart.getLayoutParams();
+        sp.leftMargin = 0;
+        vStart.requestLayout();
+
+        // ---- touching the screen starts and stops the timer
+        vStart.setOnTouchListener((v, ev) -> {
             if (vTyped != null && vTyped.getVisibility() == View.VISIBLE) return false;
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -871,7 +908,6 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
                     return true;
             }
         });
-        content.addView(timeArea, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // ---- typed times (when "enter times manually" is on)
         vTyped = ui.input("Type your time, then Done");
@@ -888,65 +924,133 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             if (room.enter(ms)) tv.setText("");
             return true;
         });
-        content.addView(vTyped, gap());
+        RelativeLayout.LayoutParams tlp = new RelativeLayout.LayoutParams(ui.dp(240), ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        tlp.addRule(RelativeLayout.BELOW, R.id.chronometer);
+        ((ViewGroup) timerRoot).addView(vTyped, tlp);
 
-        // ---- quick buttons that are worth having in a room: redo this scramble, +2, DNF, keep the time
-        vAct = new LinearLayout(requireContext());
-        vAct.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout pen = new LinearLayout(requireContext());
-        pen.setOrientation(LinearLayout.HORIZONTAL);
-        bRedo = button("Redo", false, v -> {
+        // ---- the Timer's quick buttons, doing what is useful in a room
+        bRedo.setOnClickListener(v -> {
             if (room != null && room.redo()) Toast.makeText(requireContext(), "Time cleared. Solve this scramble again.", Toast.LENGTH_SHORT).show();
         });
-        bP2 = button("+2", false, v -> room.penalty("p2"));
-        bDnf = button("DNF", false, v -> room.penalty("dnf"));
-        bSave = button("Save", false, v -> saveToSession());
-        TextView[] quick = {bRedo, bP2, bDnf, bSave};
-        for (int i = 0; i < quick.length; i++) {
-            LinearLayout.LayoutParams q = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            q.setMargins(i == 0 ? 0 : ui.dp(3), 0, i == quick.length - 1 ? 0 : ui.dp(3), 0);
-            pen.addView(quick[i], q);
-        }
-        vAct.addView(pen, ui.matchWrap(0, 0, 0, ui.dp(8)));
-        bNext = button("Next scramble", true, v -> room.next());
-        vAct.addView(bNext, ui.matchWrap(0, 0, 0, 0));
-        content.addView(vAct, gap());
-        vAuto = ui.text("", 13, true, 0.7f);
-        vAuto.setGravity(Gravity.CENTER);
-        content.addView(vAuto, gap());
-
-        // ---- the scramble picture, bottom centre like on the Timer
-        vImg = new ImageView(requireContext());
-        vImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        float imgScale = Prefs.getBoolean(R.string.pk_advanced_timer_settings_enabled, false)
-                ? Math.max(10, Prefs.getInt(R.string.pk_scramble_image_size, 100)) / 100f : 1f;
-        int iw = Math.round(getResources().getDimensionPixelSize(R.dimen.timer_img_w) * 1.5f * imgScale);
-        int ih = Math.round(getResources().getDimensionPixelSize(R.dimen.timer_img_h) * 1.5f * imgScale);
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(iw, ih);
-        ilp.gravity = Gravity.CENTER_HORIZONTAL;
-        ilp.setMargins(0, 0, 0, ui.dp(10));
-        vImg.setVisibility(Prefs.getBoolean(R.string.pk_show_scramble_image, true) ? View.VISIBLE : View.GONE);
-        content.addView(vImg, ilp);
-
-        // ---- the others, live
-        LinearLayout cubers = ui.card(false);
-        content.addView(cubers, gap());
-        cubers.addView(ui.text("Cubers", 14, true, 0.85f));
-        vTable = new LinearLayout(requireContext());
-        vTable.setOrientation(LinearLayout.VERTICAL);
-        cubers.addView(vTable, ui.matchWrap(0, ui.dp(6), 0, 0));
-
-        vHistCard = ui.card(false);
-        content.addView(vHistCard, gap());
-        vHistCard.addView(ui.text("Earlier scrambles", 14, true, 0.85f));
-        vHist = new LinearLayout(requireContext());
-        vHist.setOrientation(LinearLayout.VERTICAL);
-        vHistCard.addView(vHist, ui.matchWrap(0, ui.dp(6), 0, 0));
+        bP2.setOnClickListener(v -> {
+            if (room != null) room.penalty("p2");
+        });
+        bDnf.setOnClickListener(v -> {
+            if (room != null) room.penalty("dnf");
+        });
+        bSave.setOnClickListener(v -> saveToSession());
 
         refresh();
     }
 
-    // ------------------------------------------------------------------------------ keeping the room screen up to date
+    private float imageHeightMultiplier(float m) {
+        String t = room != null && room.cur != null ? room.cur.pz : room != null ? room.startPuzzle : PuzzleUtils.TYPE_333;
+        switch (t) {
+            case PuzzleUtils.TYPE_777:
+            case PuzzleUtils.TYPE_666:
+            case PuzzleUtils.TYPE_555:
+            case PuzzleUtils.TYPE_222:
+            case PuzzleUtils.TYPE_444:
+            case PuzzleUtils.TYPE_333:
+            case PuzzleUtils.TYPE_333OH:
+            case PuzzleUtils.TYPE_333BLD:
+            case PuzzleUtils.TYPE_444BLD:
+            case PuzzleUtils.TYPE_555BLD:
+            case PuzzleUtils.TYPE_SKEWB:
+                return (m / 4) * 3;
+            case PuzzleUtils.TYPE_CLOCK:
+            case PuzzleUtils.TYPE_MEGA:
+                return m / 2;
+            case PuzzleUtils.TYPE_PYRA:
+                return (float) (m / Math.sqrt(1.25));
+            default:
+                return m;
+        }
+    }
+
+    /** The Timer's zoom: press the scramble picture and it grows to fill the screen; press again to put it back. */
+    private void zoomImage(final View thumbView) {
+        if (timerRoot == null || vExpanded == null || vScrBox == null) return;
+        if (zoomAnim != null) zoomAnim.cancel();
+        final long duration = getResources().getInteger(android.R.integer.config_shortAnimTime);
+        final Rect startBounds = new Rect();
+        final Rect finalBounds = new Rect();
+        final Point globalOffset = new Point();
+        thumbView.getGlobalVisibleRect(startBounds);
+        timerRoot.getGlobalVisibleRect(finalBounds, globalOffset);
+        startBounds.offset(-globalOffset.x, -globalOffset.y);
+        globalOffset.y -= vScrBox.getHeight();
+        finalBounds.offset(-globalOffset.x, -globalOffset.y);
+        float startScale;
+        if ((float) finalBounds.width() / finalBounds.height() > (float) startBounds.width() / startBounds.height()) {
+            startScale = (float) startBounds.height() / finalBounds.height();
+            float startWidth = startScale * finalBounds.width();
+            float deltaWidth = (startWidth - startBounds.width()) / 2;
+            startBounds.left -= deltaWidth;
+            startBounds.right += deltaWidth;
+        } else {
+            startScale = (float) startBounds.width() / finalBounds.width();
+            float startHeight = startScale * finalBounds.height();
+            float deltaHeight = (startHeight - startBounds.height()) / 2;
+            startBounds.top -= deltaHeight;
+            startBounds.bottom += deltaHeight;
+        }
+        thumbView.setAlpha(0f);
+        vExpanded.setVisibility(View.VISIBLE);
+        vExpanded.setPivotX(0f);
+        vExpanded.setPivotY(0f);
+        AnimatorSet set = new AnimatorSet();
+        set.play(ObjectAnimator.ofFloat(vExpanded, View.X, startBounds.left, finalBounds.left))
+                .with(ObjectAnimator.ofFloat(vExpanded, View.Y, startBounds.top, finalBounds.top))
+                .with(ObjectAnimator.ofFloat(vExpanded, View.SCALE_X, startScale, 1f))
+                .with(ObjectAnimator.ofFloat(vExpanded, View.SCALE_Y, startScale, 1f));
+        set.setDuration(duration);
+        set.setInterpolator(new DecelerateInterpolator());
+        set.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                zoomAnim = null;
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                zoomAnim = null;
+            }
+        });
+        set.start();
+        zoomAnim = set;
+        final float startScaleFinal = startScale;
+        vExpanded.setOnClickListener(view -> {
+            if (zoomAnim != null) zoomAnim.cancel();
+            AnimatorSet back = new AnimatorSet();
+            back.play(ObjectAnimator.ofFloat(vExpanded, View.X, startBounds.left))
+                    .with(ObjectAnimator.ofFloat(vExpanded, View.Y, startBounds.top))
+                    .with(ObjectAnimator.ofFloat(vExpanded, View.SCALE_X, startScaleFinal))
+                    .with(ObjectAnimator.ofFloat(vExpanded, View.SCALE_Y, startScaleFinal));
+            back.setDuration(duration);
+            back.setInterpolator(new DecelerateInterpolator());
+            back.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    thumbView.setAlpha(1f);
+                    if (vExpanded != null) vExpanded.setVisibility(View.GONE);
+                    zoomAnim = null;
+                }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    thumbView.setAlpha(1f);
+                    if (vExpanded != null) vExpanded.setVisibility(View.GONE);
+                    zoomAnim = null;
+                }
+            });
+            back.start();
+            zoomAnim = back;
+        });
+    }
+
+    // ------------------------------------------------------------------------------ the room: everybody, and the earlier scrambles
 
     private static String statText(String st) {
         switch (st) {
@@ -984,10 +1088,49 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         row.addView(cell(wins, sp, false, a, Gravity.END), new LinearLayout.LayoutParams(ui.dp(34), ViewGroup.LayoutParams.WRAP_CONTENT));
         TextView stv = cell(st, head ? 11 : 12, false, head ? 0.6f : 0.8f, Gravity.START);
         stv.setPadding(ui.dp(8), 0, 0, 0);
-        if (!head && "solving".equals(st.toLowerCase(Locale.US).replace("…", ""))) stv.setTextColor(ui.accent);
         row.addView(stv, new LinearLayout.LayoutParams(ui.dp(92), ViewGroup.LayoutParams.WRAP_CONTENT));
         row.addView(cell(time, sp, !old && !head, old ? 0.6f : a, Gravity.END), new LinearLayout.LayoutParams(ui.dp(66), ViewGroup.LayoutParams.WRAP_CONTENT));
         return row;
+    }
+
+    /** Press the cubers in the corner to see everybody and the earlier scrambles. */
+    private void showRoomPanel() {
+        final BattleRoom r = room;
+        if (r == null || getContext() == null) return;
+        ScrollView sv = new ScrollView(requireContext());
+        LinearLayout col = new LinearLayout(requireContext());
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
+        sv.addView(col);
+        col.addView(tableRow("#", "Name", false, "Wins", "Status", "Time", false, false, true));
+        int i = 1;
+        for (BattleRoom.Row x : r.standings()) {
+            String t = x.res != null ? x.res.text() : (x.last != null ? x.last.text() : "–");
+            LinearLayout row = tableRow(String.valueOf(i++), x.name + (x.me ? " (you)" : ""), x.host, String.valueOf(x.wins), statText(x.st), t, x.me, x.res == null, false);
+            if (x.away) row.setAlpha(0.5f);
+            col.addView(row);
+        }
+        List<BattleRoom.HistLine> hs = r.history(8);
+        if (!hs.isEmpty()) {
+            TextView title = ui.text("Earlier scrambles", 13, true, 0.7f);
+            title.setPadding(0, ui.dp(14), 0, ui.dp(4));
+            col.addView(title);
+            for (BattleRoom.HistLine h : hs) {
+                StringBuilder line = new StringBuilder();
+                for (int k = 0; k < h.list.size(); k++) {
+                    BattleRoom.HistEntry e = h.list.get(k);
+                    if (k > 0) line.append("   ");
+                    line.append(e.name).append(' ').append(e.res.text());
+                }
+                LinearLayout row = new LinearLayout(requireContext());
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
+                row.addView(ui.text("#" + h.n, 13, true, 0.6f), new LinearLayout.LayoutParams(ui.dp(34), ViewGroup.LayoutParams.WRAP_CONTENT));
+                row.addView(ui.text(line.toString(), 13, false, 1f), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                col.addView(row);
+            }
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext()).setTitle("Room " + r.code).setView(sv).setPositiveButton("Close", null).show();
     }
 
     /** Makes the scramble picture the way the Timer does, off the main thread. */
@@ -1002,14 +1145,24 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             }
             final Drawable fd = d;
             main.post(() -> {
-                if (vImg != null && sc.equals(lastScr)) vImg.setImageDrawable(fd);
+                if (vImg != null && sc.equals(lastScr)) {
+                    vImg.setImageDrawable(fd);
+                    if (vExpanded != null) vExpanded.setImageDrawable(fd);
+                }
             });
         }).start();
     }
 
+    private void tint(View v, boolean on) {
+        if (v instanceof ImageView) {
+            if (on) ((ImageView) v).setColorFilter(ui.accent);
+            else ((ImageView) v).clearColorFilter();
+        }
+    }
+
     private void refresh() {
         final BattleRoom r = room;
-        if (r == null || chrono == null || content == null || !isAdded()) return;
+        if (r == null || chrono == null || timerRoot == null || !isAdded()) return;
         if (r.missing && !r.creator) {
             String c = r.code;
             leave(true);
@@ -1023,23 +1176,18 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         boolean host = r.isHost();
         setHeader(headerSub());
 
-        // ---- connection
+        // ---- connection: in the corner where the Timer shows its Bluetooth status
         String net = "";
-        int netColor = ui.text;
-        if ("open".equals(r.link)) {
-            if (n == 1) net = "Waiting for others. Give them the code " + r.code + " or use the menu to share it.";
-        } else if ("lost".equals(r.link) || "error".equals(r.link)) {
+        if ("lost".equals(r.link) || "error".equals(r.link)) {
             net = ("lost".equals(r.link) ? "Connection lost, trying to reconnect" : "Could not reach the battle server")
                     + (r.linkDetail.isEmpty() ? "…" : "\n(" + r.linkDetail + ")");
-            netColor = RED;
-        } else {
+        } else if ("connecting".equals(r.link)) {
             net = "Connecting…";
         }
-        vNet.setText(net);
-        vNet.setTextColor(netColor);
-        vNet.setVisibility(net.isEmpty() ? View.GONE : View.VISIBLE);
+        vConn.setText(net);
+        vConn.setVisibility(net.isEmpty() ? View.GONE : View.VISIBLE);
 
-        // ---- scramble
+        // ---- scramble and its picture
         String sc = cur == null ? "" : cur.sc;
         vScrText.setText(sc.isEmpty() ? (r.note.isEmpty() ? (r.creator ? "Making the first scramble…" : "Looking for the room…") : r.note) : sc);
         if (!sc.isEmpty() && !sc.equals(lastScr)) {
@@ -1049,7 +1197,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             if (vImg != null) vImg.setImageDrawable(null);
             loadImage(cur.pz, sc);
         }
-        if (vScrNext != null) vScrNext.setAlpha(r.canNext() ? 0.9f : 0.3f);
+        if (vScrNext != null) vScrNext.setAlpha(r.canNext() ? 1f : 0.35f);
 
         // ---- the clock follows my state
         String st = my.st;
@@ -1079,87 +1227,59 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
                 showTime(my.ms, my.p2, my.dnf);
             }
         }
+        chrono.setAlpha(cur == null ? 0.5f : 0.95f);
+
+        // ---- the line under the time
         String msg = "";
+        int ai = r.autoIn();
         if (cur == null) {
             msg = "";
         } else if ("idle".equals(st)) {
-            msg = manual ? "" : (inspectionOn() ? "Tap to start the inspection" : "Hold, then release to start");
+            msg = manual ? "" : (inspectionOn() ? "Tap to start the inspection" : (n == 1 && "open".equals(r.link) ? "Waiting for others: room " + r.code : ""));
         } else if ("inspect".equals(st)) {
-            msg = "Inspection: hold, then release to start";
+            msg = "";
         } else if ("run".equals(st)) {
             msg = late ? "A new scramble is ready. Finish this solve first." : "";
         } else if ("done".equals(st)) {
             int wait = r.waitingFor();
-            msg = late ? "New scramble coming up…" : (wait > 0 && n > 1 ? "Waiting for " + wait + (wait == 1 ? " other" : " others") + "…" : n > 1 ? "Everybody is done" : "");
+            if (late) msg = "New scramble coming up…";
+            else if (ai > 0) msg = "Next scramble in " + ai + "…";
+            else if (wait > 0 && n > 1) msg = "Waiting for " + wait + (wait == 1 ? " other" : " others") + (host ? ". Tap the arrows to skip." : "…");
+            else if (n > 1) msg = "Everybody is done";
+            else msg = host ? "Tap the arrows for the next scramble" : "";
         }
-        vMsg.setText(msg);
-        chrono.setAlpha(cur == null ? 0.5f : 0.95f);
+        vStatus.setText(msg);
+        vStatus.setVisibility(msg.isEmpty() ? View.GONE : View.VISIBLE);
         vTyped.setVisibility(manual && cur != null && "idle".equals(st) && !late ? View.VISIBLE : View.GONE);
 
-        // ---- buttons
+        // ---- the quick buttons show after a solve, like on the Timer
         boolean done = "done".equals(st) && !late;
-        vAct.setVisibility(done ? View.VISIBLE : View.GONE);
-        ui.stylePill(bP2, my.p2 != 0);
-        bSave.setText(savedKey.equals(my.n + ":" + my.ms + ":" + my.p2 + ":" + my.dnf) ? "Saved ✓" : "Save");
-        ui.stylePill(bDnf, my.dnf != 0);
-        bP2.setText(my.p2 != 0 ? "+2 on" : "+2");
-        bDnf.setText(my.dnf != 0 ? "DNF on" : "DNF");
-        bNext.setVisibility(r.canNext() ? View.VISIBLE : View.GONE);
-        bNext.setText(host && r.waitingFor() > 0 && n > 1 ? "Skip waiting" : "Next scramble");
-        int ai = r.autoIn();
-        String auto = "";
-        if (done && ai > 0) auto = "Next scramble in " + ai + "…";
-        else if (done && !r.canNext() && r.waitingFor() > 0 && n > 1) auto = "The host starts the next scramble when everybody is done";
-        vAuto.setText(auto);
-        vAuto.setVisibility(auto.isEmpty() ? View.GONE : View.VISIBLE);
+        vQa.setVisibility(done ? View.VISIBLE : View.GONE);
+        tint(bP2, my.p2 != 0);
+        tint(bDnf, my.dnf != 0);
+        tint(bSave, savedKey.equals(my.n + ":" + my.ms + ":" + my.p2 + ":" + my.dnf));
 
-        // ---- cubers (rebuilt only when something changed)
+        // ---- the room, where the Timer shows its stats
         List<BattleRoom.Row> rows = r.standings();
-        StringBuilder sig = new StringBuilder();
+        BattleRoom.Row hostRow = null, meRow = null;
         for (BattleRoom.Row x : rows) {
-            sig.append(x.id).append('|').append(x.name).append('|').append(x.wins).append('|').append(x.st).append('|').append(x.host).append('|')
-                    .append(x.res == null ? "" : x.res.text()).append('|').append(x.last == null ? "" : x.last.text()).append(';');
+            if (x.host) hostRow = x;
+            if (x.me) meRow = x;
         }
-        if (!sig.toString().equals(sigRows)) {
-            sigRows = sig.toString();
-            vTable.removeAllViews();
-            vTable.addView(tableRow("#", "Name", false, "Wins", "Status", "Time", false, false, true));
-            int i = 1;
-            for (BattleRoom.Row x : rows) {
-                String t = x.res != null ? x.res.text() : (x.last != null ? x.last.text() : "–");
-                LinearLayout row = tableRow(String.valueOf(i++), x.name + (x.me ? " (you)" : ""), x.host, String.valueOf(x.wins), statText(x.st), t,
-                        x.me, x.res == null, false);
-                if (x.away) row.setAlpha(0.5f);
-                vTable.addView(row);
-            }
+        vInfoLeft.setText("Room: " + r.code + "\nPuzzle: " + BattleRoom.titleOf(cur != null ? cur.pz : r.startPuzzle) + "\nCubers: " + n
+                + "\nHost: " + (hostRow == null ? "–" : hostRow.name) + "\nRound: " + (cur == null ? "–" : String.valueOf(cur.n))
+                + (meRow == null ? "" : "\nWins: " + meRow.wins));
+        StringBuilder right = new StringBuilder("Cubers:");
+        int shown = 0;
+        for (BattleRoom.Row x : rows) {
+            if (shown++ >= 6) break;
+            String t = x.res != null ? x.res.text() : ("solving".equals(x.st) ? "solving…" : "inspect".equals(x.st) ? "ready…" : x.away ? "away" : "--");
+            right.append('\n').append(x.host ? "★ " : "").append(x.name).append(x.me ? " (you)" : "").append(": ").append(t);
         }
-
-        // ---- earlier scrambles
-        List<BattleRoom.HistLine> hs = r.history(5);
-        StringBuilder hsig = new StringBuilder();
-        for (BattleRoom.HistLine h : hs) {
-            hsig.append(h.n).append(':');
-            for (BattleRoom.HistEntry e : h.list) hsig.append(e.id).append('=').append(e.res.text()).append(',');
-            hsig.append(';');
-        }
-        if (!hsig.toString().equals(sigHist)) {
-            sigHist = hsig.toString();
-            vHist.removeAllViews();
-            for (BattleRoom.HistLine h : hs) {
-                StringBuilder line = new StringBuilder();
-                for (int k = 0; k < h.list.size(); k++) {
-                    BattleRoom.HistEntry e = h.list.get(k);
-                    if (k > 0) line.append("   ");
-                    line.append(e.name).append(' ').append(e.res.text());
-                }
-                LinearLayout row = new LinearLayout(requireContext());
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
-                row.addView(ui.text("#" + h.n, 13, true, 0.6f), new LinearLayout.LayoutParams(ui.dp(34), ViewGroup.LayoutParams.WRAP_CONTENT));
-                row.addView(ui.text(line.toString(), 13, false, 1f), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                vHist.addView(row);
-            }
-        }
-        vHistCard.setVisibility(hs.isEmpty() ? View.GONE : View.VISIBLE);
+        if (rows.size() > 6) right.append("\n+").append(rows.size() - 6).append(" more");
+        vInfoRight.setText(right.toString());
+        vInfoRight.setVisibility(View.VISIBLE);
+        vInfoRight.setOnClickListener(v -> showRoomPanel());
+        vInfoLeft.setVisibility(View.VISIBLE);
     }
 }

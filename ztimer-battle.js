@@ -271,6 +271,35 @@
       m.p2 = on ? 1 : 0; m.dnf = 0;
       if (m.st === 'done') setMyRes();
     }
+    /* the real timer drives my solve: it tells us when it is held, started and stopped, and what the time and penalty were */
+    function extHold() {
+      var m = R.my;
+      if ((m.st !== 'idle' && m.st !== 'inspect') || !R.cur || m.n !== R.cur.n) return false;
+      m.insp = m.st === 'inspect'; m.st = 'hold'; pushStat(); changed(); return true;
+    }
+    function extStart(t) {
+      var m = R.my;
+      if (!R.cur || m.n !== R.cur.n || m.st === 'run' || m.st === 'done') return false;
+      m.st = 'run'; m.t0 = t; pushStat(); changed(); return true;
+    }
+    function extCancel() {
+      var m = R.my;
+      if (m.st === 'hold' || m.st === 'armed') m.st = m.insp ? 'inspect' : 'idle';
+      else if (m.st === 'run') m.st = 'idle';
+      else return false;
+      pushStat(); changed(); return true;
+    }
+    function finishExternal(ms, p2, dnf) {
+      var m = R.my;
+      if (!R.cur || m.st === 'done' || (m.n !== R.cur.n && m.st !== 'run')) return false;
+      m.ms = Math.max(0, Math.round(ms)); m.p2 = p2 ? 1 : 0; m.dnf = dnf ? 1 : 0; m.st = 'done'; m.doneAt = now();
+      pushStat(); setMyRes(); changed(); return true;
+    }
+    function setPenaltyExternal(p2, dnf) {
+      var m = R.my;
+      if (m.st !== 'done') return false;
+      m.p2 = p2 ? 1 : 0; m.dnf = dnf ? 1 : 0; setMyRes(); return true;
+    }
     /* "Redo": throw my time away and solve this scramble again. The others see it cleared. */
     function redo() {
       var m = R.my;
@@ -390,6 +419,7 @@
 
     R.start = start; R.close = close; R.tick = tick; R.next = next; R.penalty = penalty;
     R.pressDown = pressDown; R.arm = arm; R.release = release; R.standings = standings; R.history = history;
+    R.extHold = extHold; R.extStart = extStart; R.extCancel = extCancel; R.finishExternal = finishExternal; R.setPenaltyExternal = setPenaltyExternal;
     R.startInspection = startInspection; R.inspectionDnf = inspectionDnf; R.setInspectionPlusTwo = setInspectionPlusTwo; R.redo = redo;
     R.isHost = isHost; R.hostNow = effectiveHost; R.canNext = canNext; R.changePuzzle = changePuzzle; R.enter = enter;
     R.presentIds = presentIds; R.allDone = allDone; R.autoIn = autoIn; R.waitingFor = waitingFor; R.myStat = myStat;
@@ -456,12 +486,15 @@
 
   /* ---------------------------------------------------------------- the page */
   var $ = G.$ || G.jQuery;
-  var R = null, $root = null, V = null, tickId = null, raf = null, holdT = null, padDown = false, lastScSeen = '', rowsSig = '';
-  var inspecting = false, insT = null, insStart = 0, insSaid = {};
+  var R = null, $root = null, tickId = null;
+  /* what the Timer screen is doing for the room */
+  var env = { active: false, prevType: '', csId: '', orig: null, want: '', served: false, tries: 0, running: false, listening: false, corners: null };
+  var ALIAS = { '333oh': '333', '333ft': '333', mrbl: '333' };   /* csTimer scrambles these with the 3x3x3 scrambler */
 
   function cfg() { return G.ZT_SYNC_CONFIG || { url: '', key: '' }; }
   function configured() { return !!(cfg().url && cfg().key && !G.ZT_BATTLE_LOCAL); }
   function ui() { return G.ZT_UI || {}; }
+  function kernel() { return G.kernel; }
   function toast(s) { try { ui().toast(s); } catch (e) {} }
   function icon(n) { try { return ui().icon(n); } catch (e) { return $('<span></span>'); } }
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) {} return ''; }
@@ -484,65 +517,16 @@
     if (navigator.share) navigator.share({ title: 'ZTimer room ' + R.code, text: 'Race me on ZTimer! Room ' + R.code, url: l }).catch(function () {});
     else { try { navigator.clipboard.writeText(l); toast('Link copied'); } catch (e) { toast(l); } }
   }
-  /* the same digits, size and scramble text as the timer, from the appearance settings */
-  function timerPx() {
-    var fs = 0;
-    try { fs = parseFloat($('#lcd').css('font-size')); } catch (e) {}
-    if (!(fs >= 24)) { var sz = Math.max(1, Math.min(100, +(G.kernel && G.kernel.getProp('timerSize')) || 20)); fs = 14 + sz * 1.3; }
-    return Math.max(44, Math.min(150, Math.round(fs)));
-  }
-  function scrScale() { try { return ui().scrScale(); } catch (e) { return 1; } }
-  /* inspection follows the timer's own setting "Use WCA inspection" (a/ap always, b/bp except blindfolded, n never; p = count up) */
-  function insMode() { try { var v = G.kernel.getProp('useIns'); return v === true ? 'a' : (v === false || v == null) ? 'n' : String(v); } catch (e) { return 'n'; } }
-  function insOn(pz) {
-    var m = insMode();
-    if (m === 'a' || m === 'ap') return true;
-    if (m === 'b' || m === 'bp') return !/^(333bld|444bld|555bld)$/.test(pz || '');
-    return false;
-  }
-  function say(txt) {
-    try {
-      if (G.kernel.getProp('voiceIns') === 'n' || !G.speechSynthesis) return;
-      var u = new G.SpeechSynthesisUtterance(txt); u.volume = Math.max(0, Math.min(1, (+G.kernel.getProp('voiceVol') || 100) / 100));
-      G.speechSynthesis.cancel(); G.speechSynthesis.speak(u);
-    } catch (e) {}
-  }
-  function stopIns() { clearInterval(insT); insT = null; inspecting = false; }
-  function startIns() {
-    if (!R || !R.startInspection()) return;
-    inspecting = true; insStart = performance.now(); insSaid = {};
-    clearInterval(insT); insT = setInterval(insTick, 100); insTick();
-  }
-  function insTick() {
-    if (!R || !V) { stopIns(); return; }
-    var st = R.my.st;
-    if (st !== 'inspect' && st !== 'hold' && st !== 'armed') { stopIns(); return; }
-    var t = performance.now() - insStart, up = /p$/.test(insMode());
-    if (t > 17000) { stopIns(); R.inspectionDnf(); return; }
-    V.time.text(t > 15000 ? '+2' : String(up ? Math.floor(t / 1000) : 15 - Math.floor(t / 1000)));
-    V.msg.text(t >= 12000 ? 'Go!!!' : t >= 8000 ? '8s!' : 'Inspection');
-    if (t >= 7900 && !insSaid[8]) { insSaid[8] = 1; say('8 seconds'); }
-    if (t >= 11900 && !insSaid[12]) { insSaid[12] = 1; say('12 seconds'); }
-  }
-  function typingOn() { try { return String(G.kernel.getProp('input')) === 'i'; } catch (e) { return false; } }
-  function parseTyped(t) {
-    t = $.trim(t || '');
-    if (/^\d+$/.test(t)) { var n = parseInt(t, 10), cs = n % 100, sec = Math.floor(n / 100) % 100, min = Math.floor(n / 10000); return ((min * 60 + sec) * 100 + cs) * 10; }
-    var m = t.match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/);
-    return m ? Math.round(((+m[1] || 0) * 60 + parseFloat(m[2])) * 1000) : 0;
-  }
-  /* the text on the top bar of the page */
+  function csIdOf(pz) { var p = puzzleByKey(pz) || PUZZLES[0]; return ALIAS[p[2]] || p[2]; }
+  function inRoom() { return !!R; }
   function barText() { return R ? ['Battle', R.code + ' · ' + titleOf(R.cur ? R.cur.pz : R.pz)] : ['Battle', 'Rooms']; }
   function syncBar() { try { ui().updateBar(); } catch (e) {} }
 
-  function render(body) {
-    $root = body;
-    if (R) buildRoom(); else lobby();
-    syncBar();
-  }
+  /* ---- the lobby is a normal page; a room is the Timer screen itself ---- */
+  function render(body) { $root = body; lobby(); syncBar(); }
 
   function lobby() {
-    $root.empty(); V = null; syncBar();
+    $root.empty(); syncBar();
     var pre = '';
     try { var q = new URLSearchParams(location.search); pre = (q.get('room') || q.get('battle') || '').replace(/[^0-9a-zA-Z]/g, '').slice(0, 20); } catch (e) {}
     var w = el('div', 'zbt zbt-lobby');
@@ -584,58 +568,135 @@
     R = createRoom({ code: code, id: rid(), name: syncNick() || 'Cuber', pz: pz, host: host, mk: mk, gen: genScramble, onChange: refresh });
     R.start();
     clearInterval(tickId); tickId = setInterval(function () { if (R) R.tick(); }, 1000);
-    buildRoom(); syncBar();
+    try { ui().show('battle'); } catch (e) {}
   }
   function leave(silent) {
-    clearInterval(tickId); tickId = null; cancelAnimationFrame(raf); clearTimeout(holdT); padDown = false; stopIns();
+    clearInterval(tickId); tickId = null;
     if (R) { try { R.close(); } catch (e) {} }
-    R = null; V = null; rowsSig = '';
-    if (!silent && $root) lobby();
-    syncBar();
+    suspend();
+    R = null;
+    if (!silent) { try { ui().show('battle'); } catch (e) {} }
   }
 
-  function buildRoom() {
-    $root.empty();
-    var w = el('div', 'zbt zbt-screen'); $root.append(w);
-    V = {};
-    /* room line and tools */
-    var top = el('div', 'zbt-top'); w.append(top);
-    V.roomline = el('div', 'zbt-roomline');
-    V.tools = el('div', 'zbt-tools').append(
-      btn('Share', 'sm', share),
-      V.bPuz = btn('Puzzle', 'sm', pickPuzzle),
-      btn('Leave', 'sm', function () { leave(false); }));
-    top.append(V.roomline, V.tools);
-    V.net = el('div', 'zbt-net'); w.append(V.net);
-    /* scramble, like the timer */
-    V.scr = el('div', 'zbt-scr'); w.append(V.scr);
-    /* the time, like the timer: hold the big area, release to start, tap to stop */
-    V.pad = el('div', 'zbt-pad idle'); V.time = el('div', 'zbt-time', '0.00'); V.msg = el('div', 'zbt-msg');
-    V.pad.append(V.time, V.msg); w.append(V.pad);
-    V.pad.on('pointerdown', function (e) { if (typingOn() && R && R.my.st === 'idle') return; e.preventDefault(); padPress(); });
-    V.typed = el('input', 'zbt-typed').attr({ type: 'text', inputmode: 'decimal', placeholder: 'Type your time, then Enter', autocomplete: 'off' });
-    V.typed.on('keydown', function (e) {
-      if (e.which !== 13 || !R) return;
-      var ms = parseTyped(V.typed.val());
-      if (!ms) { toast('Type a time like 12.34 or 1234'); return; }
-      if (R.enter(ms)) V.typed.val('');
-    });
-    w.append(V.typed);
-    V.act = el('div', 'zbt-quick'); w.append(V.act);
-    V.bRedo = btn('Redo', 'q', function () { R.redo(); });
-    V.bP2 = btn('+2', 'q', function () { R.penalty('p2'); });
-    V.bDnf = btn('DNF', 'q', function () { R.penalty('dnf'); });
-    V.bNext = btn('Next scramble', 'q pri', function () { R.next(); });
-    V.act.append(V.bRedo, V.bP2, V.bDnf, V.bNext);
-    V.auto = el('div', 'zbt-auto'); w.append(V.auto);
-    V.img = el('img', 'zbt-img').attr('alt', 'scramble').hide(); w.append(V.img);
-    /* the others, live */
-    var st = card('Cubers'); st.addClass('zbt-people'); w.append(st); V.table = el('div', 'zbt-table'); st.append(V.table);
-    V.histCard = card('Earlier scrambles'); w.append(V.histCard); V.hist = el('div', 'zbt-hist'); V.histCard.append(V.hist);
-    lastScSeen = ''; rowsSig = '';
-    refresh(true);
+  /* ---- the Timer screen runs the room ----
+     csTimer's own rooms work the same way: the room supplies the scramble, the normal timer does the solving (hold, inspection,
+     input methods, Bluetooth, the quick buttons, the scramble picture) and reports the solve, so all of that works in a room. */
+  function scrMgr() { return G.scrMgr; }
+  function installOverride(csId) {
+    var sm = scrMgr();
+    if (!sm || !sm.scramblers) return;
+    if (env.csId && env.csId !== csId) restoreOverride();
+    if (env.csId === csId) return;
+    env.orig = sm.scramblers[csId]; env.csId = csId;
+    sm.scramblers[csId] = function () { env.served = true; return env.want; };
+  }
+  function restoreOverride() {
+    var sm = scrMgr();
+    if (sm && sm.scramblers && env.csId && env.orig) sm.scramblers[env.csId] = env.orig;
+    env.csId = ''; env.orig = null;
+  }
+  /* ask the timer for a new scramble (it comes from the room); the scramble cache could hand over a random one, so it is emptied first */
+  function requestNext() {
+    env.served = false;
+    try { localStorage.cachedScr = '{}'; } catch (e) {}
+    try { kernel().pushSignal('ctrl', ['scramble', 'next']); } catch (e) {}
+  }
+  function applyScramble(force) {
+    if (!env.active || !R || !R.cur || env.running || !kernel()) return;
+    var csId = csIdOf(R.cur.pz), want = R.my.sc || R.cur.sc;
+    installOverride(csId);
+    var changedType = false;
+    try { if (kernel().getProp('scrType') !== csId) { env.want = want; kernel().setProp('scrType', csId); changedType = true; } } catch (e) {}
+    if (env.want !== want || force || changedType) { env.want = want; env.tries = 0; requestNext(); }
+  }
+  function onScrSignal() {
+    if (!env.active || !R) return;
+    if (env.served) { env.served = false; env.tries = 0; }
+    else if (env.tries++ < 4) setTimeout(requestNext, 40);   /* the timer used a cached random scramble: ask again */
+  }
+  function onStatus(sig, v) {
+    if (!env.active || !R) return;
+    v = +v;
+    if (v > 0) { env.running = true; R.extStart(performance.now()); }
+    else if (v < -2) R.startInspection();
+    else if (v === -2) R.extHold();
+    else if (v === -1) { env.running = false; R.extCancel(); }
+  }
+  function onTime(sig, val) {
+    if (!env.active || !R || !val || !val[0]) return;
+    var pen = +val[0][0], ms = +val[0][1];
+    env.running = false;
+    R.finishExternal(ms, pen > 0, pen < 0);
+    refresh();
+  }
+  function onPenalty(sig, val) {
+    if (!env.active || !R || !val || !val[0]) return;
+    var pen = +val[0][0];
+    R.setPenaltyExternal(pen > 0, pen < 0);
+  }
+  function listen() {
+    if (env.listening || !kernel()) return;
+    env.listening = true;
+    kernel().regListener('ztbattle', 'scramble', onScrSignal);
+    kernel().regListener('ztbattle', 'timerStatus', onStatus);
+    kernel().regListener('ztbattle', 'timestd', onTime);
+    kernel().regListener('ztbattle', 'timepnt', onPenalty);
   }
 
+  /* the Battle tab was opened with a room: take over the Timer screen */
+  function resume() {
+    if (!R || !kernel()) return;
+    listen();
+    try {
+      var now = kernel().getProp('scrType');
+      if (!env.active && !env.prevType) { env.prevType = now; store('ztBattlePrevScr', now); }
+    } catch (e) {}
+    env.active = true; env.running = false;
+    ensureCorners();
+    var more = $('#zactionbar .za-catbtn');
+    more.find('.zi').attr('class', 'zi zi-more');
+    applyScramble(true);
+    refresh();
+  }
+  /* the room stays, but the Timer goes back to what it was */
+  function suspend() {
+    if (!env.active && !env.csId) { hideCorners(); return; }
+    env.active = false; env.running = false;
+    restoreOverride();
+    try { if (env.prevType && kernel().getProp('scrType') !== env.prevType) kernel().setProp('scrType', env.prevType); } catch (e) {}
+    env.prevType = ''; store('ztBattlePrevScr', '');
+    $('#zactionbar .za-catbtn .zi').attr('class', 'zi zi-category');
+    hideCorners();
+  }
+  /* a page that was closed in the middle of a room must not leave the Timer on the room's puzzle */
+  function restoreAfterCrash() {
+    try {
+      var prev = store('ztBattlePrevScr');
+      if (prev && !R && kernel()) { kernel().setProp('scrType', prev); store('ztBattlePrevScr', ''); }
+    } catch (e) {}
+  }
+
+  /* ---- corners: the room where the Timer shows its stats ---- */
+  function ensureCorners() {
+    if (env.corners) return;
+    var l = $('<div id="zbt-cl" class="zbt-corner zbt-cl"></div>').appendTo('body');
+    var r = $('<div id="zbt-cr" class="zbt-corner zbt-cr" title="Everybody in the room"></div>').appendTo('body').on('click', roomPanel);
+    var w = $('<div id="zbt-wait" class="zbt-wait"></div>').appendTo('body');
+    env.corners = { l: l, r: r, w: w };
+  }
+  function hideCorners() { if (env.corners) { env.corners.w.removeClass('on'); } }
+  function waiting() { return !!(env.active && R && R.cur && R.my.st === 'done' && R.my.n === R.cur.n); }
+
+  function roomMenu() {
+    if (!R) return;
+    var d = ui().appDialog('Room ' + R.code), list = el('div', 'zapp-list'); d.card.append(list);
+    function row(txt, fn) { list.append(el('div', 'zapp-row', txt).on('click', function () { d.close(); fn(); })); }
+    row('Share room link', share);
+    row('Everybody in the room', roomPanel);
+    if (R.isHost()) row('Change puzzle', pickPuzzle);
+    row('Leave room', function () { leave(false); });
+    d.card.append(el('div', 'zapp-btns').append(btn('Close', 'zapp-btn', d.close)));
+  }
   function pickPuzzle() {
     if (!R || !R.isHost()) return;
     var d = ui().appDialog('Puzzle for the room'), list = el('div', 'zapp-list'); d.card.append(list);
@@ -649,139 +710,97 @@
     });
     d.card.append(el('div', 'zapp-btns').append(btn('Cancel', 'zapp-btn', d.close)));
   }
-
   var STAT = { ready: 'Ready', inspect: 'Getting ready', solving: 'Solving…', solved: 'Solved', away: 'Away' };
-  function refresh(force) {
-    if (!R || !V || !$root || !V.pad) return;
-    if (R.missing && !R.creator) { var c = R.code; leave(true); lobby(); toast('There is no room with the code ' + c); return; }
-    var cur = R.cur, my = R.my, st = my.st, n = R.presentIds().length, host = R.isHost();
-    if (inspecting && st === 'idle') stopIns();
-    V.roomline.empty().append(el('span', 'zbt-code-big', R.code), el('span', 'zbt-roomsub', titleOf(cur ? cur.pz : R.pz) + ' · ' + n + (n === 1 ? ' cuber' : ' cubers')));
-    V.bPuz.toggle(host);
-    var net = '', cls = 'zbt-net', show = true;
-    if (R.link === 'open') { if (n === 1) net = 'Waiting for others. Give them the code ' + R.code + ' or tap Share.'; else show = false; }
-    else if (R.link === 'lost') { net = 'Connection lost, trying to reconnect…'; cls += ' bad'; }
-    else if (R.link === 'error') { net = 'Could not reach the battle server.' + (R.err ? ' (' + R.err + ')' : '') + ' Check your connection.'; cls += ' bad'; }
-    else net = 'Connecting…';
-    V.net.attr('class', cls).text(net).toggle(show);
-    /* scramble */
-    var sc = cur ? cur.sc : '';
-    V.scr.text(sc || (R.note || (R.creator ? 'Making the first scramble…' : 'Looking for the room…')));
-    var scale = scrScale();
-    V.scr.css('font-size', Math.round(22 * scale) + 'px').toggleClass('bg', !!(ui().scrBg && ui().scrBg()));
-    if (sc && sc !== lastScSeen) { lastScSeen = sc; V.scr.removeClass('flash'); void V.scr[0].offsetWidth; V.scr.addClass('flash'); drawImage(cur); }
-    V.img.toggle(!!(ui().showImg && ui().showImg() && V.img.attr('src')));
-    /* time */
-    var late = cur && my.n !== cur.n, res = R.myResult();
-    var time = '0.00', msg = '';
-    if (!cur) { time = '…'; msg = ''; }
-    else if (st === 'idle') { msg = typingOn() ? '' : (insOn(cur.pz) ? 'Tap to start the inspection' : 'Hold, then release to start'); }
-    else if (st === 'inspect') { msg = 'Inspection: hold, then release to start'; }
-    else if (st === 'hold') { msg = ''; }
-    else if (st === 'armed') { msg = ''; }
-    else if (st === 'run') { time = fmt(performance.now() - my.t0); msg = late ? 'A new scramble is ready. Finish this solve first.' : ''; }
-    else {
-      var mr = (R.rounds[my.n] && R.rounds[my.n].res[R.id]) || null;
-      time = mr ? (mr.dnf ? 'DNF' : fmt(eff(mr)) + (mr.p2 ? '+' : '')) : fmt(my.ms);
-      var wait = R.waitingFor();
-      msg = late ? 'New scramble coming up…' : (wait > 0 && n > 1 ? 'Waiting for ' + wait + (wait === 1 ? ' other' : ' others') + '…' : n > 1 ? 'Everybody is done' : '');
-    }
-    V.pad.attr('class', 'zbt-pad ' + (!cur ? 'wait' : st));
-    V.time.css('font-size', timerPx() + 'px');
-    if (st !== 'run' && !inspecting) V.time.text(time);
-    if (!inspecting) V.msg.text(msg);
-    if (st === 'run') loop();
-    var showType = typingOn() && cur && st === 'idle' && !late;
-    V.typed.toggle(!!showType);
-    /* buttons */
-    var done = st === 'done' && !late;
-    V.bRedo.toggle(done);
-    V.bP2.toggle(done).toggleClass('on', !!my.p2); V.bDnf.toggle(done).toggleClass('on', !!my.dnf);
-    V.bNext.toggle(done && R.canNext()).text(host && R.waitingFor() > 0 && n > 1 ? 'Skip waiting' : 'Next scramble');
-    V.act.toggle(done);
-    var ai = R.autoIn();
-    V.auto.text(done && ai > 0 ? 'Next scramble in ' + ai + '…' : (done && !R.canNext() && R.waitingFor() > 0 && n > 1 ? 'The host starts the next scramble when everybody is done' : '')).toggleClass('on', done);
-    /* cubers */
-    var rows = R.standings(), sig = JSON.stringify(rows.map(function (r) { return [r.id, r.name, r.wins, r.st, r.host, r.res && fmtRes(r.res), r.last && fmtRes(r.last)]; }));
-    if (sig !== rowsSig || force) {
-      rowsSig = sig; V.table.empty();
-      V.table.append(el('div', 'zbt-tr zbt-th').append(el('span', 'zbt-c-n', '#'), el('span', 'zbt-c-name', 'Name'), el('span', 'zbt-c-w', 'Wins'), el('span', 'zbt-c-s', 'Status'), el('span', 'zbt-c-t', 'Time')));
-      rows.forEach(function (r, i) {
-        var row = el('div', 'zbt-tr' + (r.me ? ' me' : '') + (r.away ? ' away' : '')), t = r.res ? fmtRes(r.res) : (r.last ? fmtRes(r.last) : '–');
-        var nm = el('span', 'zbt-c-name').append(document.createTextNode(r.name + (r.me ? ' (you)' : '')));
-        if (r.host) nm.append(el('i', 'zbt-host', 'Host'));
-        row.append(el('span', 'zbt-c-n', String(i + 1)), nm, el('span', 'zbt-c-w', String(r.wins)),
-          el('span', 'zbt-c-s st-' + r.st, STAT[r.st] || r.st), el('span', 'zbt-c-t' + (r.res ? '' : ' old'), t));
-        V.table.append(row);
-      });
-    }
-    var hs = R.history(5), hsig = JSON.stringify(hs.map(function (h) { return [h.n, h.list.map(function (x) { return [x.id, fmtRes(x.res)]; })]; }));
-    if (hsig !== V.hsig || force) {
-      V.hsig = hsig; V.hist.empty();
+  /* the whole room: standings and the earlier scrambles */
+  function roomPanel() {
+    if (!R) return;
+    var d = ui().appDialog('Room ' + R.code), tbl = el('div', 'zbt-table');
+    d.card.append(tbl);
+    tbl.append(el('div', 'zbt-tr zbt-th').append(el('span', 'zbt-c-n', '#'), el('span', 'zbt-c-name', 'Name'), el('span', 'zbt-c-w', 'Wins'), el('span', 'zbt-c-s', 'Status'), el('span', 'zbt-c-t', 'Time')));
+    R.standings().forEach(function (r, i) {
+      var row = el('div', 'zbt-tr' + (r.me ? ' me' : '') + (r.away ? ' away' : '')), t = r.res ? fmtRes(r.res) : (r.last ? fmtRes(r.last) : '–');
+      var nm = el('span', 'zbt-c-name').append(document.createTextNode(r.name + (r.me ? ' (you)' : '')));
+      if (r.host) nm.append(el('i', 'zbt-host', 'Host'));
+      row.append(el('span', 'zbt-c-n', String(i + 1)), nm, el('span', 'zbt-c-w', String(r.wins)), el('span', 'zbt-c-s st-' + r.st, STAT[r.st] || r.st), el('span', 'zbt-c-t' + (r.res ? '' : ' old'), t));
+      tbl.append(row);
+    });
+    var hs = R.history(8);
+    if (hs.length) {
+      d.card.append(el('div', 'zbt-lab', 'Earlier scrambles'));
+      var hist = el('div', 'zbt-hist'); d.card.append(hist);
       hs.forEach(function (h) {
         var wrap = el('div', 'zbt-hres');
         h.list.forEach(function (x, i) { wrap.append(el('span', 'zbt-chip' + (i === 0 && x.e !== Infinity && h.list.length > 1 ? ' first' : '') + (x.me ? ' me' : ''), x.name + ' ' + fmtRes(x.res))); });
-        V.hist.append(el('div', 'zbt-hline').append(el('b', null, '#' + h.n), wrap));
+        hist.append(el('div', 'zbt-hline').append(el('b', null, '#' + h.n), wrap));
       });
     }
-    V.histCard.toggle(hs.length > 0);
-    syncBarSoon();
+    d.card.append(el('div', 'zapp-btns').append(btn('Close', 'zapp-btn', d.close)));
   }
-  /* the scramble picture, drawn by the same code that draws it on the timer */
-  function drawImage(cur) {
-    V.img.removeAttr('src').hide();
-    try {
-      if (!cur || !(ui().showImg && ui().showImg())) return;
-      var P = puzzleByKey(cur.pz), svg = G.image && G.image.draw([P ? P[2] : '333', cur.sc]);
-      if (!svg) return;
-      var size = Math.max(5, Math.min(50, +(G.kernel && G.kernel.getProp('imgSize')) || 15));
-      var scale = Math.min(1.6 / svg.width, 1.0 / svg.height) * size * 0.6 * 16 * 1.6;
-      V.img.attr('src', 'data:image/svg+xml;base64,' + btoa(svg.render())).css({ width: Math.round(svg.width * scale) + 'px', height: Math.round(svg.height * scale) + 'px' }).show();
-    } catch (e) {}
-  }
+
   var barT = 0;
   function syncBarSoon() { if (barT) return; barT = setTimeout(function () { barT = 0; syncBar(); }, 300); }
-  function loop() {
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(function () {
-      if (R && V && R.my.st === 'run') { V.time.text(fmt(performance.now() - R.my.t0)); loop(); }
-    });
-  }
-
-  /* touching the screen, or the space bar */
-  function padPress() {
+  function esc(t) { return $('<div></div>').text(t).html(); }
+  function refresh() {
     if (!R) return;
-    if (R.my.st === 'idle' && R.cur && R.my.n === R.cur.n && !typingOn() && insOn(R.cur.pz)) { startIns(); return; }
-    var a = R.pressDown(performance.now());
-    padDown = true;
-    var hold = 0; try { hold = +G.kernel.getProp('preTime'); } catch (e) {}
-    /* the engine wants half a second; the "hold to start" setting says how long to really wait (0 = no wait) */
-    if (a === 'hold') { clearTimeout(holdT); holdT = setTimeout(function () { if (R) R.arm(performance.now() + HOLD_MS); }, hold >= 0 ? hold : HOLD_MS); }
-  }
-  function padRelease() {
-    if (!R || !padDown) return;
-    padDown = false; clearTimeout(holdT);
-    var over = inspecting ? performance.now() - insStart : -1;
-    if (R.release(performance.now()) === 'run' && inspecting) { stopIns(); if (over > 15000) R.setInspectionPlusTwo(true); }
-  }
-  function active() { return R && $root && $root.is(':visible') && V && V.pad; }
-  if ($) {
-    $(document).on('pointerup pointercancel', function () { padRelease(); });
-    /* capture phase on the window: runs before the csTimer key handlers, which would swallow the space bar */
-    window.addEventListener('keydown', function (e) {
-      if (!active() || (e.which || e.keyCode) !== 32 || /INPUT|TEXTAREA|SELECT|BUTTON/.test((e.target || {}).tagName || '')) return;
-      e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-      if (!e.repeat) padPress();
-    }, true);
-    window.addEventListener('keyup', function (e) {
-      if (!active() || (e.which || e.keyCode) !== 32) return;
-      e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-      padRelease();
-    }, true);
-    $(window).on('beforeunload pagehide', function () { if (R) { try { R.close(); } catch (e) {} } });
+    if (R.missing && !R.creator) { var c = R.code; leave(true); try { ui().show('battle'); } catch (e) {} toast('There is no room with the code ' + c); return; }
+    if (!env.active || !env.corners) return;
+    var cur = R.cur, n = R.presentIds().length, host = R.isHost(), rows = R.standings();
+    /* left corner: the room, where the Timer shows its stats */
+    var hostRow = rows.filter(function (r) { return r.host; })[0], me = rows.filter(function (r) { return r.me; })[0];
+    var net = R.link === 'open' ? '' : (R.link === 'lost' ? '<br><u>Reconnecting…</u>' : R.link === 'error' ? '<br><u>No connection' + (R.err ? ' (' + esc(R.err) + ')' : '') + '</u>' : '<br><u>Connecting…</u>');
+    env.corners.l.html('Room: <b>' + esc(R.code) + '</b><br>Puzzle: <b>' + esc(titleOf(cur ? cur.pz : R.pz)) + '</b><br>Cubers: <b>' + n + '</b><br>Host: <b>' + esc(hostRow ? hostRow.name : '–') + '</b><br>Round: <b>' + (cur ? cur.n : '–') + '</b>' + (me ? '<br>Wins: <b>' + me.wins + '</b>' : '') + net);
+    /* right corner: the others, live */
+    var lines = ['<span class="zc-recent">Cubers:</span>'], shown = rows.slice(0, 6);
+    shown.forEach(function (r) {
+      var t = r.res ? fmtRes(r.res) : (r.st === 'solving' ? 'solving…' : r.st === 'inspect' ? 'ready…' : r.away ? 'away' : '--');
+      lines.push((r.host ? '★ ' : '') + esc(r.name) + (r.me ? ' (you)' : '') + ': <b>' + esc(t) + '</b>');
+    });
+    if (rows.length > shown.length) lines.push('+' + (rows.length - shown.length) + ' more');
+    env.corners.r.html(lines.join('<br>'));
+    /* while the rest of the room finishes, a new solve on the same scramble is not possible */
+    var w = waiting(), wait = R.waitingFor(), ai = R.autoIn(), msg = '';
+    if (w) msg = ai > 0 ? 'Next scramble in ' + ai + '…' : (wait > 0 && n > 1 ? 'Waiting for ' + wait + (wait === 1 ? ' other' : ' others') + (host ? '. Tap the arrows to skip.' : '…') : n > 1 ? 'Everybody is done' : (host ? 'Tap the arrows for the next scramble' : ''));
+    env.corners.w.text(msg).toggleClass('on', !!msg);
+    env.block = w;
+    applyScramble(false);
+    syncBarSoon();
   }
 
-  var API = { render: render, createRoom: createRoom, PUZZLES: PUZZLES, fmt: fmt, validCode: validCode, barText: barText, _room: function () { return R; }, _leave: leave };
+  /* touches and keys do nothing while the room is waiting for the others, so a second solve cannot start */
+  function blockedTarget(t) { return !(t && t.closest && t.closest('#zquick, #zactionbar, #zbar, .dialog, #zbt-cr, .zscrb, .zapp, .zapp-card, input, textarea, select')); }
+  function stop(e) { e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }
+  if ($) {
+    ['mousedown', 'mouseup', 'touchstart', 'touchend', 'pointerdown', 'pointerup'].forEach(function (ev) {
+      window.addEventListener(ev, function (e) { if (env.block && env.active && blockedTarget(e.target)) stop(e); }, true);
+    });
+    ['keydown', 'keyup'].forEach(function (ev) {
+      window.addEventListener(ev, function (e) { if (env.block && env.active && !/INPUT|TEXTAREA|SELECT|BUTTON/.test((e.target || {}).tagName || '')) { e.preventDefault(); stop(e); } }, true);
+    });
+    /* the arrows in the scramble window ask for the next scramble: only the host can skip ahead */
+    window.addEventListener('click', function (e) {
+      if (!env.active || !R) return;
+      var t = e.target && e.target.closest && e.target.closest('.zsb, .za-catbtn');
+      if (!t) return;
+      if (t.classList.contains('za-catbtn')) { e.preventDefault(); stop(e); roomMenu(); return; }
+      if (t.getAttribute('title') === 'New scramble') {
+        e.preventDefault(); stop(e);
+        if (!R.next()) toast(R.my.st === 'done' ? 'The host starts the next scramble when everybody is done' : 'Finish your solve first');
+      }
+    }, true);
+    $(window).on('beforeunload pagehide', function () { if (R) { try { R.close(); } catch (e) {} } suspend(); });
+    $(function () { setTimeout(restoreAfterCrash, 600); });
+  }
+
+  /* "Delete" on the Timer's quick buttons, in a room: the time is thrown away for everybody and the scramble can be solved again */
+  function redoThen(cb) {
+    if (!R) return false;
+    if (!R.redo()) { toast('Nothing to redo yet'); return true; }
+    if (cb) cb();
+    return true;
+  }
+
+  var API = { render: render, createRoom: createRoom, PUZZLES: PUZZLES, fmt: fmt, validCode: validCode, barText: barText, inRoom: inRoom, resume: resume, suspend: suspend,
+    redoThen: redoThen, _room: function () { return R; }, _leave: leave, _env: env };
   G.ZT_BATTLE = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

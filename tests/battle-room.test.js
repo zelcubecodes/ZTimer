@@ -138,4 +138,23 @@ function world() {
   assert.strictEqual(a.room.inspectionDnf(), true); W.flush();
   assert.strictEqual(b.room.rounds[2].res.a1.dnf, 1);
 }
+// 13. the real timer drives the solve
+{
+  const W = world(), a = W.add('Ann', 'a1', true), b = W.add('Bob', 'b1');
+  W.open(a); W.advance(1000); W.open(b); W.advance(1000);
+  assert.strictEqual(a.room.extHold(), true); assert.strictEqual(a.room.myStat(), 'inspect');
+  assert.strictEqual(a.room.extStart(W.t), true); assert.strictEqual(a.room.myStat(), 'solving');
+  assert.strictEqual(a.room.finishExternal(7654, 0, 0), true); W.flush();
+  assert.strictEqual(b.room.rounds[1].res.a1.ms, 7654);
+  assert.strictEqual(a.room.setPenaltyExternal(1, 0), true); W.flush();
+  assert.strictEqual(b.room.rounds[1].res.a1.p2, 1);
+  assert.strictEqual(a.room.setPenaltyExternal(0, 1), true); W.flush();
+  assert.strictEqual(b.room.rounds[1].res.a1.dnf, 1);
+  // a solve the engine never saw start (typed time, or a missed status) still counts
+  assert.strictEqual(b.room.finishExternal(9100, 0, 0), true); W.flush();
+  assert.strictEqual(a.room.rounds[1].res.b1.ms, 9100);
+  // cancelling a hold
+  W.advance(4000);
+  assert.strictEqual(a.room.extHold(), true); assert.strictEqual(a.room.extCancel(), true); assert.strictEqual(a.room.my.st, 'idle');
+}
 console.log('battle-room: all tests passed');

@@ -2410,7 +2410,7 @@
 
   /* ---- switching ---- */
   function keyBlock(e) {
-    if (current === 'timer' || current === 'trainer') return;
+    if (current === 'timer' || current === 'trainer' || (current === 'battle' && window.ZT_BATTLE && ZT_BATTLE.inRoom())) return;
     var t = e.target && e.target.tagName;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(t) || (e.target && e.target.isContentEditable)) return;
     e.stopPropagation();
@@ -2460,12 +2460,15 @@
       else if (wasS && navStack.length) { var n = navStack.length; navStack = []; skipPop++; try { history.go(-n); } catch (x) {} }
     }
     if (current === 'wca' && id !== 'wca' && wcaHandle) { wcaHandle.stop(); wcaHandle = null; actionbar.find('.za-wca').empty(); }
+    /* the Battle tab hands the Timer back to what it was; with a room it runs on the Timer screen itself */
+    if (old === 'battle' && id !== 'battle' && window.ZT_BATTLE) ZT_BATTLE.suspend();
     current = id;
-    var screen = id === 'timer' || id === 'trainer';
-    if (screen) enterMode(id, done);
+    var room = id === 'battle' && window.ZT_BATTLE && ZT_BATTLE.inRoom();
+    var screen = id === 'timer' || id === 'trainer' || room;
+    if (screen) enterMode(room ? 'timer' : id, function () { if (room) ZT_BATTLE.resume(); if (done) done(); });
     bar.find('.ztab').each(function () { $(this).toggleClass('on', $(this).data('p') === (id === 'trainerpick' ? 'trainer' : id)); });
     clearInterval(timerId); timerId = null;
-    $('html').toggleClass('zpage-open', !screen).toggleClass('zp-bar', id === 'solves' || id === 'stats' || id === 'wca').toggleClass('zp-wca', id === 'wca').toggleClass('zp-battle', id === 'battle');
+    $('html').toggleClass('zpage-open', !screen).toggleClass('zp-bar', id === 'solves' || id === 'stats' || id === 'wca').toggleClass('zp-wca', id === 'wca').toggleClass('zp-battle', id === 'battle').toggleClass('zp-room', !!room);
     if (id === 'solves' || id === 'stats' || id === 'wca' || id === 'battle') updateBar();
     closeDrawer();
     if (screen) { root.hide(); lastSig = ''; updateBar(); updateCorners(); prevId = id; return; }
@@ -2674,7 +2677,7 @@
     try { var lcdEl = document.getElementById('lcd'); if (lcdEl) new MutationObserver(lcdHold).observe(lcdEl, { attributes: true, attributeFilter: ['style'] }); } catch (e) {}
     cornerL = $('<div id="zcorner-l" class="zcorner"></div>').appendTo('body');
     cornerR = $('<div id="zcorner-r" class="zcorner"></div>').appendTo('body');
-    setInterval(function () { if (current === 'timer' || current === 'trainer') { updateBar(); updateCorners(); placeCorners(); scrambleButtons(); } }, 500);
+    setInterval(function () { if (current === 'timer' || current === 'trainer' || (current === 'battle' && window.ZT_BATTLE && ZT_BATTLE.inRoom())) { updateBar(); updateCorners(); placeCorners(); scrambleButtons(); } }, 500);
     /* quick buttons sit in the free space beside "Recent results", under the +/- difference line, at a fixed spot so they never jump */
     function placeQuick() {
       var c = cornerR && cornerR[0]; if (!c) return;
@@ -2703,6 +2706,12 @@
       function setPen(sig) { return function () { kernel.pushSignal('ctrl', ['stats', sig]); setTimeout(function () { showLast(); setUndo(true); }, 80); this.blur(); }; }
       /* Delete: no question first; the notice has an Undo, like deleting from the solve list. Comment: the same dialog as in the solve list. */
       qbtn('Delete').off('click').on('click', function () {
+        /* in a Battle room, Delete means Redo: the time is thrown away for everybody and the scramble can be solved again */
+        if (current === 'battle' && window.ZT_BATTLE && ZT_BATTLE.inRoom()) {
+          this.blur();
+          ZT_BATTLE.redoThen(function () { withConfirmYes(function () { kernel.pushSignal('ctrl', ['stats', 'undo']); }); lastSig = ''; setUndo(false); toast('Time cleared. Solve this scramble again.'); });
+          return;
+        }
         var l = lastSolve(); this.blur(); if (!l) { toast('No solve to delete yet.'); return; }
         confirmDialog('Remove solve?', 'The last solve will be removed from the session.', 'Remove', function () {
           var l2 = lastSolve() || l;
