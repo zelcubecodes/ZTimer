@@ -1697,8 +1697,10 @@
     var K = 0.6, box = $('<div class="zlive" aria-hidden="false"></div>'), open = localStorage.ztLiveOpen !== '0';
     var head = $('<button type="button" class="zlive-h"></button>').append($('<b></b>').text('Preview'), $('<span></span>').text('Your timer, live'), $('<i class="zchev"></i>'));
     var P = { scr: $('<div class="zlive-scr"></div>'), time: $('<div class="zlive-time"></div>'), img: $('<div class="zlive-img"></div>'), stats: $('<div class="zlive-stats"></div>'),
-      rec: $('<div class="zlive-rec"></div>'), quick: $('<div class="zlive-quick"></div>'), tabs: $('<div class="zlive-tabs"></div>') };
-    var screen = $('<div class="zlive-screen"></div>').append(P.scr, P.time, P.img, P.stats, P.rec, P.quick, P.tabs);
+      rec: $('<div class="zlive-rec"></div>'), quick: $('<div class="zlive-quick"></div>'), tabs: $('<div class="zlive-tabs"></div>'),
+      top: $('<div class="zlive-top"><span>3x3x3 ▾<small>Normal</small></span></div>'),
+      sess: $('<div class="zlive-sess"><span>Deviation: <b>0.82</b></span><span>Mean: <b>12.31</b></span><span>Best: <b>10.89</b></span><span>Count: <b>12</b></span></div>') };
+    var screen = $('<div class="zlive-screen"></div>').append(P.top, P.scr, P.time, P.quick, P.sess, P.img, $('<div class="zlive-right"></div>').append(P.rec, P.stats), P.tabs);
     box.append(head, screen).toggleClass('shut', !open);
     head.on('click', function () { var o = box.hasClass('shut'); box.toggleClass('shut', !o); try { localStorage.ztLiveOpen = o ? '1' : '0'; } catch (e) {} });
     function flag(k) { try { return !!kernel.getProp(k); } catch (e) { return false; } }
@@ -1709,16 +1711,20 @@
       if (!cur || cur.length > 90) cur = "R U R' U' F2 L D2 B' R2 U2 F";
       P.scr.text(cur).css('font-size', Math.max(9, Math.round(22 * scale * K)) + 'px').toggleClass('bg', !!zs('scrBg'));
       var ms3 = !!kernel.getProp('useMilli'), small = !!kernel.getProp('smallADP'), dec = ms3 ? '345' : '34';
-      P.time.css({ fontSize: Math.max(22, Math.min(150, Math.round((14 + size * 1.3) * K))) + 'px', fontFamily: face }).html(small ? '12.<span class="zlive-small">' + dec + '</span>' : '12.' + dec);
-      var isz = Math.max(5, Math.min(50, +kernel.getProp('imgSize') || 15)), w = Math.round((30 + isz * 3.2) * K), cols = ['#fff', '#f90', '#2b4', '#e22', '#26e', '#fd2'];
+      var lcdFace = $('#lcd').css('font-family'); if (lcdFace) face = lcdFace;
+      P.time.css({ fontSize: Math.max(22, Math.min(150, Math.round((14 + size * 1.3) * 0.95))) + 'px', fontFamily: face }).html(small ? '12.<span class="zlive-small">' + dec + '</span>' : '12.' + dec);
+      var isz = Math.max(5, Math.min(50, +kernel.getProp('imgSize') || 15)), w = Math.round((54 + isz * 6) * 0.85), cols = ['#fff', '#f90', '#2b4', '#e22', '#26e', '#fd2'];
       P.img.empty().toggleClass('off', !zs('showImg'));
       var net = $('<div class="zpv-net"></div>').css({ width: w + 'px', height: Math.round(w * 0.75) + 'px' }).appendTo(P.img);
-      for (var f = 0; f < 12; f++) $('<i></i>').css('background', cols[(f * 5 + (f >> 2)) % 6]).appendTo(net);
+      /* the unfolded cube, laid out like the timer's own picture: U on top, L F R B, D below */
+      [[3, 0], [0, 3], [3, 3], [6, 3], [9, 3], [3, 6]].forEach(function (at, face) {
+        for (var c = 0; c < 9; c++) $('<i></i>').css({ background: c === 4 ? cols[face] : cols[(face * 5 + c * 7 + (c >> 1)) % 6], gridColumn: at[0] + c % 3 + 1, gridRow: at[1] + Math.floor(c / 3) + 1 }).appendTo(net);
+      });
       var st = [];
-      if (zs('cStats')) { st.push('ao5 11.82'); st.push('ao12 12.40'); if (zs('cMo3')) st.push('mo3 12.01'); if (zs('cAo1000')) st.push('ao1000 13.10'); if (zs('cBpa5')) st.push('bpa5 10.95'); if (zs('cBpa12')) st.push('bpa12 11.60'); }
-      P.stats.empty().toggleClass('off', !st.length); st.forEach(function (t) { $('<span></span>').text(t).appendTo(P.stats); });
-      P.rec.empty().toggleClass('off', !zs('cRecent')); ['12.34', '11.98', '13.07', '10.89'].forEach(function (t) { $('<span></span>').text(t).appendTo(P.rec); });
-      P.quick.empty().toggleClass('off', !flag('zQuick')).toggleClass('big', !!zs('bigQuick')); ['Delete', 'Retry', 'DNF', '+2', 'Comment'].forEach(function (t) { $('<span></span>').text(t).appendTo(P.quick); });
+      if (zs('cStats')) { st.push('Ao5: 11.82'); st.push('Ao12: 12.40'); if (zs('cMo3')) st.push('mo3 12.01'); if (zs('cAo1000')) st.push('ao1000 13.10'); if (zs('cBpa5')) st.push('bpa5 10.95'); if (zs('cBpa12')) st.push('bpa12 11.60'); }
+      P.sess.toggleClass('off', !st.length); P.stats.empty().toggleClass('off', !st.length); st.forEach(function (t) { $('<span></span>').text(t).appendTo(P.stats); });
+      P.rec.empty().toggleClass('off', !zs('cRecent')).append('<em>Recent results:</em>'); ['12.34', '11.98', '13.07', '10.89'].forEach(function (t) { $('<span></span>').text(t).appendTo(P.rec); });
+      P.quick.empty().toggleClass('off', !flag('zQuick')).toggleClass('big', !!zs('bigQuick')); ['✕', '↺', '⊘', '⚑', '⊞'].forEach(function (t) { $('<span></span>').text(t).appendTo(P.quick); });
       P.tabs.empty().toggleClass('off', !flag('zBar')); for (var i = 0; i < 5; i++) $('<i></i>').appendTo(P.tabs);
       var part = key && LIVE_PART[key]; if (part && P[part]) { P[part].removeClass('hl'); void P[part][0].offsetWidth; P[part].addClass('hl'); }
     }

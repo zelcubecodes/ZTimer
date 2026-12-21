@@ -1864,3 +1864,18 @@ html.zt-dark .zapp-btn.pri{background:var(--zt-link);color:var(--zt-onlink)}
 /* settings: no tab bar, and the category list scrolls on its own */
 html.zt-insettings #zbar{display:none!important}
 @media (min-width:800px){.zset-side{max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overflow-y:auto;overscroll-behavior:contain}}
+
+/* live preview laid out like the timer screen */
+.zlive-screen{display:grid;grid-template-columns:1fr auto 1fr;grid-template-rows:auto auto minmax(70px,1fr) auto auto auto;grid-template-areas:"top top top" "scr scr scr" "time time time" "quick quick quick" "sess img right" "tabs tabs tabs";align-items:end;justify-items:center;gap:6px;padding:6px;max-height:none}
+.zlive-top{grid-area:top;justify-self:stretch;text-align:center;font-size:11px;font-weight:700;line-height:1.2;padding:4px;border-radius:8px;background:var(--zt-surface)}
+.zlive-top small{display:block;font-size:9px;font-weight:500;color:var(--zt-muted)}
+.zlive-scr{grid-area:scr;justify-self:stretch}
+.zlive-time{grid-area:time;align-self:center}
+.zlive-quick{grid-area:quick;gap:14px;font-size:14px}.zlive-quick span,.zlive-quick.big span{background:none;padding:0}.zlive-quick.big{font-size:19px}
+.zlive-sess,.zlive-right,.zlive-rec,.zlive-stats{display:flex;flex-direction:column;flex-wrap:nowrap;gap:0;font-size:9px;line-height:1.4;color:var(--zt-fg,var(--zt-ink));font-variant-numeric:tabular-nums}
+.zlive-sess{grid-area:sess;justify-self:start;align-items:flex-start}
+.zlive-right{grid-area:right;justify-self:end;gap:6px}.zlive-rec,.zlive-stats{align-items:flex-end}
+.zlive-rec span{padding:0;background:none}.zlive-rec em{font-style:normal}
+.zlive-img{grid-area:img}
+.zlive-img .zpv-net{display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:repeat(9,1fr);gap:1px}
+.zlive-tabs{grid-area:tabs;justify-self:stretch;justify-content:space-around;padding:6px;border-radius:8px;background:var(--zt-surface)}
