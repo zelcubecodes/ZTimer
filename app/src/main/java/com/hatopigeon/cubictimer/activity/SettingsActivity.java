@@ -56,7 +56,7 @@ import java.io.OutputStream;
 import butterknife.BindView;
 import butterknife.ButterKnife;
 
-public class SettingsActivity extends AppCompatActivity {
+public class SettingsActivity extends ExImActivity {
     /**
      * Flag to enable debug logging for this class.
      */
@@ -149,6 +149,12 @@ public class SettingsActivity extends AppCompatActivity {
             onRecreateRequired();
         }
     };
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        handleExImResult(requestCode, resultCode, data);
+    }
 
     @Override
     protected void onDestroy() {
@@ -244,12 +250,10 @@ public class SettingsActivity extends AppCompatActivity {
                         break;
 
                     case R.string.pk_open_exim:
-                        // export and import live in the main screen: open it with the dialog ready
-                        if (getActivity() != null) {
-                            Intent exim = new Intent(getActivity(), MainActivity.class);
-                            exim.putExtra(MainActivity.EXTRA_OPEN_EXIM, true);
-                            exim.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                            startActivity(exim);
+                        // shown right here so the user stays in Settings
+                        if (getActivity() instanceof AppCompatActivity) {
+                            com.hatopigeon.cubictimer.fragment.dialog.ExportImportDialog.newInstance()
+                                    .show(((AppCompatActivity) getActivity()).getSupportFragmentManager(), "export_import_dialog");
                         }
                         break;
 
