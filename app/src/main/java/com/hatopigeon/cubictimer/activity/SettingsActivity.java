@@ -89,6 +89,8 @@ public class SettingsActivity extends AppCompatActivity {
 
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+                .registerOnSharedPreferenceChangeListener(themeListener);
         ButterKnife.bind(this);
 
         findViewById(R.id.activity_settings).setBackground(
@@ -133,6 +135,26 @@ public class SettingsActivity extends AppCompatActivity {
                 .commitAllowingStateLoss();
         View empty = findViewById(R.id.settings_detail_empty);
         if (empty != null) empty.setVisibility(View.GONE);
+    }
+
+    /** Rebuilds Settings as soon as the theme or text colour changes, staying on the open section. */
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener themeListener
+            = (prefs, key) -> {
+        if (getString(R.string.pk_theme).equals(key) || getString(R.string.pk_text_style).equals(key)) {
+            androidx.fragment.app.Fragment f = getSupportFragmentManager().findFragmentByTag("fragment_settings");
+            if (f instanceof PreferenceFragmentCompat) {
+                androidx.preference.PreferenceScreen screen = ((PreferenceFragmentCompat) f).getPreferenceScreen();
+                if (screen != null) getIntent().putExtra(EXTRA_OPEN_SCREEN, screen.getKey());
+            }
+            onRecreateRequired();
+        }
+    };
+
+    @Override
+    protected void onDestroy() {
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+                .unregisterOnSharedPreferenceChangeListener(themeListener);
+        super.onDestroy();
     }
 
     public void onRecreateRequired() {

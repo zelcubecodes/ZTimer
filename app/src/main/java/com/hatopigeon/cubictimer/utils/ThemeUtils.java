@@ -465,6 +465,11 @@ public final class ThemeUtils {
             if (dialog.getTitleView() != null) {
                 dialog.getTitleView().setTextColor(text);
             }
+            android.widget.EditText input = dialog.getInputEditText();
+            if (input != null) {
+                input.setTextColor(text);
+                input.setHintTextColor(ColorUtils.setAlphaComponent(text, 140));
+            }
             if (dialog.getContentView() != null) {
                 dialog.getContentView().setTextColor(ColorUtils.setAlphaComponent(text, 220));
             }
