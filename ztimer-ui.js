@@ -1477,12 +1477,12 @@
      ['num', key, title, summary, min, max] number, ['go', title, summary, fn] link to another screen. */
   /* ZTimer's own settings (the ones csTimer has no setting for) live in this browser's storage */
   var ZS_DEF = { bestSingle: true, bestAvg: true, worstSingle: false, cMo3: true, cAo1000: true, cBpa5: false, cBpa12: false, phaseN: 2, wideNote: 'w', timeLimitOn: false, timeLimitMin: 60, timeLimitType: 'b', showSerial: false, showBt: false, stackReset: false, scrBg: true, scrTextSize: 100, animDur: 250, lang: 'en', cRecent: true, cStats: true, bigQuick: false, swipe: true,
-    noMenuBg: false, noTabBg: false, caseProb: 'actual', bgOn: false, bgOpacity: 60, stSession: true, stToday: true, clearBtn: true, wcaAuto: true, wcaAttempts: false, showImg: true };
+    noMenuBg: false, noTabBg: false, caseProb: 'actual', bgOn: false, bgOpacity: 60, stSession: true, stToday: true, clearBtn: true, wcaAuto: true, wcaAttempts: false, showImg: true, startCue: true };
   function zs(k) { try { var o = JSON.parse(localStorage.ztSet || '{}'); return k in o ? o[k] : ZS_DEF[k]; } catch (e) { return ZS_DEF[k]; } }
   function zsSet(k, v) { try { var o = JSON.parse(localStorage.ztSet || '{}'); o[k] = v; localStorage.ztSet = JSON.stringify(o); } catch (e) {} applyZs(); }
   function applyZs() {
     $('html').toggleClass('zt-bigq', !!zs('bigQuick')).toggleClass('zt-nomenubg', !!zs('noMenuBg')).toggleClass('zt-notabbg', !!zs('noTabBg'))
-      .toggleClass('zt-nocorners', !zs('cStats')).toggleClass('zt-noimg', !zs('showImg')).toggleClass('zt-noscrbg', !zs('scrBg')).toggleClass('zt-noanim', !(+zs('animDur') > 0));
+      .toggleClass('zt-nocorners', !zs('cStats')).toggleClass('zt-noimg', !zs('showImg')).toggleClass('zt-nocue', !zs('startCue')).toggleClass('zt-noscrbg', !zs('scrBg')).toggleClass('zt-noanim', !(+zs('animDur') > 0));
     var root = document.documentElement.style;
     root.setProperty('--zt-scr', String(Math.max(0.5, Math.min(2, (+zs('scrTextSize') || 100) / 100))));
     root.setProperty('--zt-dur', Math.max(0, Math.min(1000, +zs('animDur') || 0)) * 0.8 + 'ms');
@@ -1592,6 +1592,7 @@
         cSw('Hold to start', 'Hold for half a second before the timer is ready', function () { return +kernel.getProp('preTime') > 0; }, function (v) { kernel.setProp('preTime', v ? HOLD_MS : 0); }),
         kSel('stopKey', 'Stop the timer with', 'Which keys stop a running solve', [['a', 'Any key'], ['l', 'Space or letters'], ['s', 'Space only']]),
         kSw('useMouse', 'Touch or mouse timer', 'Tap the timer to start and stop'),
+        zSw('startCue', 'Start cue', 'Change text color when the timer is ready to start'),
         kSel('timeU', 'Timer update', 'How the time is shown while solving', [['u', 'Every frame'], ['c', 'Every 0.1 s'], ['s', 'Seconds only'], ['i', 'Inspection only'], ['n', 'Hidden']])]],
       ['Multi-phase', [
         cSw('Multi-phase', 'Lap times within one solve', phasesOn, function (v) { kernel.setProp('phases', v ? Math.max(2, +zs('phaseN') || 2) : 1); }),

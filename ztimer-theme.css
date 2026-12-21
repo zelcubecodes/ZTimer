@@ -1896,3 +1896,6 @@ html.zt-insettings #zbar{display:none!important}
 @media (max-width:799px){
   .zset-grid>.zlive,.zset-grid>.zset-main{grid-column:1;grid-row:auto}
 }
+
+/* Start cue off: the time keeps its normal color while you hold */
+html.zt-nocue #lcd{color:var(--zt-lcd,var(--zt-fg,inherit))!important}
