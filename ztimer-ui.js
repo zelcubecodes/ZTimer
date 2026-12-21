@@ -1256,7 +1256,7 @@
 
   /* ---- Corner stats on the timer screen, like the app ---- */
   function updateCorners() {
-    if (current !== 'timer' && current !== 'trainer') return;
+    if (current !== 'timer' && current !== 'trainer' && !(current === 'battle' && window.ZT_BATTLE && ZT_BATTLE.inRoom())) return;
     var sum = 0, cnt = 0, q, s0;
     try { while ((q = stats.timesAt(cnt))) { s0 = q[0]; sum += (s0[0] < 0 ? 7 : s0[1]) + (s0[0] > 0 ? s0[0] : 0) + (q[2] ? 1 : 0); cnt++; } } catch (e) {}
     var sig = cnt + ':' + sum + ':' + kernel.getProp('scrType');
@@ -1269,7 +1269,7 @@
     } else if (zs('bestAvg') && (avgPb = newAvgBest(prev, r, st, a.length))) {
       flashAvg(avgPb);
     } else if (zs('worstSingle') && prev && prev.st === st && a.length === prev.n + 1 && prev.n >= 4 && prev.worst != null && worst != null && worst > prev.worst && a[a.length - 1].t === worst)
-      pbBurst('<b>New worst time</b><br>' + pretty(worst), 'worst');
+      pbBurst('Congratulations!<br>That\u2019s the worst solve you\u2019ve done so far, beating your record by ' + pretty(worst - prev.worst), 'worst');
     prev = { st: st, n: a.length, best: r.best, ao5: r.ao5, bao5: r.bao5, ao12: r.ao12, bao12: r.bao12, ao100: r.ao100, bao100: r.bao100, worst: worst };
     var ok = a.filter(function (x) { return x.t !== Infinity; }).map(function (x) { return x.t; }), sd = null;
     if (ok.length > 1) { var mu = r.mean; sd = Math.sqrt(ok.reduce(function (q, x) { return q + (x - mu) * (x - mu); }, 0) / ok.length); }
@@ -1354,19 +1354,19 @@
        A best time grows from the timer, a best average from the average stats at the bottom right. It never takes focus or blocks the timer. */
     var msg = $('#zcongrats');
     if (!msg.length) msg = $('<div id="zcongrats" role="status" aria-live="polite"></div>').appendTo('body');
-    var top = 12;
     msg.removeClass('show'); void msg[0].offsetWidth;
-    msg.html(html).css('top', 'calc(env(safe-area-inset-top,0px) + ' + top + 'px)').addClass('show');
-    clearTimeout(burstT); burstT = setTimeout(hideCongrats, 4200);
+    msg.html(html).toggleClass('worst', kind === 'worst').addClass('show');
+    placeCongrats();
+    clearTimeout(burstT); burstT = setTimeout(function () { $('.zdisk').remove(); }, 2900);
     $('.zdisk').remove();
     if (kind !== 'single') return;
-    var x = window.innerWidth / 2, y = window.innerHeight * 0.5, lc = document.getElementById('lcd'), r = lc ? lc.getBoundingClientRect() : null;
-    if (r && r.width) { x = r.left + r.width / 2; y = r.top + r.height / 2; }
-    var dia = Math.round(Math.min(window.innerHeight * 0.82, window.innerWidth * 0.96));
-    var d = $('<i class="zdisk"></i>').css({ left: x + 'px', top: y + 'px', width: dia + 'px', height: dia + 'px', marginLeft: -dia / 2 + 'px', marginTop: -dia / 2 + 'px' }).appendTo('body');
-    setTimeout(function () { d.remove(); }, 4300);
+    $('<i class="zdisk"></i>').appendTo('body');
   }
-  $(document).on('keydown touchstart mousedown', function (e) { if ($('#zcongrats').hasClass('show') && !$(e.target).closest('#zcongrats').length) hideCongrats(); });
+  /* where the app puts it: 16px under the scramble */
+  function placeCongrats() {
+    var m = $('#zcongrats.show'), sd = document.getElementById('scrambleDiv'), r = sd && sd.getBoundingClientRect();
+    if (m.length) m.css('top', r && r.height ? Math.round(r.bottom + 16) + 'px' : 'calc(env(safe-area-inset-top,0px) + 72px)');
+  }
   function toast(html, action) {
     var t = $('#ztoast');
     if (!t.length) t = $('<div id="ztoast"></div>').appendTo('body');
@@ -2454,6 +2454,7 @@
   }
   function showNow(id, noHist, done) {
     var old = current;
+    if (id !== old) hideCongrats();
     if (!noHist && id !== old) {
       var inS = SETTINGS_PAGES[id], wasS = SETTINGS_PAGES[old];
       if (inS) { if (id === 'options') { optPath = optStart ? [optStart] : []; optStart = null; } navPush({ type: 'page', id: old }); }
@@ -2559,6 +2560,7 @@
     var bb = $('<button class="za-btn za-bt" title="Connect a smart timer" aria-label="Connect a smart timer"></button>').append(icon('bluetooth')).on('click', function () { openBluetooth(); }).hide();
     $('#zactionbar .za-input').after(bb);
     inspIconUpdate(); statusUpdate(); applyWide();
+    kernel.regListener('ztpbalert', 'timerStatus', function (sig, v) { if (+v > 0 || +v < -2) hideCongrats(); });
     kernel.regListener('ztextras', 'property', function () { inspIconUpdate(); statusUpdate(); }, /^(useIns|showIns|input)$/);
     setInterval(function () { statusUpdate(); applyWide(); inspIconUpdate(); }, 700);
   }
@@ -2677,7 +2679,7 @@
     try { var lcdEl = document.getElementById('lcd'); if (lcdEl) new MutationObserver(lcdHold).observe(lcdEl, { attributes: true, attributeFilter: ['style'] }); } catch (e) {}
     cornerL = $('<div id="zcorner-l" class="zcorner"></div>').appendTo('body');
     cornerR = $('<div id="zcorner-r" class="zcorner"></div>').appendTo('body');
-    setInterval(function () { if (current === 'timer' || current === 'trainer' || (current === 'battle' && window.ZT_BATTLE && ZT_BATTLE.inRoom())) { updateBar(); updateCorners(); placeCorners(); scrambleButtons(); } }, 500);
+    setInterval(function () { if (current === 'timer' || current === 'trainer' || (current === 'battle' && window.ZT_BATTLE && ZT_BATTLE.inRoom())) { updateBar(); updateCorners(); placeCorners(); placeCongrats(); scrambleButtons(); } }, 500);
     /* quick buttons sit in the free space beside "Recent results", under the +/- difference line, at a fixed spot so they never jump */
     function placeQuick() {
       var c = cornerR && cornerR[0]; if (!c) return;

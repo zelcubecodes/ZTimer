@@ -382,38 +382,11 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
                     } catch (Exception e) {}
                     break;
                 case ACTION_TIMER_STARTED:
-                    getMainActivity().setDrawerLock(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
-                    viewPager.setPagingEnabled(false);
-                    activateTabLayout(false);
-                    mToolbar.animate()
-                            .translationY(-mToolbar.getHeight())
-                            .alpha(0)
-                            .setDuration(mAnimationDuration);
-
-                    tabView.animate()
-                             .translationY(tabView.getHeight())
-                             .alpha(0)
-                             .setDuration(mAnimationDuration);
+                    showTimerChrome(false);
                     break;
 
                 case ACTION_TIMER_STOPPED:
-                    getMainActivity().setDrawerLock(DrawerLayout.LOCK_MODE_UNDEFINED);
-                    mToolbar.animate()
-                            .translationY(0)
-                            .alpha(1)
-                            .setDuration(mAnimationDuration);
-
-                    tabView.animate()
-                            .translationY(0)
-                            .alpha(1)
-                            .setDuration(mAnimationDuration)
-                            .withEndAction(() -> broadcast(CATEGORY_UI_INTERACTIONS, ACTION_TOOLBAR_RESTORED));
-
-                    activateTabLayout(true);
-                    if (pagerEnabled)
-                        viewPager.setPagingEnabled(true);
-                    else
-                        viewPager.setPagingEnabled(false);
+                    showTimerChrome(true);
                     break;
 
                 case ACTION_SELECTION_MODE_ON:
@@ -541,6 +514,8 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
         battleSub = sub == null || sub.isEmpty() ? "rooms" : sub;
         if (viewPager != null && viewPager.getCurrentItem() == BATTLE_PAGE) updateBattleHeader();
     }
+
+    private boolean headerIsBattle = false;
 
     private void updateBattleHeader() {
         if (puzzleCategoryText == null || puzzleNameText == null) return;
@@ -1187,6 +1162,28 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
                                          });
     }
 
+    /**
+     * Hides the top bar and the tabs while a solve is going on, and brings them back after it. The Timer and the Battle
+     * tab both use this, so they behave the same.
+     */
+    public void showTimerChrome(boolean show) {
+        if (mToolbar == null || tabView == null || viewPager == null || getActivity() == null) return;
+        getMainActivity().setDrawerLock(show ? DrawerLayout.LOCK_MODE_UNDEFINED : DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
+        viewPager.setPagingEnabled(show && pagerEnabled);
+        activateTabLayout(show);
+        mToolbar.animate()
+                .translationY(show ? 0 : -mToolbar.getHeight())
+                .alpha(show ? 1 : 0)
+                .setDuration(mAnimationDuration);
+        tabView.animate()
+                .translationY(show ? 0 : tabView.getHeight())
+                .alpha(show ? 1 : 0)
+                .setDuration(mAnimationDuration)
+                // the Timer tab waits for this before it brings its own items back (not needed for Battle)
+                .withEndAction(show && viewPager.getCurrentItem() != BATTLE_PAGE
+                        ? () -> broadcast(CATEGORY_UI_INTERACTIONS, ACTION_TOOLBAR_RESTORED) : null);
+    }
+
     private void activateTabLayout(boolean b) {
         tabStrip.setEnabled(b);
         for (int i = 0; i < tabStrip.getChildCount(); i++) {
@@ -1284,6 +1281,15 @@ public class TimerFragmentMain extends BaseFragment implements DialogListenerMes
         boolean trainer = pageNum == TRAINER_PAGE;
         boolean battle = pageNum == BATTLE_PAGE;
         mToolbar.setVisibility(View.VISIBLE);
+        if (battle != headerIsBattle) { // the title and the right-hand button change: fade them like the other icons
+            headerIsBattle = battle;
+            for (View v : new View[]{puzzleSpinnerLayout, navButtonCategory}) {
+                if (v == null) continue;
+                v.animate().cancel();
+                v.setAlpha(0f);
+                v.animate().alpha(1f).setDuration(200).start();
+            }
+        }
         updateStatsModeButton(pageNum);
 
         View wcaTitle = mToolbar.findViewById(R.id.wcaSwitch);

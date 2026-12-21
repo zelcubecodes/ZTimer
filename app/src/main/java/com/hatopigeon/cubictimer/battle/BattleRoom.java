@@ -258,9 +258,10 @@ public class BattleRoom {
             case "done":
                 return "solved";
             case "inspect":
+                return "inspect";
             case "hold":
             case "armed":
-                return "inspect";
+                return my.insp ? "inspect" : "ready"; // holding the timer without inspection is not inspecting
             default:
                 return "ready";
         }
@@ -965,7 +966,7 @@ public class BattleRoom {
     /** Seconds until the room moves on by itself, or 0. */
     public int autoIn() {
         if (autoAt == 0) return 0;
-        return (int) Math.max(0, Math.ceil((autoAt - clock.now()) / 1000.0));
+        return (int) Math.max(1, Math.ceil((autoAt - clock.now()) / 1000.0));
     }
 
     // ---------------------------------------------------------------- the clock: call once a second
@@ -995,10 +996,11 @@ public class BattleRoom {
         }
         syncMy();
         List<String> ids = presentIds();
-        if (cur != null && my.n == cur.n && "done".equals(my.st) && ids.size() >= 2 && allDone() && isHost()) {
+        if (cur != null && my.n == cur.n && "done".equals(my.st) && ids.size() >= 2 && allDone()) {
+            // everybody sees the countdown; only the host starts the next scramble
             if (autoAt == 0) {
                 autoAt = t + AUTO_MS;
-            } else if (t >= autoAt) {
+            } else if (t >= autoAt && isHost()) {
                 autoAt = 0;
                 next();
             }

@@ -2230,7 +2230,7 @@ public class TimerFragment extends BaseFragment
         }
     }
 
-    private static void lockOrientation(Activity activity) {
+    public static void lockOrientation(Activity activity) {
         if (activity == null) {
             return;
         }
@@ -2238,7 +2238,7 @@ public class TimerFragment extends BaseFragment
         activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LOCKED);
     }
 
-    private static void unlockOrientation(Activity activity) {
+    public static void unlockOrientation(Activity activity) {
         if (activity == null) {
             return;
         }

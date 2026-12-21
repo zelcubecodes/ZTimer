@@ -59,7 +59,7 @@
     function blank(n, sc) { return { n: n, sc: sc, st: 'idle', t0: 0, holdAt: 0, ms: 0, p2: 0, dnf: 0, doneAt: 0, insp: false }; }
     function changed() { if (o.onChange) o.onChange(); }
     function send(m) { m.v = 2; m.from = R.id; m.name = R.name; if (tp && R.link === 'open') { try { tp.send(m); } catch (e) {} } }
-    function myStat() { var s = R.my.st; return s === 'run' ? 'solving' : s === 'done' ? 'solved' : (s === 'hold' || s === 'armed' || s === 'inspect') ? 'inspect' : 'ready'; }
+    function myStat() { var s = R.my.st; return s === 'run' ? 'solving' : s === 'done' ? 'solved' : (s === 'inspect' || ((s === 'hold' || s === 'armed') && R.my.insp)) ? 'inspect' : 'ready'; }
     function pushStat() { send({ t: 'stat', st: myStat() }); }
     function sendHello() { R.lastHello = now(); send({ t: 'hello' }); }
 
@@ -400,17 +400,14 @@
       }
       syncMy();
       var ids = presentIds();
-      if (R.cur && R.my.n === R.cur.n && R.my.st === 'done' && ids.length >= 2 && allDone() && isHost()) {
-        if (!R.autoAt) R.autoAt = t + AUTO_MS; else if (t >= R.autoAt) { R.autoAt = 0; next(); }
+      if (R.cur && R.my.n === R.cur.n && R.my.st === 'done' && ids.length >= 2 && allDone()) {
+        /* everybody sees the countdown; only the host starts the next scramble */
+        if (!R.autoAt) R.autoAt = t + AUTO_MS; else if (t >= R.autoAt && isHost()) { R.autoAt = 0; next(); }
       } else R.autoAt = 0;
       changed();
     }
     function autoIn() {
-      if (!R.autoAt) {
-        /* the others will start it: show a countdown too once everybody is done */
-        return 0;
-      }
-      return Math.max(0, Math.ceil((R.autoAt - now()) / 1000));
+      return R.autoAt ? Math.max(1, Math.ceil((R.autoAt - now()) / 1000)) : 0;
     }
     function start() { tp = o.mk(R.code, onMsg, onLink); }
     function close() {
@@ -550,7 +547,8 @@
       join(code || randomCode(), sel.val(), true);
     }
     own.on('keydown', function (e) { if (e.which === 13) create(); });
-    c1.append(sel, el('div', 'zbt-pair').append(own, btn('Create', 'pri', create)));
+    c1.append(sel, el('div', 'zbt-pair').append(own, btn('Create', 'pri', create)),
+      el('p', 'zbt-hint', 'Type your own code, or leave it empty to get a random one.'));
 
     var c2 = card('Join a room'); w.append(c2);
     var cd = el('input', 'zbt-in zbt-code').attr({ type: 'text', maxlength: 20, placeholder: 'Room code', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', value: pre });
@@ -713,7 +711,7 @@
     });
     d.card.append(el('div', 'zapp-btns').append(btn('Cancel', 'zapp-btn', d.close)));
   }
-  var STAT = { ready: 'Ready', inspect: 'Getting ready', solving: 'Solving…', solved: 'Solved', away: 'Away' };
+  var STAT = { ready: 'Ready', inspect: 'Inspecting', solving: 'Solving…', solved: 'Solved', away: 'Away' };
   /* the whole room: standings and the earlier scrambles, laid out like the Stats page (same card, same grid, same alternating rows) */
   function statsGrid(cols, cells, cls) {
     var g = el('div', 'zst-grid ' + (cls || '')).css('grid-template-columns', cols);
@@ -761,15 +759,15 @@
     /* right corner: the others, live */
     var lines = ['<span class="zc-recent">Cubers:</span>'], shown = rows.slice(0, 6);
     shown.forEach(function (r) {
-      var t = r.res ? fmtRes(r.res) : (r.st === 'solving' ? 'solving…' : r.st === 'inspect' ? 'ready…' : r.away ? 'away' : '--');
+      var t = r.res ? fmtRes(r.res) : (r.st === 'solving' ? 'solving…' : r.st === 'inspect' ? 'Inspecting' : r.away ? 'away' : '--');
       lines.push((r.host ? '★ ' : '') + esc(r.name) + (r.me ? ' (you)' : '') + ': <b>' + esc(t) + '</b>');
     });
     if (rows.length > shown.length) lines.push('+' + (rows.length - shown.length) + ' more');
     env.corners.r.html(lines.join('<br>'));
     /* while the rest of the room finishes, a new solve on the same scramble is not possible */
     var w = waiting(), wait = R.waitingFor(), ai = R.autoIn(), msg = '';
-    if (w) msg = ai > 0 ? 'Next scramble in ' + ai + '…' : (wait > 0 && n > 1 ? 'Waiting for ' + wait + (wait === 1 ? ' other' : ' others') + '…' : n > 1 ? 'Everybody is done' : '');
-    var sd = document.getElementById('scrambleDiv'), top = sd ? Math.round(sd.getBoundingClientRect().bottom + 8) : 0;
+    if (w) msg = ai > 0 ? 'Next scramble in ' + ai + '…' : (wait > 0 && n > 1 ? 'Waiting for ' + wait + (wait === 1 ? ' other player' : ' other players') + '…' : n > 1 ? 'Everybody is done' : '');
+    var pb = document.querySelector('#zcongrats.show'), sd = pb || document.getElementById('scrambleDiv'), top = sd ? Math.round(sd.getBoundingClientRect().bottom + 8) : 0;
     env.corners.w.text(msg).toggleClass('on', !!msg);
     if (top > 0) env.corners.w.css('top', top + 'px');
     env.block = w;

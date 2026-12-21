@@ -1,5 +1,7 @@
 package com.hatopigeon.cubictimer.battle;
 
+import com.hatopigeon.cubictimer.fragment.TimerFragment;
+import com.hatopigeon.cubictimer.utils.SolveDiff;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
@@ -95,6 +97,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private BattleTransport tp;
     private boolean touching = false;
     private boolean inspecting = false;
+    private boolean solving = false;   // the Timer's clean screen is on
     private long inspectStart = 0;
     private int shownRound = -1;
     private String shownSc = "";
@@ -106,7 +109,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
 
     // ---- views of the room screen: the Timer's views (null while the lobby is showing)
     private ChronometerMilli chrono;
-    private TextView vScrText, vStatus, vInfoLeft, vInfoRight, vConn;
+    private TextView vScrText, vStatus, vInfoLeft, vInfoRight, vConn, vDiff, vInspect;
     private EditText vTyped;
     private ImageView vImg, vExpanded;
     private View vScrBox, vScrNext, vStart, vQa, bRedo, bP2, bDnf, bSave;
@@ -183,6 +186,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        setSolving(false);
         main.removeCallbacks(holdArm);
         main.removeCallbacks(inspectTick);
         main.removeCallbacks(inspectTick);
@@ -325,6 +329,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     }
 
     private void leave(boolean silent) {
+        setSolving(false);
         main.removeCallbacks(ticker);
         main.removeCallbacks(holdArm);
         main.removeCallbacks(inspectTick);
@@ -453,7 +458,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bl.setMargins(ui.dp(8), 0, 0, 0);
         createRow.addView(button("Create", true, v -> {
-            String code = ownCode.getText().toString().trim().toUpperCase(Locale.US);
+            String code = ownCode.getText().toString().replaceAll("\\s+", "").toUpperCase(Locale.US);
             if (!code.isEmpty() && !BattleRoom.validCode(code)) {
                 Toast.makeText(requireContext(), "Room codes are 3 to 20 letters or numbers", Toast.LENGTH_SHORT).show();
                 return;
@@ -462,6 +467,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             join(code.isEmpty() ? newCode() : code, lobbyPuzzle, true);
         }), bl);
         c1.addView(createRow, ui.matchWrap(0, ui.dp(6), 0, 0));
+        c1.addView(sub("Type your own code, or leave it empty to get a random one."), ui.matchWrap(0, ui.dp(6), 0, 0));
 
         // ---- join a room (someone else is the host)
         LinearLayout c2 = ui.card(false);
@@ -475,7 +481,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         codeIn.addTextChangedListener(watcher(v -> lobbyCode = v));
         joinRow.addView(codeIn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         joinRow.addView(button("Join", true, v -> {
-            String code = lobbyCode.trim().toUpperCase(Locale.US);
+            String code = lobbyCode.replaceAll("\\s+", "").toUpperCase(Locale.US);
             if (!BattleRoom.validCode(code)) {
                 Toast.makeText(requireContext(), "Room codes are 3 to 20 letters or numbers", Toast.LENGTH_SHORT).show();
                 return;
@@ -558,7 +564,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
 
     private void clearRoomViews() {
         chrono = null;
-        vScrText = vStatus = vInfoLeft = vInfoRight = vConn = null;
+        vScrText = vStatus = vInfoLeft = vInfoRight = vConn = vDiff = vInspect = null;
         vTyped = null;
         vImg = vExpanded = null;
         vScrBox = vScrNext = vStart = vQa = bRedo = bP2 = bDnf = bSave = null;
@@ -703,6 +709,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         chrono.reset();
         main.removeCallbacks(inspectTick);
         main.post(inspectTick);
+        refresh(); // clear the screen for the inspection
     }
 
     /** Puts a finished time on the clock the way the Timer does for an external timer. */
@@ -858,7 +865,9 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         vStart = timerRoot.findViewById(R.id.startTimerLayout);
         vImg = timerRoot.findViewById(R.id.scramble_img);
         vExpanded = timerRoot.findViewById(R.id.expanded_image);
-        vStatus = timerRoot.findViewById(R.id.diffText);
+        vStatus = timerRoot.findViewById(R.id.congratsText); // where the Timer shows its PB alert
+        vDiff = timerRoot.findViewById(R.id.diffText);
+        vInspect = timerRoot.findViewById(R.id.inspection_text);
         vInfoLeft = timerRoot.findViewById(R.id.sessionDetailTextOther);
         vInfoRight = timerRoot.findViewById(R.id.sessionRecentResultText);
         // the cubers sit at the bottom right, like the room does at the bottom left (the Timer puts its recent results above the averages, which are hidden here)
@@ -878,7 +887,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         bSave = timerRoot.findViewById(R.id.qa_comment);
 
         // the stats and the other things of the Timer are not part of a room
-        for (int id : new int[]{R.id.congratsText, R.id.lapTimeText, R.id.inspection_text, R.id.detail_average_record_message,
+        for (int id : new int[]{R.id.lapTimeText, R.id.detail_average_record_message,
                 R.id.sessionDetailTextAverage, R.id.multi_phase_status_message, R.id.serial_status_message, R.id.qa_undo,
                 R.id.qa_retry, R.id.progressSpinner}) {
             View v = timerRoot.findViewById(id);
@@ -1091,7 +1100,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private static String statText(String st) {
         switch (st) {
             case "inspect":
-                return "Getting ready";
+                return "Inspecting";
             case "solving":
                 return "Solving…";
             case "solved":
@@ -1232,6 +1241,46 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         }
     }
 
+    /**
+     * The same clean screen the Timer has from inspection until the time is stopped: the bars, scramble, picture, corners
+     * and buttons slide away and the time grows a little.
+     */
+    private void setSolving(boolean on) {
+        if (on == solving || timerRoot == null || chrono == null) return;
+        solving = on;
+        int duration = Prefs.getInt(R.string.pk_timer_animation_duration, getResources().getInteger(R.integer.defaultAnimationDuration));
+        Fragment parent = getParentFragment();
+        if (parent instanceof TimerFragmentMain) ((TimerFragmentMain) parent).showTimerChrome(!on);
+        if (getActivity() != null) {
+            if (on) TimerFragment.lockOrientation(getActivity());
+            else TimerFragment.unlockOrientation(getActivity());
+        }
+        if (on && vExpanded != null) {
+            vExpanded.setVisibility(View.GONE);
+            vImg.setAlpha(1f);
+        }
+        chrono.animate().scaleX(on ? 1.15f : 1f).scaleY(on ? 1.15f : 1f).setDuration(duration);
+        slide(vScrBox, on, -1, duration);
+        slide(vImg, on, 1, duration);
+        slide(vInfoLeft, on, 1, duration);
+        slide(vInfoRight, on, 1, duration);
+    }
+
+    private void slide(View v, boolean away, int direction, int duration) {
+        if (v == null) return;
+        v.setEnabled(!away);
+        v.animate().alpha(away ? 0f : 1f).translationY(away ? direction * v.getHeight() : 0).setDuration(duration);
+    }
+
+    /** "(-0.17)" under the time: this round minus my previous one, like the Timer. */
+    private String roundDiff(BattleRoom r) {
+        BattleRoom.Round before = r.rounds.get(r.my.n - 1);
+        BattleRoom.Res p = before == null ? null : before.res.get(meId);
+        if (p == null) return "";
+        Long d = SolveDiff.diff(r.my.ms, r.my.dnf != 0, p.ms, p.dnf != 0);
+        return d == null ? "" : SolveDiff.format(d);
+    }
+
     private void refresh() {
         final BattleRoom r = room;
         if (r == null || chrono == null || timerRoot == null || !isAdded()) return;
@@ -1308,7 +1357,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         }
         chrono.setAlpha(cur == null ? 0.5f : 0.95f);
 
-        // ---- the line under the time
+        // ---- the status line, where the Timer shows its PB alert
         String msg = "";
         int ai = r.autoIn();
         if (cur == null) {
@@ -1323,12 +1372,17 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             int wait = r.waitingFor();
             if (late) msg = "New scramble coming up…";
             else if (ai > 0) msg = "Next scramble in " + ai + "…";
-            else if (wait > 0 && n > 1) msg = "Waiting for " + wait + (wait == 1 ? " other" : " others") + "…";
+            else if (wait > 0 && n > 1) msg = "Waiting for " + wait + (wait == 1 ? " other player" : " other players") + "…";
             else if (n > 1) msg = "Everybody is done";
             else msg = "";
         }
         vStatus.setText(msg);
         vStatus.setVisibility(msg.isEmpty() ? View.GONE : View.VISIBLE);
+        boolean busy = "run".equals(st) || inspecting;
+        setSolving(busy);
+        if (busy) vStatus.setVisibility(View.GONE);
+        vInspect.setVisibility(inspecting && !"run".equals(st) ? View.VISIBLE : View.GONE);
+        vDiff.setText("done".equals(st) ? roundDiff(r) : "");
         vTyped.setVisibility(manual && cur != null && "idle".equals(st) && !late ? View.VISIBLE : View.GONE);
 
         // ---- the quick buttons show after a solve, like on the Timer
@@ -1352,7 +1406,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         int shown = 0;
         for (BattleRoom.Row x : rows) {
             if (shown++ >= 6) break;
-            String t = x.res != null ? x.res.text() : ("solving".equals(x.st) ? "solving…" : "inspect".equals(x.st) ? "ready…" : x.away ? "away" : "--");
+            String t = x.res != null ? x.res.text() : ("solving".equals(x.st) ? "solving…" : "inspect".equals(x.st) ? "Inspecting" : x.away ? "away" : "--");
             right.append('\n').append(x.host ? "★ " : "").append(x.name).append(x.me ? " (you)" : "").append(": ").append(t);
         }
         if (rows.size() > 6) right.append("\n+").append(rows.size() - 6).append(" more");

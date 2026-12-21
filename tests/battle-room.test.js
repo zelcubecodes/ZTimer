@@ -142,7 +142,7 @@ function world() {
 {
   const W = world(), a = W.add('Ann', 'a1', true), b = W.add('Bob', 'b1');
   W.open(a); W.advance(1000); W.open(b); W.advance(1000);
-  assert.strictEqual(a.room.extHold(), true); assert.strictEqual(a.room.myStat(), 'inspect');
+  assert.strictEqual(a.room.extHold(), true); assert.strictEqual(a.room.myStat(), 'ready'); // holding without inspection is not inspecting
   assert.strictEqual(a.room.extStart(W.t), true); assert.strictEqual(a.room.myStat(), 'solving');
   assert.strictEqual(a.room.finishExternal(7654, 0, 0), true); W.flush();
   assert.strictEqual(b.room.rounds[1].res.a1.ms, 7654);
