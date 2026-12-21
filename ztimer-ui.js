@@ -1712,8 +1712,8 @@
       P.scr.text(cur).css('font-size', Math.max(9, Math.round(22 * scale * K)) + 'px').toggleClass('bg', !!zs('scrBg'));
       var ms3 = !!kernel.getProp('useMilli'), small = !!kernel.getProp('smallADP'), dec = ms3 ? '345' : '34';
       var lcdFace = $('#lcd').css('font-family'); if (lcdFace) face = lcdFace;
-      P.time.css({ fontSize: Math.max(22, Math.min(150, Math.round((14 + size * 1.3) * 0.95))) + 'px', fontFamily: face }).html(small ? '12.<span class="zlive-small">' + dec + '</span>' : '12.' + dec);
-      var isz = Math.max(5, Math.min(50, +kernel.getProp('imgSize') || 15)), w = Math.round((54 + isz * 6) * 0.85), cols = ['#fff', '#f90', '#2b4', '#e22', '#26e', '#fd2'];
+      P.time.css({ fontSize: Math.max(22, Math.min(150, Math.round((14 + size * 1.3) * 0.8))) + 'px', fontFamily: face }).html(small ? '12.<span class="zlive-small">' + dec + '</span>' : '12.' + dec);
+      var isz = Math.max(5, Math.min(50, +kernel.getProp('imgSize') || 15)), w = Math.round((40 + isz * 4) * 0.8), cols = ['#fff', '#f90', '#2b4', '#e22', '#26e', '#fd2'];
       P.img.empty().toggleClass('off', !zs('showImg'));
       var net = $('<div class="zpv-net"></div>').css({ width: w + 'px', height: Math.round(w * 0.75) + 'px' }).appendTo(P.img);
       /* the unfolded cube, laid out like the timer's own picture: U on top, L F R B, D below */
@@ -1828,9 +1828,9 @@
     var top = $('<div class="zset-top"></div>').appendTo(body);
     if (wide) {
       top.append(searchBox());
-      var grid = $('<div class="zset-grid"></div>').appendTo(body), side = $('<div class="zset-side"></div>').appendTo(grid), main = $('<div class="zset-main"></div>').appendTo(grid);
+      var grid = $('<div class="zset-grid"></div>').appendTo(body).toggleClass('zset-3', !!(sec && sec[0] === 'look' && !q)), side = $('<div class="zset-side"></div>').appendTo(grid), main = $('<div class="zset-main"></div>').appendTo(grid);
       sectionList(side);
-      if (q) results(main); else { main.append($('<h2 class="zset-h"></h2>').text(sec[1]), $('<p class="zset-d"></p>').text(sec[3])); addLive(main); sec[4].forEach(function (g) { addGroup(main, g[0], g[1]); }); }
+      if (q) results(main); else { main.append($('<h2 class="zset-h"></h2>').text(sec[1]), $('<p class="zset-d"></p>').text(sec[3])); addLive(grid); sec[4].forEach(function (g) { addGroup(main, g[0], g[1]); }); }
     } else if (q) { top.append(searchBox()); results(body); }
     else if (sec) { addLive(body); sec[4].forEach(function (g) { addGroup(body, g[0], g[1]); }); }
     else { top.append(searchBox()); sectionList(body); }
