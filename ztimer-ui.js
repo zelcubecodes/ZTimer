@@ -1545,7 +1545,7 @@
   }
   var optPath = [], navStack = [], skipPop = 0, optStart = null;
   /* ---- Settings: one list of sections, the same on the website (desktop and phone) and arranged like the app ---- */
-  var INPUT_OPTS = [['t', 'Timer'], ['i', 'Typing'], ['s', 'Stackmat'], ['m', 'MoYu timer'], ['v', 'Virtual cube'], ['g', 'Bluetooth cube'], ['q', 'qCube'], ['b', 'Bluetooth timer'], ['l', 'Last layer training']];
+  var INPUT_OPTS = [['t', 'Timer'], ['i', 'Typing'], ['s', 'Stackmat'], ['m', 'MoYu timer'], ['v', 'Virtual cube'], ['g', 'Bluetooth cube'], ['b', 'Bluetooth timer']];
   var TRIM_OPTS = [['0', 'None'], ['1', 'One each side'], ['p1', '1%'], ['p5', '5%'], ['p10', '10%'], ['p20', '20%'], ['m', 'Median']];
   /* entry: [id, title, icon, description, groups]; a group is [title, rows] */
   /* helpers for rows that depend on another setting: dis() returns true when the row cannot be used right now (it is shown dimmed) */
@@ -1556,7 +1556,7 @@
   /* entry: [id, title, icon, description, groups, heading]; heading puts the entry under a title in the list, like the app's categories */
   var SECTIONS = [
     ['look', 'Appearance', 'palette', 'Theme, bars and timer look', [
-      ['Look', [goRow('App theme', 'Colour theme and text colour', function () { show('themes'); }), goRow('Cube colour scheme', 'The colours of the cube in scramble pictures', function () { show('scheme'); }),
+      ['Appearance', [goRow('App theme', 'Colour theme and text colour', function () { show('themes'); }), goRow('Cube colour scheme', 'The colours of the cube in scramble pictures', function () { show('scheme'); }),
         zNum('animDur', 'Animation duration', 'How long animations take in milliseconds (0 turns them off)', 0, 1000)]],
       ['Bars', [zSw('noMenuBg', 'Hide top bar background', 'Removes the tinted background behind the top menu bar'), zSw('noTabBg', 'Hide tab bar background', 'Removes the tinted background behind the bottom tab bar')]],
       ['Background image settings', [
@@ -1575,8 +1575,7 @@
         kSw('zQuick', 'Quick action buttons', 'Delete, Retry, DNF, +2 and Comment under the timer after a solve'),
         offIf(zSw('bigQuick', 'Larger quick buttons', 'Enlarge the buttons under the timer'), function () { return !kernel.getProp('zQuick'); }),
         kSw('zBar', 'Bottom tabs', 'Show the Timer, Solves, Stats, Trainer and WCA tabs')]],
-      ['Timer text', [kSw('ahide', 'Hide time while running', 'Show only the time during a solve'), zSw('scrBg', 'Scramble background', 'Show a card behind the scramble text'), zNumK('scrTextSize', 'Scramble text size', 'Size of the scramble text in percent (50 to 200)', 50, 200), kSw('smallADP', 'Small decimals', 'Show the digits after the point smaller'),
-        kSel('font', 'Timer font', 'The style of the digits', [['r', 'Random digital'], ['Arial', 'Normal'], ['lcd', 'Digital 1'], ['lcd2', 'Digital 2'], ['lcd3', 'Digital 3'], ['lcd4', 'Digital 4'], ['lcd5', 'Digital 5'], ['Roboto', 'Roboto']])]],
+      ['Timer text', [kSw('ahide', 'Hide time while running', 'Show only the time during a solve'), zSw('scrBg', 'Scramble background', 'Show a card behind the scramble text'), zNumK('scrTextSize', 'Scramble text size', 'Size of the scramble text in percent (50 to 200)', 50, 200), kSw('smallADP', 'Small decimals', 'Show the digits after the point smaller')]],
       ['Sizes', [kNum('timerSize', 'Timer size', 'Size of the digits (1 to 100)', 1, 100), offIf(kNum('imgSize', 'Image size', 'Size of the scramble picture (5 to 50)', 5, 50), function () { return !zs('showImg'); })]]], 'Appearance'],
     ['trainer', 'Trainer', 'trainer', 'Case order for trainer sets', [
       ['Cases', [{ t: 'sel', title: 'Case probability', sum: 'Actual, equal or random order', opts: [['actual', 'Actual'], ['equal', 'Equal'], ['order', 'Random order']], get: function () { return zs('caseProb'); }, set: function (v) { zsSet('caseProb', v); probOrder = []; applyProb(); } }]]], 'Trainer'],
@@ -1614,7 +1613,6 @@
     ['wca', 'WCA settings', 'wca', 'Live results and competitor pages', [
       ['WCA Live', [zSw('wcaAuto', 'Auto-refresh WCA Live', 'Refresh results every 30 seconds while viewing a round'), zSw('wcaAttempts', 'Show attempts in WCA Live results', 'Show every solve under each competitor in a round')]]], 'WCA settings'],
     ['general', 'General', 'settings', 'Tabs, keys and the look of the bars', [
-      ['Language', [goRow('Language', 'Choose the language of the app', function () { langDialog(); }), goRow('Reset to default language', 'Go back to English', function () { zsSet('lang', 'en'); toast('Language reset to English'); try { renderOptionsKeep($('#zp-options')); } catch (e) {} })]],
       ['General', [zSw('swipe', 'Swipe between tabs', 'When off, tap the tabs to switch'), kSw('useKSC', 'Keyboard shortcuts', 'Use keyboard shortcuts on a computer')]]], 'Other'],
     ['stats', 'Statistics', 'graph', 'Averages and tables', [
       ['Averages', [trimRow()]],
@@ -1843,7 +1841,7 @@
       }); list.append(row);
     });
     var more = $('<div class="zocard zq-set"></div>').appendTo(d.card);
-    [kSw('useMilli', 'Thousandths', 'Show times to three decimals'), kSel('preTime', 'Hold to start', 'How long to hold before the timer is ready', [[0, 'No wait'], [300, '0.3 s'], [550, '0.55 s'], [1000, '1 s']]), kSw('useMouse', 'Touch or mouse timer', 'Tap the timer to start and stop')]
+    [kSw('useMilli', 'Use three decimal places', 'Show and calculate times to the thousandth of a second'), kSel('preTime', 'Hold to start', 'How long to hold before the timer is ready', [[0, 'No wait'], [300, '0.3 s'], [550, '0.55 s'], [1000, '1 s']]), kSw('useMouse', 'Touch or mouse timer', 'Tap the timer to start and stop')]
       .forEach(function (r) { if (!r.has || r.has()) more.append(appRow(r, d.card)); });
     d.card.append($('<div class="zapp-btns"></div>').append($('<button class="zapp-btn"></button>').text('All timer settings').on('click', function () { d.close(); optStart = 'timer'; show('options'); }), $('<button class="zapp-btn pri"></button>').text('Done').on('click', d.close)));
   }
@@ -2454,6 +2452,7 @@
   }
   function showNow(id, noHist, done) {
     var old = current;
+    document.documentElement.classList.toggle('zt-insettings', !!SETTINGS_PAGES[id]);
     if (id !== old) hideCongrats();
     if (!noHist && id !== old) {
       var inS = SETTINGS_PAGES[id], wasS = SETTINGS_PAGES[old];

@@ -26,59 +26,12 @@
                     android:summary="@string/pref_animation_duration_summary"
                     android:title="@string/pref_animation_duration_title" />
 
-            </PreferenceCategory>
-
-            <Preference android:layout="@layout/divider_preference_category" />
-
-            <PreferenceCategory android:title="@string/pref_category_title_bars">
-
-                <SwitchPreferenceCompat
+                            <SwitchPreferenceCompat
                     android:defaultValue="false"
-                    android:key="@string/pk_tint_navigation_bar"
-                    android:summary="@string/pref_summary_tint_navigation"
-                    android:title="@string/pref_title_tint_navigation" />
-
-                <SwitchPreferenceCompat
-                    android:defaultValue="false"
-                    android:key="@string/pk_menu_background"
-                    android:summary="@string/pref_summary_menu_background"
-                    android:title="@string/pref_title_menu_background" />
-
-                <SwitchPreferenceCompat
-                    android:defaultValue="false"
-                    android:key="@string/pk_tab_background"
-                    android:summary="@string/pref_summary_tab_background"
-                    android:title="@string/pref_title_tab_background" />
-
-            </PreferenceCategory>
-
-            <Preference android:layout="@layout/divider_preference_category" />
-
-            <PreferenceCategory android:title="@string/pref_screen_title_bg_image">
-
-                <SwitchPreferenceCompat
-                    android:defaultValue="false"
-                    android:key="@string/pk_bg_image_enabled"
-                    android:summary="@string/pref_summary_bg_image_enabled"
-                    android:title="@string/pref_title_bg_image_enabled" />
-
-                <Preference
-                    android:key="@string/pk_bg_image_portrait"
-                    android:summary="@string/pref_summary_bg_image_portrait"
-                    android:title="@string/pref_title_bg_image_portrait" />
-
-                <Preference
-                    android:key="@string/pk_bg_image_landscape"
-                    android:summary="@string/pref_summary_bg_image_landscape"
-                    android:title="@string/pref_title_bg_image_landscape" />
-
-                <Preference
-                    android:defaultValue="@integer/defaultColorOverlayOpacity"
-                    android:key="@string/pk_bg_image_opacity"
-                    android:summary="@string/pref_summary_bg_image_opacity"
-                    android:title="@string/pref_title_bg_image_opacity" />
-
-            </PreferenceCategory>
+                    android:key="@string/pk_enable_thousandth"
+                    android:title="@string/pref_title_enable_thousandth"
+                    android:summary="@string/pref_summary_enable_thousandth" />
+</PreferenceCategory>
 
             <Preference android:layout="@layout/divider_preference_category" />
 
@@ -130,29 +83,73 @@
                     android:summary="@string/recentResultEnabledSummary"
                     android:title="@string/recentResultEnabledTitle" />
 
-                <SwitchPreferenceCompat
-                    android:defaultValue="@bool/default_buttonEnabled"
-                    android:key="@string/pk_show_quick_actions"
-                    android:summary="@string/buttonsEnabledSummary"
-                    android:title="@string/buttonsEnabledTitle" />
+
+
+                            <Preference
+                    android:defaultValue="@integer/defaultScrambleTextSize"
+                    android:key="@string/pk_scramble_text_size"
+                    android:summary="@string/scramble_text_size_summary"
+                    android:title="@string/scramble_text_size" />
+</PreferenceCategory>
+
+<PreferenceCategory android:title="@string/pref_category_title_bars">
 
                 <SwitchPreferenceCompat
-                    android:defaultValue="@bool/default_largeQuickActionEnabled"
-                    android:key="@string/pk_large_quick_actions_enabled"
-                    android:summary="@string/largeQuickActionSummary"
-                    android:title="@string/largeQuickActionTitle" />
+                    android:defaultValue="false"
+                    android:key="@string/pk_tint_navigation_bar"
+                    android:summary="@string/pref_summary_tint_navigation"
+                    android:title="@string/pref_title_tint_navigation" />
+
+                <SwitchPreferenceCompat
+                    android:defaultValue="false"
+                    android:key="@string/pk_menu_background"
+                    android:summary="@string/pref_summary_menu_background"
+                    android:title="@string/pref_title_menu_background" />
+
+                <SwitchPreferenceCompat
+                    android:defaultValue="false"
+                    android:key="@string/pk_tab_background"
+                    android:summary="@string/pref_summary_tab_background"
+                    android:title="@string/pref_title_tab_background" />
 
             </PreferenceCategory>
 
             <Preference android:layout="@layout/divider_preference_category" />
 
-            <PreferenceCategory android:title="@string/pref_category_title_timer_other">
+            <PreferenceCategory android:title="@string/pref_screen_title_bg_image">
 
                 <SwitchPreferenceCompat
-                    android:defaultValue="@bool/default_hideTime"
-                    android:key="@string/pk_hide_time_while_running"
-                    android:summary="@string/hideTimeSummary"
-                    android:title="@string/hideTimeTitle" />
+                    android:defaultValue="false"
+                    android:key="@string/pk_bg_image_enabled"
+                    android:summary="@string/pref_summary_bg_image_enabled"
+                    android:title="@string/pref_title_bg_image_enabled" />
+
+                <Preference
+                    android:key="@string/pk_bg_image_portrait"
+                    android:summary="@string/pref_summary_bg_image_portrait"
+                    android:title="@string/pref_title_bg_image_portrait" />
+
+                <Preference
+                    android:key="@string/pk_bg_image_landscape"
+                    android:summary="@string/pref_summary_bg_image_landscape"
+                    android:title="@string/pref_title_bg_image_landscape" />
+
+                <Preference
+                    android:defaultValue="@integer/defaultColorOverlayOpacity"
+                    android:key="@string/pk_bg_image_opacity"
+                    android:summary="@string/pref_summary_bg_image_opacity"
+                    android:title="@string/pref_title_bg_image_opacity" />
+
+            </PreferenceCategory>
+
+            <Preference android:layout="@layout/divider_preference_category" />
+
+            
+
+            <Preference android:layout="@layout/divider_preference_category" />
+
+            <PreferenceCategory android:title="@string/pref_category_title_timer_other">
+
 
                 <SwitchPreferenceCompat
                     android:defaultValue="false"
@@ -160,11 +157,6 @@
                     android:title="@string/pref_scramble_box_title"
                     android:summary="@string/pref_scramble_box_description"/>
 
-                <Preference
-                    android:defaultValue="@integer/defaultScrambleTextSize"
-                    android:key="@string/pk_scramble_text_size"
-                    android:summary="@string/scramble_text_size_summary"
-                    android:title="@string/scramble_text_size" />
 
                 <SwitchPreferenceCompat
                     android:defaultValue="@bool/default_millisecondsEnabled"
@@ -312,13 +304,23 @@
 
             <PreferenceCategory android:title="@string/pref_category_title_general">
 
-                <SwitchPreferenceCompat
-                    android:defaultValue="false"
-                    android:key="@string/pk_enable_thousandth"
-                    android:title="@string/pref_title_enable_thousandth"
-                    android:summary="@string/pref_summary_enable_thousandth" />
 
-            </PreferenceCategory>
+                            <SwitchPreferenceCompat
+                    android:defaultValue="@bool/default_hideTime"
+                    android:key="@string/pk_hide_time_while_running"
+                    android:summary="@string/hideTimeSummary"
+                    android:title="@string/hideTimeTitle" />
+                <SwitchPreferenceCompat
+                    android:defaultValue="@bool/default_buttonEnabled"
+                    android:key="@string/pk_show_quick_actions"
+                    android:summary="@string/buttonsEnabledSummary"
+                    android:title="@string/buttonsEnabledTitle" />
+                <SwitchPreferenceCompat
+                    android:defaultValue="@bool/default_largeQuickActionEnabled"
+                    android:key="@string/pk_large_quick_actions_enabled"
+                    android:summary="@string/largeQuickActionSummary"
+                    android:title="@string/largeQuickActionTitle" />
+</PreferenceCategory>
 
             <PreferenceCategory android:title="@string/pref_category_title_control">
 

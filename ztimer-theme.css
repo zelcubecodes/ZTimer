@@ -1860,3 +1860,7 @@ html.zt-dark .zapp-btn.pri{background:var(--zt-link);color:var(--zt-onlink)}
 
 /* the closed side menu must not cast its shadow onto the left edge of the screen */
 #zdrawer:not(.open) .zd-panel{box-shadow:none}
+
+/* settings: no tab bar, and the category list scrolls on its own */
+html.zt-insettings #zbar{display:none!important}
+@media (min-width:800px){.zset-side{max-height:calc(100vh - 150px);max-height:calc(100dvh - 150px);overflow-y:auto;overscroll-behavior:contain}}
