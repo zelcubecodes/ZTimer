@@ -391,6 +391,7 @@ public class TimerFragment extends BaseFragment
     AppCompatImageView scrambleButtonUndo;
     @BindView(R.id.scramble_button_manual_entry)
     AppCompatImageView scrambleButtonManualEntry;
+    @androidx.annotation.Nullable
     @BindView(R.id.scramble_button_settings)
     AppCompatImageView scrambleButtonSettings;
 
@@ -871,7 +872,9 @@ public class TimerFragment extends BaseFragment
         scrambleButtonReset.setOnClickListener(buttonClickListener);
         scrambleButtonEdit.setOnClickListener(buttonClickListener);
         if (scrambleButtonUndo != null) scrambleButtonUndo.setOnClickListener(v -> showPreviousScramble());
-        scrambleButtonSettings.setOnClickListener(buttonClickListener);
+        if (scrambleButtonSettings != null) {
+            scrambleButtonSettings.setOnClickListener(buttonClickListener);
+        }
 
         // Preferences //
         final boolean inspectionEnabled = Prefs.getBoolean(R.string.pk_inspection_enabled, false)
@@ -1011,7 +1014,9 @@ public class TimerFragment extends BaseFragment
             scrambleButtonReset.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonHint.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
             scrambleButtonManualEntry.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
-            scrambleButtonSettings.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
+            if (scrambleButtonSettings != null) {
+                scrambleButtonSettings.setColorFilter(ThemeUtils.fetchAttrColor(mContext, R.attr.colorTimerText));
+            }
         }
 
         updateInspectionIcon();
