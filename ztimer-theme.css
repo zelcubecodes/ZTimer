@@ -1834,3 +1834,28 @@ html.zp-room.zp-nothost .zsb[title="New scramble"]{display:none!important}
 .zbt-lobby .zbt-code{letter-spacing:.12em;font-size:16px!important}
 
 .zbt .zbt-code::placeholder{text-transform:none;letter-spacing:0;font-weight:600}
+
+/* the room panel uses the Stats page's card and grid */
+.zapp-card .zstat{margin:0 0 10px;box-shadow:none}
+.zapp-card .zst-grid>span{padding:12px 8px;font-size:15px}
+.zapp-card .zst-grid .zst-l{text-align:left}
+.zapp-card .zst-grid .zst-v{text-align:center}
+.zbt-room-st{font-size:13px!important;font-weight:600!important}
+.zbt-room-st.zbt-stat-solved{color:#2fb35b}
+.zbt-room-st.zbt-stat-solving{color:var(--zt-link);animation:zbtpulse 1.2s ease-in-out infinite}
+.zbt-times{text-align:left!important;font-weight:600!important;font-size:14px!important;white-space:normal}
+.zbt-sec{margin:12px 6px 8px;font-size:14px;font-weight:700}
+.zst-grid.zbt-g2>span{background:color-mix(in srgb,var(--zt-fg) 6%,transparent)!important}
+.zst-grid.zbt-g2>span:nth-child(4n+3),.zst-grid.zbt-g2>span:nth-child(4n+4){background:color-mix(in srgb,var(--zt-fg) 12%,transparent)!important}
+.zst-grid.zbt-g2>span.zst-h{background:transparent!important}
+
+/* popup buttons follow the theme: they were a fixed light pill, unreadable on dark themes */
+.zapp-btn{background:var(--zt-surface2);color:var(--zt-ink)}
+.zapp-btn.pri{background:var(--zt-link);color:var(--zt-onlink)}
+html.zt-dark .zapp-btn{background:#2b2b2b;color:rgba(255,255,255,.92)}
+html.zt-dark .zapp-btn.pri{background:var(--zt-link);color:var(--zt-onlink)}
+
+/* text that sits straight on the page gradient uses the theme's own text colour, which is picked to be readable there */
+.zbt-who,.zbt-who b,.zbt-lobby>.zbt-hint{color:var(--zt-fg)}
+.zbt-who .zbt-whol{color:var(--zt-fg);opacity:.75}
+.zapp-new,.zapp-new span{color:var(--zt-link)}

@@ -3283,6 +3283,7 @@ public class TimerFragment extends BaseFragment
                 .title(getString(R.string.ble_scan_title))
                 .content(getString(R.string.ble_scan_content))
                 .items(new ArrayList<CharSequence>())
+                .itemsColor(ThemeUtils.dialogTextColor(mContext))
                 .itemsCallback((dialog, view, which, text) -> {
                     stopBleScanInternal();
                     Log.d(TAG, "BLE Scan selected : " + which + ", " + text);

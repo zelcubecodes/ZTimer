@@ -441,6 +441,12 @@ public final class ThemeUtils {
      * @param context The dialog context
      * @param dialog The dialog to be rounded
      */
+    /** The colour of text on a dialog, which takes the app theme's bar colour as its background. */
+    public static int dialogTextColor(Context context) {
+        int bg = fetchAttrColor(context, R.attr.colorTabBar) | 0xFF000000;
+        return ColorUtils.calculateLuminance(bg) > 0.5 ? 0xFF1F1F1F : 0xFFFFFFFF;
+    }
+
     public static MaterialDialog roundDialog(Context context, MaterialDialog dialog) {
         // the dialog takes the colours of the current app theme instead of always being white
         int bg = fetchAttrColor(context, R.attr.colorTabBar) | 0xFF000000;
@@ -455,6 +461,7 @@ public final class ThemeUtils {
         card.setStroke(dpToPix(context, 1), ColorUtils.setAlphaComponent(text, 60));
         dialog.getWindow().setBackgroundDrawable(card);
         try {
+            dialog.getBuilder().itemsColor(text); // the rows of a list (Bluetooth devices, choices) were dark on a dark dialog
             if (dialog.getTitleView() != null) {
                 dialog.getTitleView().setTextColor(text);
             }

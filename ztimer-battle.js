@@ -714,28 +714,32 @@
     d.card.append(el('div', 'zapp-btns').append(btn('Cancel', 'zapp-btn', d.close)));
   }
   var STAT = { ready: 'Ready', inspect: 'Getting ready', solving: 'Solving…', solved: 'Solved', away: 'Away' };
-  /* the whole room: standings and the earlier scrambles */
+  /* the whole room: standings and the earlier scrambles, laid out like the Stats page (same card, same grid, same alternating rows) */
+  function statsGrid(cols, cells, cls) {
+    var g = el('div', 'zst-grid ' + (cls || '')).css('grid-template-columns', cols);
+    cells.forEach(function (c) { g.append(c); });
+    return el('div', 'zstat').append(g);
+  }
   function roomPanel() {
     if (!R) return;
-    var d = ui().appDialog('Room ' + R.code), tbl = el('div', 'zbt-table');
-    d.card.append(tbl);
-    tbl.append(el('div', 'zbt-tr zbt-th').append(el('span', 'zbt-c-n', '#'), el('span', 'zbt-c-name', 'Name'), el('span', 'zbt-c-w', 'Wins'), el('span', 'zbt-c-s', 'Status'), el('span', 'zbt-c-t', 'Time')));
-    R.standings().forEach(function (r, i) {
-      var row = el('div', 'zbt-tr' + (r.me ? ' me' : '') + (r.away ? ' away' : '')), t = r.res ? fmtRes(r.res) : (r.last ? fmtRes(r.last) : '–');
-      var nm = el('span', 'zbt-c-name').append(document.createTextNode(r.name + (r.me ? ' (you)' : '')));
+    var d = ui().appDialog('Room ' + R.code);
+    var cells = [el('span', 'zst-h', 'Name'), el('span', 'zst-h', 'Wins'), el('span', 'zst-h', 'Status'), el('span', 'zst-h', 'Time')];
+    R.standings().forEach(function (r) {
+      var nm = el('span', 'zst-l').append(document.createTextNode(r.name + (r.me ? ' (you)' : '')));
       if (r.host) nm.append(el('i', 'zbt-host', 'Host'));
-      row.append(el('span', 'zbt-c-n', String(i + 1)), nm, el('span', 'zbt-c-w', String(r.wins)), el('span', 'zbt-c-s st-' + r.st, STAT[r.st] || r.st), el('span', 'zbt-c-t' + (r.res ? '' : ' old'), t));
-      tbl.append(row);
+      var t = r.res ? fmtRes(r.res) : (r.last ? fmtRes(r.last) : '–');
+      cells.push(nm, el('span', 'zst-v', String(r.wins)), el('span', 'zst-v zbt-room-st zbt-stat-' + r.st, STAT[r.st] || r.st), el('span', 'zst-v' + (r.res ? '' : ' old'), t));
+      if (r.away) cells.slice(-4).forEach(function (c) { c.css('opacity', .5); });
     });
+    d.card.append(statsGrid('minmax(0,1.5fr) .6fr 1.1fr .9fr', cells));
     var hs = R.history(8);
     if (hs.length) {
-      d.card.append(el('div', 'zbt-lab', 'Earlier scrambles'));
-      var hist = el('div', 'zbt-hist'); d.card.append(hist);
+      d.card.append(el('h4', 'zbt-sec', 'Earlier scrambles'));
+      var hc = [el('span', 'zst-h', 'Round'), el('span', 'zst-h', 'Times')];
       hs.forEach(function (h) {
-        var wrap = el('div', 'zbt-hres');
-        h.list.forEach(function (x, i) { wrap.append(el('span', 'zbt-chip' + (i === 0 && x.e !== Infinity && h.list.length > 1 ? ' first' : '') + (x.me ? ' me' : ''), x.name + ' ' + fmtRes(x.res))); });
-        hist.append(el('div', 'zbt-hline').append(el('b', null, '#' + h.n), wrap));
+        hc.push(el('span', 'zst-l', '#' + h.n), el('span', 'zst-v zbt-times', h.list.map(function (x) { return x.name + ' ' + fmtRes(x.res); }).join('   ')));
       });
+      d.card.append(statsGrid('auto minmax(0,1fr)', hc, 'zbt-g2'));
     }
     d.card.append(el('div', 'zapp-btns').append(btn('Close', 'zapp-btn', d.close)));
   }
@@ -764,8 +768,10 @@
     env.corners.r.html(lines.join('<br>'));
     /* while the rest of the room finishes, a new solve on the same scramble is not possible */
     var w = waiting(), wait = R.waitingFor(), ai = R.autoIn(), msg = '';
-    if (w) msg = ai > 0 ? 'Next scramble in ' + ai + '…' : (wait > 0 && n > 1 ? 'Waiting for ' + wait + (wait === 1 ? ' other' : ' others') + (host ? '. Tap the arrows to skip.' : '…') : n > 1 ? 'Everybody is done' : (host ? 'Tap the arrows for the next scramble' : ''));
+    if (w) msg = ai > 0 ? 'Next scramble in ' + ai + '…' : (wait > 0 && n > 1 ? 'Waiting for ' + wait + (wait === 1 ? ' other' : ' others') + '…' : n > 1 ? 'Everybody is done' : '');
+    var sd = document.getElementById('scrambleDiv'), top = sd ? Math.round(sd.getBoundingClientRect().bottom + 8) : 0;
     env.corners.w.text(msg).toggleClass('on', !!msg);
+    if (top > 0) env.corners.w.css('top', top + 'px');
     env.block = w;
     applyScramble(false);
     syncBarSoon();
@@ -775,12 +781,11 @@
   function blockedTarget(t) { return !(t && t.closest && t.closest('#zquick, #zactionbar, #zbar, .dialog, #zbt-cr, .zscrb, .zapp, .zapp-card, input, textarea, select')); }
   function stop(e) { e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }
   if ($) {
-    ['mousedown', 'mouseup', 'touchstart', 'touchend', 'pointerdown', 'pointerup'].forEach(function (ev) {
+    ['mousedown', 'touchstart', 'pointerdown'].forEach(function (ev) {
       window.addEventListener(ev, function (e) { if (env.block && env.active && blockedTarget(e.target)) stop(e); }, true);
     });
-    ['keydown', 'keyup'].forEach(function (ev) {
-      window.addEventListener(ev, function (e) { if (env.block && env.active && !/INPUT|TEXTAREA|SELECT|BUTTON/.test((e.target || {}).tagName || '')) { e.preventDefault(); stop(e); } }, true);
-    });
+    /* only the pressing down is blocked: if the timer misses the release it stays stuck on its red "held" colour */
+    window.addEventListener('keydown', function (e) { if (env.block && env.active && !/INPUT|TEXTAREA|SELECT|BUTTON/.test((e.target || {}).tagName || '')) { e.preventDefault(); stop(e); } }, true);
     /* the arrows in the scramble window ask for the next scramble: only the host can skip ahead */
     window.addEventListener('click', function (e) {
       if (!env.active || !R) return;

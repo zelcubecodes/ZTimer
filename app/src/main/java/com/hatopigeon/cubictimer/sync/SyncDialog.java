@@ -129,8 +129,8 @@ public final class SyncDialog {
         head.addView(back, ui.lp(ui.dp(40), ui.dp(40), 0, 0, 6, 0));
         LinearLayout titles = new LinearLayout(a);
         titles.setOrientation(LinearLayout.VERTICAL);
-        titles.addView(ui.text("Sync with the website", 18, true, 1f));
-        TextView sub = ui.text("The same solves on your devices and in the browser", 12, false, 0.7f);
+        titles.addView(ui.text("Sync to the server", 18, true, 1f));
+        TextView sub = ui.text("Your solves and settings on all your devices", 12, false, 0.7f);
         titles.addView(sub);
         head.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(head);
@@ -146,7 +146,7 @@ public final class SyncDialog {
         final String code = SyncManager.getCode(a);
         if (code.isEmpty()) {
             LinearLayout g = group(ui);
-            g.addView(ui.text("Link this device and the website", 15, true, 1f));
+            g.addView(ui.text("Link this device to the server", 15, true, 1f));
             g.addView(small(ui, "A sync code links them. No email or password. Keep the code private: anyone with it can see your solves."));
             final LinearLayout create = button(ui, R.drawable.ic_share_sync, "Create a new sync code", true);
             g.addView(create, gap(ui, 12));
@@ -268,13 +268,14 @@ public final class SyncDialog {
         final LinearLayout stop = button(ui, 0, "Stop syncing on this device", false);
         root.addView(stop, gap(ui, 14));
         stop.setOnClickListener(v -> {
-            final Dialog confirm = new android.app.AlertDialog.Builder(a)
-                    .setMessage("Stop syncing here? Your solves stay on this device and on the server.")
-                    .setPositiveButton("Stop syncing", (d, w) -> {
+            com.hatopigeon.cubictimer.utils.ThemeUtils.roundAndShowDialog(a, new com.afollestad.materialdialogs.MaterialDialog.Builder(a)
+                    .content("Stop syncing here? Your solves stay on this device and on the server.")
+                    .positiveText("Stop syncing")
+                    .negativeText("Cancel")
+                    .onPositive((d, w) -> {
                         SyncManager.signOut(a);
                         render(a, ui, root, dialog);
-                    }).setNegativeButton("Cancel", null).create();
-            confirm.show();
+                    }).build());
         });
 
     }

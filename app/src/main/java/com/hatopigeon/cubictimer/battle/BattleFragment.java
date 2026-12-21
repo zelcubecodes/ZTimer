@@ -38,6 +38,7 @@ import androidx.cardview.widget.CardView;
 import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
 
+import com.afollestad.materialdialogs.MaterialDialog;
 import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.CubicTimer;
 import com.hatopigeon.cubictimer.fragment.TimerFragmentMain;
@@ -522,10 +523,11 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
     private void pickPuzzle(final KeyCb cb) {
         final String[] titles = new String[BattleRoom.PUZZLES.length];
         for (int i = 0; i < titles.length; i++) titles[i] = BattleRoom.PUZZLES[i][0];
-        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
-                .setTitle("Puzzle")
-                .setItems(titles, (d, which) -> cb.on(BattleRoom.PUZZLES[which][1]))
-                .show();
+        ThemeUtils.roundAndShowDialog(requireContext(), new MaterialDialog.Builder(requireContext())
+                .title("Puzzle")
+                .items(titles)
+                .itemsCallback((d, v, which, text) -> cb.on(BattleRoom.PUZZLES[which][1]))
+                .build());
     }
 
     /** "1234" is 12.34, "123456" is 1:23.45, "12.34" and "1:23.45" work too. 0 means it could not be read. */
@@ -586,14 +588,18 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         if (room == null || getContext() == null) return;
         final List<String> names = new ArrayList<>();
         names.add("Share room link");
+        names.add("Everybody in the room");
         if (room.isHost()) names.add("Change puzzle");
         names.add("Leave room");
-        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
-                .setTitle("Room " + room.code)
-                .setItems(names.toArray(new String[0]), (d, which) -> {
+        ThemeUtils.roundAndShowDialog(requireContext(), new MaterialDialog.Builder(requireContext())
+                .title("Room " + room.code)
+                .items(names)
+                .itemsCallback((d, v, which, text) -> {
                     String n = names.get(which);
                     if (n.startsWith("Share")) {
                         shareRoom();
+                    } else if (n.startsWith("Everybody")) {
+                        showRoomPanel();
                     } else if (n.startsWith("Change")) {
                         pickPuzzle(key -> {
                             if (room == null) return;
@@ -604,7 +610,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
                         leave(false);
                     }
                 })
-                .show();
+                .build());
     }
 
     private void shareRoom() {
@@ -1123,44 +1129,80 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         return row;
     }
 
-    /** Press the cubers in the corner to see everybody and the earlier scrambles. */
+    /** A row of the table, in the Stats page's style: a rounded block of rows that alternate in tint. */
+    private LinearLayout statsRow(int index, boolean head, String name, boolean host, String wins, String status, String time, boolean me, boolean away) {
+        LinearLayout row = new LinearLayout(requireContext());
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(12), ui.dp(head ? 12 : 14), ui.dp(12), ui.dp(head ? 12 : 14));
+        int tintAlpha = head ? 0x00 : (index % 2 == 0 ? 0x1C : 0x0E);
+        row.setBackgroundColor((ui.text & 0x00FFFFFF) | (tintAlpha << 24));
+        float sp = head ? 14 : 15;
+        float a = head ? 0.9f : 1f;
+        row.addView(cell(name + (host ? "  ★" : "") + (me ? " (you)" : ""), sp, true, a, head ? Gravity.CENTER : Gravity.START),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(cell(wins, sp, !head, a, Gravity.CENTER), new LinearLayout.LayoutParams(ui.dp(46), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(cell(status, head ? 14 : 12, false, head ? 0.9f : 0.75f, Gravity.CENTER), new LinearLayout.LayoutParams(ui.dp(92), ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(cell(time, sp, !head, a, Gravity.CENTER), new LinearLayout.LayoutParams(ui.dp(74), ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (away) row.setAlpha(0.5f);
+        return row;
+    }
+
+    /** Press the cubers in the corner (or the three dots) to see everybody and the earlier scrambles. */
     private void showRoomPanel() {
         final BattleRoom r = room;
         if (r == null || getContext() == null) return;
         ScrollView sv = new ScrollView(requireContext());
         LinearLayout col = new LinearLayout(requireContext());
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
+        col.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
         sv.addView(col);
-        col.addView(tableRow("#", "Name", false, "Wins", "Status", "Time", false, false, true));
-        int i = 1;
+
+        LinearLayout table = new LinearLayout(requireContext());
+        table.setOrientation(LinearLayout.VERTICAL);
+        table.setBackground(ui.rounded((ui.text & 0x00FFFFFF) | 0x10000000, ui.dp(WcaUi.R_CARD)));
+        table.setClipToOutline(true);
+        table.addView(statsRow(1, true, "Name", false, "Wins", "Status", "Time", false, false));
+        int i = 0;
         for (BattleRoom.Row x : r.standings()) {
             String t = x.res != null ? x.res.text() : (x.last != null ? x.last.text() : "–");
-            LinearLayout row = tableRow(String.valueOf(i++), x.name + (x.me ? " (you)" : ""), x.host, String.valueOf(x.wins), statText(x.st), t, x.me, x.res == null, false);
-            if (x.away) row.setAlpha(0.5f);
-            col.addView(row);
+            table.addView(statsRow(i++, false, x.name, x.host, String.valueOf(x.wins), statText(x.st), t, x.me, x.away));
         }
+        col.addView(table, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         List<BattleRoom.HistLine> hs = r.history(8);
         if (!hs.isEmpty()) {
-            TextView title = ui.text("Earlier scrambles", 13, true, 0.7f);
-            title.setPadding(0, ui.dp(14), 0, ui.dp(4));
+            TextView title = ui.text("Earlier scrambles", 14, true, 0.9f);
+            title.setPadding(ui.dp(6), ui.dp(16), 0, ui.dp(8));
             col.addView(title);
+            LinearLayout hist = new LinearLayout(requireContext());
+            hist.setOrientation(LinearLayout.VERTICAL);
+            hist.setBackground(ui.rounded((ui.text & 0x00FFFFFF) | 0x10000000, ui.dp(WcaUi.R_CARD)));
+            hist.setClipToOutline(true);
+            int k = 0;
             for (BattleRoom.HistLine h : hs) {
                 StringBuilder line = new StringBuilder();
-                for (int k = 0; k < h.list.size(); k++) {
-                    BattleRoom.HistEntry e = h.list.get(k);
-                    if (k > 0) line.append("   ");
+                for (int j = 0; j < h.list.size(); j++) {
+                    BattleRoom.HistEntry e = h.list.get(j);
+                    if (j > 0) line.append("   ");
                     line.append(e.name).append(' ').append(e.res.text());
                 }
                 LinearLayout row = new LinearLayout(requireContext());
                 row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
-                row.addView(ui.text("#" + h.n, 13, true, 0.6f), new LinearLayout.LayoutParams(ui.dp(34), ViewGroup.LayoutParams.WRAP_CONTENT));
-                row.addView(ui.text(line.toString(), 13, false, 1f), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                col.addView(row);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
+                row.setBackgroundColor((ui.text & 0x00FFFFFF) | ((k++ % 2 == 0 ? 0x1C : 0x0E) << 24));
+                row.addView(ui.text("#" + h.n, 14, true, 0.75f), new LinearLayout.LayoutParams(ui.dp(40), ViewGroup.LayoutParams.WRAP_CONTENT));
+                row.addView(ui.text(line.toString(), 14, false, 1f), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                hist.addView(row);
             }
+            col.addView(hist, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
-        new androidx.appcompat.app.AlertDialog.Builder(requireContext()).setTitle("Room " + r.code).setView(sv).setPositiveButton("Close", null).show();
+        ThemeUtils.roundAndShowDialog(requireContext(), new MaterialDialog.Builder(requireContext())
+                .title("Room " + r.code)
+                .customView(sv, false)
+                .positiveText("Close")
+                .build());
     }
 
     /** Makes the scramble picture the way the Timer does, off the main thread. */
@@ -1281,9 +1323,9 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             int wait = r.waitingFor();
             if (late) msg = "New scramble coming up…";
             else if (ai > 0) msg = "Next scramble in " + ai + "…";
-            else if (wait > 0 && n > 1) msg = "Waiting for " + wait + (wait == 1 ? " other" : " others") + (host ? ". Tap the arrows to skip." : "…");
+            else if (wait > 0 && n > 1) msg = "Waiting for " + wait + (wait == 1 ? " other" : " others") + "…";
             else if (n > 1) msg = "Everybody is done";
-            else msg = host ? "Tap the arrows for the next scramble" : "";
+            else msg = "";
         }
         vStatus.setText(msg);
         vStatus.setVisibility(msg.isEmpty() ? View.GONE : View.VISIBLE);
