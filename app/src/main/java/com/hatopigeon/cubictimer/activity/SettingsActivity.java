@@ -564,6 +564,12 @@ public class SettingsActivity extends ExImActivity {
             title.setTextColor(text);
             // a setting that depends on another one that is switched off looks faded, so it is clear it can't be used
             row.setAlpha(title.isEnabled() ? 1f : 0.4f);
+            // styling a row changes drawables and padding, which asks for another layout pass, which would style
+            // every row again: so a row is only restyled when what it looks like could actually have changed
+            final int sig = java.util.Objects.hash(text, detail,
+                    position == 0 ? System.identityHashCode(getPreferenceScreen()) : 0, getPreferenceScreen() == mainScreen);
+            final boolean sameLook = Integer.valueOf(sig).equals(row.getTag(R.id.row_style_signature));
+            if (!sameLook) {
             // the top row of an open settings page gets that page's icon next to its name
             android.graphics.drawable.Drawable pageIcon = getPreferenceScreen() != null ? getPreferenceScreen().getIcon() : null;
             if (position == 0 && pageIcon != null && getPreferenceScreen() != mainScreen
@@ -589,6 +595,8 @@ public class SettingsActivity extends ExImActivity {
                     View f = (View) frame;
                     f.setPaddingRelative(ThemeUtils.dpToPix(row.getContext(), 12), f.getPaddingTop(), f.getPaddingEnd(), f.getPaddingBottom());
                 }
+            }
+                row.setTag(R.id.row_style_signature, sig);
             }
             if (row.findViewById(android.R.id.widget_frame) != null) {
                 // room between the card edge and the icon
