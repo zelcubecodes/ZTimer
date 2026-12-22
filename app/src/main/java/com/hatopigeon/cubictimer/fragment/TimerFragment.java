@@ -1069,11 +1069,12 @@ public class TimerFragment extends BaseFragment
         }
         scrambleButtonManualEntry.setOnClickListener(buttonClickListener);
 
-        // Enlarge quick action buttons
-        if (largeQuickActionEnabled) {
+        // Quick action buttons are bigger than before (and bigger again with the "large" setting)
+        {
+            final float scale = largeQuickActionEnabled ? 1.8f : 1.3f;
             ViewGroup.LayoutParams layoutParams = deleteButton.getLayoutParams();
-            layoutParams.width = (int)(layoutParams.width * 1.7);
-            layoutParams.height = (int)(layoutParams.height * 1.7);
+            layoutParams.width = (int) (layoutParams.width * scale);
+            layoutParams.height = (int) (layoutParams.height * scale);
             deleteButton.setLayoutParams(layoutParams);
             retryButton.setLayoutParams(layoutParams);
             dnfButton.setLayoutParams(layoutParams);
@@ -1081,8 +1082,8 @@ public class TimerFragment extends BaseFragment
             commentButton.setLayoutParams(layoutParams);
 
             layoutParams = undoButton.getLayoutParams();
-            layoutParams.width = (int)(layoutParams.width * 1.7);
-            layoutParams.height = (int)(layoutParams.height * 1.7);
+            layoutParams.width = (int) (layoutParams.width * scale);
+            layoutParams.height = (int) (layoutParams.height * scale);
             undoButton.setLayoutParams(layoutParams);
         }
 

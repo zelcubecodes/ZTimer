@@ -42,7 +42,7 @@ public class AboutActivity extends AppCompatActivity {
         public void onClick(View view) {
             switch (view.getId()) {
                 case R.id.feedbackButton:
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/zelcubecodes/CubicTimer/issues")));
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/zelcubecodes/ZTimer/issues")));
                     break;
                 case R.id.licenseButton:
                     new LicensesDialog.Builder(AboutActivity.this)
@@ -72,7 +72,7 @@ public class AboutActivity extends AppCompatActivity {
                             .build());
                     break;
                 case R.id.sourceButton:
-                    Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/hato-ya/CubicTimer"));
+                    Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/zelcubecodes/ZTimer"));
                     startActivity(browserIntent);
                     break;
             }

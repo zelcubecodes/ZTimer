@@ -616,7 +616,7 @@
     </PreferenceScreen>
 
     <PreferenceScreen
-        android:icon="@drawable/ic_outline_settings_pref"
+        android:icon="@drawable/ic_data_sync"
         android:key="@string/pk_screen_data_sync"
         android:title="@string/pref_screen_title_data_sync">
 

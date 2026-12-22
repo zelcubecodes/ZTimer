@@ -40,10 +40,22 @@ import com.hatopigeon.cubictimer.utils.WideMoves;
  */
 public final class ScrambleSettingsDialog {
 
-    private static final int INK = Color.parseColor("#212121");
-    private static final int MUTED = Color.parseColor("#757575");
-    private static final int BLUE = Color.parseColor("#2962FF");
-    private static final int PRESS = Color.parseColor("#E8EEFF");
+    // filled in from the current app theme each time the dialog opens
+    private static int INK = Color.parseColor("#212121");
+    private static int MUTED = Color.parseColor("#757575");
+    private static int BLUE = Color.parseColor("#2962FF");
+    private static int PRESS = Color.parseColor("#E8EEFF");
+
+    private static void loadThemeColors(Context c) {
+        int bg = ThemeUtils.fetchAttrColor(c, R.attr.colorTabBar) | 0xFF000000;
+        int text = androidx.core.graphics.ColorUtils.calculateLuminance(bg) > 0.5 ? 0xFF1F1F1F : 0xFFFFFFFF;
+        int accent = ThemeUtils.fetchAttrColor(c, R.attr.colorAccent) | 0xFF000000;
+        if (androidx.core.graphics.ColorUtils.calculateContrast(accent, bg) < 2.0) accent = text;
+        INK = text;
+        MUTED = androidx.core.graphics.ColorUtils.setAlphaComponent(text, 170);
+        BLUE = accent;
+        PRESS = androidx.core.graphics.ColorUtils.setAlphaComponent(text, 32);
+    }
 
     private ScrambleSettingsDialog() {
     }
@@ -55,6 +67,7 @@ public final class ScrambleSettingsDialog {
 
     public static void show(Context context, String puzzleType, Runnable onChanged) {
         if (context == null || !hasSettings(puzzleType)) return;
+        loadThemeColors(context);
         final float d = context.getResources().getDisplayMetrics().density;
         final boolean[] changed = {false};
         final Runnable[] commit = {null};
@@ -221,7 +234,7 @@ public final class ScrambleSettingsDialog {
 
     private static View divider(Context c, float d) {
         View v = new View(c);
-        v.setBackgroundColor(Color.parseColor("#1F000000"));
+        v.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(INK, 40));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1);
         lp.setMargins((int) (12 * d), 0, (int) (12 * d), 0);
         v.setLayoutParams(lp);

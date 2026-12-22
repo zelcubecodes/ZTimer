@@ -408,6 +408,33 @@ public class SettingsActivity extends ExImActivity {
             );
         }
 
+        private android.media.MediaPlayer previewPlayer;
+
+        private void playVoicePreview(String voice) {
+            int res = voice.equals(getString(R.string.pk_inspection_voice_male)) ? R.raw.voice_male_8
+                    : voice.equals(getString(R.string.pk_inspection_voice_female)) ? R.raw.voice_female_8 : 0;
+            if (previewPlayer != null) { previewPlayer.release(); previewPlayer = null; }
+            if (res == 0 || getContext() == null) return;
+            previewPlayer = android.media.MediaPlayer.create(getContext(), res);
+            if (previewPlayer != null) {
+                previewPlayer.setOnCompletionListener(mp -> { mp.release(); if (previewPlayer == mp) previewPlayer = null; });
+                previewPlayer.start();
+            }
+        }
+
+        private void updateAlertTypeSummary(Preference typePref, String voice) {
+            if (typePref == null) return;
+            boolean hasVoice = !voice.equals(getString(R.string.pk_inspection_voice_none));
+            typePref.setSummary(hasVoice ? "Sound is replaced by the spoken voice. Vibration still works."
+                    : getString(R.string.pref_inspection_alert_type_summary));
+        }
+
+        @Override
+        public void onDestroyView() {
+            if (previewPlayer != null) { previewPlayer.release(); previewPlayer = null; }
+            super.onDestroyView();
+        }
+
         @Override
         public void onCreatePreferencesFix(Bundle bundle, String rootKey) {
             setPreferencesFromResource(R.xml.prefs, rootKey);
@@ -437,6 +464,18 @@ public class SettingsActivity extends ExImActivity {
                 } else {
                     Log.w("SettingsActivity", "Preference not found at this root: " + getString(prefId));
                 }
+            }
+
+            // Inspection voice: hear the voice as soon as it is chosen, and say what the alert will do
+            final Preference voicePref = findPreference(getString(R.string.pk_inspection_voice));
+            final Preference typePref = findPreference(getString(R.string.pk_inspection_alert_type));
+            if (voicePref != null) {
+                updateAlertTypeSummary(typePref, Prefs.getString(R.string.pk_inspection_voice, getString(R.string.pk_inspection_voice_none)));
+                voicePref.setOnPreferenceChangeListener((pref, value) -> {
+                    playVoicePreview(String.valueOf(value));
+                    updateAlertTypeSummary(typePref, String.valueOf(value));
+                    return true;
+                });
             }
 
             // In the right-hand pane the opened section is the whole page: there is no "main" screen to go back to
