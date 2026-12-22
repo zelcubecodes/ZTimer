@@ -461,10 +461,10 @@
     <string name="clock_pin_down">Pin down</string>
 
     <string name="pref_inspection_alert_type_title">Alert type</string>
-    <string name="pref_inspection_alert_type_summary">Choose how the timer will alert you</string>
+    <string name="pref_inspection_alert_type_summary">Vibrate, beep, or both at 8 and 12 seconds</string>
     <string name="pref_inspection_alert_vibration">Vibration</string>
-    <string name="pref_inspection_alert_sound">Sound</string>
-    <string name="pref_inspection_alert_both">Both</string>
+    <string name="pref_inspection_alert_sound">Beep</string>
+    <string name="pref_inspection_alert_both">Vibration and beep</string>
 
     <string name="pref_inspection_alert_title">Alert time left</string>
     <string name="pref_inspection_alert_summary">Timer will alert you once %1$d and %2$d seconds of inspection have passed</string>
@@ -645,9 +645,9 @@
     <string name="scramble_wide_w">Rw (WCA)</string>
     <string name="scramble_wide_lowercase">r (csTimer)</string>
 
-    <string name="pref_inspection_voice_title">Voice</string>
-    <string name="pref_inspection_voice_summary">Says \"8 seconds\" and \"12 seconds\" during inspection. Works together with vibration.</string>
-    <string name="pref_inspection_voice_none">No voice</string>
+    <string name="pref_inspection_voice_title">Spoken alert</string>
+    <string name="pref_inspection_voice_summary">Says \"8 seconds\" and \"12 seconds\" instead of the beep. Vibration still works.</string>
+    <string name="pref_inspection_voice_none">No voice (use beep)</string>
     <string name="pref_inspection_voice_male">Male voice</string>
     <string name="pref_inspection_voice_female">Female voice</string>
     <string name="pref_phase_beep_title">Phase beep</string>

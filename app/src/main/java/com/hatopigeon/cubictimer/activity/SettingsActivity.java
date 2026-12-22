@@ -425,7 +425,7 @@ public class SettingsActivity extends ExImActivity {
         private void updateAlertTypeSummary(Preference typePref, String voice) {
             if (typePref == null) return;
             boolean hasVoice = !voice.equals(getString(R.string.pk_inspection_voice_none));
-            typePref.setSummary(hasVoice ? "Sound is replaced by the spoken voice. Vibration still works."
+            typePref.setSummary(hasVoice ? "A spoken voice replaces the beep. Vibration still works."
                     : getString(R.string.pref_inspection_alert_type_summary));
         }
 
