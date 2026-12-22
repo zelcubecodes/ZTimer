@@ -42,7 +42,7 @@ public class AboutActivity extends AppCompatActivity {
         public void onClick(View view) {
             switch (view.getId()) {
                 case R.id.feedbackButton:
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/zelcubecodes/ZTimer/issues")));
+                    showFeedbackDialog();
                     break;
                 case R.id.licenseButton:
                     new LicensesDialog.Builder(AboutActivity.this)
@@ -78,6 +78,61 @@ public class AboutActivity extends AppCompatActivity {
             }
         }
     };
+
+    private static final String ISSUES = "https://github.com/zelcubecodes/ZTimer/issues";
+
+    /** Version and device details to paste into a bug report. */
+    private String appAndDeviceInfo() {
+        String version = "unknown";
+        try {
+            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        return "ZTimer " + version + "\nAndroid " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")\n"
+                + Build.MANUFACTURER + " " + Build.MODEL;
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException e) {
+            android.widget.Toast.makeText(this, "No browser found to open " + url, android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showFeedbackDialog() {
+        final String[] options = {
+                "Report a bug",
+                "Suggest a feature",
+                "See existing reports",
+                "Copy app and device info"};
+        ThemeUtils.roundAndShowDialog(this, new MaterialDialog.Builder(this)
+                .title("Feedback")
+                .content("Reports and ideas go to ZTimer's GitHub page. A free GitHub account is needed to post.")
+                .items(options)
+                .itemsCallback((dialog, view, which, text) -> {
+                    String info = Uri.encode("App and device:\n" + appAndDeviceInfo() + "\n\nWhat happened:\n");
+                    switch (which) {
+                        case 0:
+                            openUrl(ISSUES + "/new?labels=bug&body=" + info);
+                            break;
+                        case 1:
+                            openUrl(ISSUES + "/new?labels=enhancement&body=" + Uri.encode("Idea:\n"));
+                            break;
+                        case 2:
+                            openUrl(ISSUES);
+                            break;
+                        default:
+                            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (cm != null) {
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("ZTimer info", appAndDeviceInfo()));
+                                android.widget.Toast.makeText(this, "Copied", android.widget.Toast.LENGTH_SHORT).show();
+                            }
+                    }
+                })
+                .negativeText(R.string.action_cancel)
+                .build());
+    }
 
     @Override
     protected void attachBaseContext(Context newBase) {
@@ -118,6 +173,7 @@ public class AboutActivity extends AppCompatActivity {
         creatorText.setText(R.string.about_creator);
         creatorText.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
 
+        feedbackButton.setText("Feedback and bug reports");
         feedbackButton.setOnClickListener(clickListener);
         licenseButton.setOnClickListener(clickListener);
         testersButton.setOnClickListener(clickListener);
