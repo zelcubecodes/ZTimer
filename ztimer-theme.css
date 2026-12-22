@@ -1887,7 +1887,7 @@ html.zt-insettings #zbar{display:none!important}
 /* three columns on wide screens: categories | settings | live preview */
 .zset-grid>.zlive{margin:0;grid-column:2;grid-row:1}
 .zset-grid>.zset-side{grid-row:1/span 3}
-.zset-grid>.zset-main{grid-column:2;grid-row:2}
+.zset-grid>.zset-main{grid-column:2;grid-row:auto}
 @media (min-width:1180px){
   .zset-grid.zset-3{grid-template-columns:270px minmax(0,1fr) 360px}
   .zset-grid.zset-3>.zlive{grid-column:3;grid-row:1/span 3;top:8px}
@@ -1899,3 +1899,13 @@ html.zt-insettings #zbar{display:none!important}
 
 /* Start cue off: the time keeps its normal color while you hold */
 html.zt-nocue #lcd{color:var(--zt-lcd,var(--zt-fg,inherit))!important}
+
+.zpi-vcube{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2044%2044%22%3E%3Cg%20stroke%3D%22%23222%22%20stroke-width%3D%221.4%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M22%205%2038%2013.5%2022%2022%206%2013.5Z%22%20fill%3D%22%23fff%22/%3E%3Cpath%20d%3D%22M6%2013.5%2022%2022V40L6%2031.5Z%22%20fill%3D%22%232b4%22/%3E%3Cpath%20d%3D%22M38%2013.5%2022%2022V40L38%2031.5Z%22%20fill%3D%22%23e22%22/%3E%3C/g%3E%3Cg%20fill%3D%22%23222%22%20opacity%3D%22.55%22%3E%3Cpath%20d%3D%22M22%2010.5%2030%2014.6%2022%2018.8%2014%2014.6Z%22/%3E%3C/g%3E%3Ccircle%20cx%3D%2233%22%20cy%3D%2233%22%20r%3D%227%22%20fill%3D%22%2326e%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.6%22/%3E%3Cpath%20d%3D%22M31%2029.6v6.8l5.6-3.4Z%22%20fill%3D%22%23fff%22/%3E%3C/svg%3E") center/contain no-repeat}
+
+/* typing / virtual cube / bluetooth cube: csTimer parks the time in a narrow right-hand column; keep it centered like the timer */
+html[data-zin="i"] #rtimer,html[data-zin="v"] #rtimer,html[data-zin="g"] #rtimer{position:absolute!important;left:0!important;right:0!important;top:calc(50% - 210px)!important;width:100%!important;height:auto!important;pointer-events:none}
+html[data-zin="i"] #multiphase,html[data-zin="v"] #multiphase,html[data-zin="g"] #multiphase{display:block!important;text-align:center!important;height:auto!important;font-size:96px!important;line-height:1.1}
+/* the typing box in ZTimer's own style */
+#inputTimer{display:block;width:min(520px,86vw);min-height:56px;margin:0 auto;padding:14px 18px;box-sizing:border-box;border:2px solid var(--zt-line,rgba(0,0,0,.14));border-radius:18px;background:var(--zt-surface,#fff);color:inherit;font-weight:600;font-size:22px!important;line-height:1.3;font-family:inherit;height:60px!important;min-height:60px;overflow:hidden;text-align:center;resize:none;outline:none;box-shadow:0 2px 10px rgba(0,0,0,.08);transition:border-color .2s,box-shadow .2s}
+#inputTimer:focus{border-color:var(--zt-link,#2962ff);box-shadow:0 0 0 4px color-mix(in srgb,var(--zt-link,#2962ff) 22%,transparent)}
+#inputTimer::placeholder{color:var(--zt-muted,#888);font-weight:500}

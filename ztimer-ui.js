@@ -25,7 +25,7 @@
       ['Skewb', 'skbso', 'skewb'], ['Megaminx', 'mgmp', 'mega'], ['Pyraminx', 'pyrso', 'pyra'], ['Square-1', 'sqrs', 'sq1'], ['Clock', 'clkwca', 'clock'],
       ['3x3x3 one-handed', '333oh', '3x3-oh'], ['3x3x3 blindfolded', '333ni', '3x3-bld'], ['4x4x4 blindfolded', '444bld', '4x4-bld'], ['5x5x5 blindfolded', '555bld', '5x5-bld'],
       ['3x3x3 multi-blind', 'r3ni', '3x3-mbld'], ['3x3x3 fewest moves', '333fm', '3x3-fmc'], ['FTO', 'ftoso', 'fto']]],
-    ['Non-WCA', [['3x3 Feet', '333ft', 'feet'], ['Mirror Blocks', 'mrbl', 'mirror'], ['2x2x3 Tower', '223', 'tower'], ['2x3x3 Domino', '233', 'domino'], ['Floppy Cube', '133', 'floppy'],
+    ['Non-WCA', [['Virtual Cube', '333', 'vcube', null, 0, 'virtual'], ['3x3 Feet', '333ft', 'feet'], ['Mirror Blocks', 'mrbl', 'mirror'], ['2x2x3 Tower', '223', 'tower'], ['2x3x3 Domino', '233', 'domino'], ['Floppy Cube', '133', 'floppy'],
       ['3x3x4', '334', '334'], ['8x8 Cube', '888', null, '8', 0], ['9x9 Cube', '999', null, '9', 0], ['10x10 Cube', '101010', null, '10', 0], ['11x11 Cube', '111111', null, '11', 0],
       ['Gigaminx', 'giga', 'giga'], ['Kilominx', 'klmp', 'kilo'], ['Master Pyraminx', 'mpyr', 'master'], ['Square-2', 'sq2', 'sq2'], ['15 Puzzle', '15prp', '15'], ['8 Puzzle', '8prp', '8'],
       ['Gear Cube', 'gear', 'gear'], ['Helicopter Cube', 'heli', 'heli'], ['Redi Cube', 'redi', 'redi'], ['Dino Cube', 'dinoo', 'dino'], ['Crazy 3x3', 'crz3a', 'crazy'], ['Ivy Cube', 'ivy', 'ivy'],
@@ -1095,7 +1095,7 @@
   }
   function currentPuzzle() {
     var t = kernel.getProp('scrType'), name = null;
-    PUZZLES.forEach(function (g) { g[1].forEach(function (q) { if (q[1] === t) name = q[0]; }); });
+    PUZZLES.forEach(function (g) { g[1].forEach(function (q) { if (q[1] === t && !q[5]) name = q[0]; }); });
     var fs = findSet(t); if (fs) name = fs[2] || fs[0];
     var sels = $('#scrambleDiv select');
     if (!name) name = sels.eq(1).find('option:selected').text() || 'Puzzle';
@@ -1110,13 +1110,16 @@
   function renderPuzzles(p) {
     var body = p.find('.zp-body').empty(), cur = kernel.getProp('scrType'), idx = puzTab;
     p.find('.zp-sub').text('Choose a puzzle');
-    if (idx == null) { idx = 0; PUZZLES.forEach(function (g, gi) { g[1].forEach(function (q) { if (q[1] === cur) idx = gi; }); }); }
+    if (idx == null) { idx = 0; PUZZLES.forEach(function (g, gi) { g[1].forEach(function (q) { if (q[1] === cur && (!q[5] || kernel.getProp('input') === 'v')) idx = gi; }); }); }
     var tabs = $('<div class="ztabs2"></div>').appendTo(body), grid = $('<div class="ztiles zpuz"></div>');
     function fill(gi) {
       puzTab = gi; tabs.children().removeClass('on').eq(gi).addClass('on'); grid.empty();
       PUZZLES[gi][1].forEach(function (q) {
-        $('<button class="ztile zpt"></button>').toggleClass('on', cur === q[1]).append(puzIcon(q), $('<b></b>').text(q[0])).on('click', function () {
-          usePuzzle(q[1], q[0], null, function (ok) { if (ok && kernel.getProp('scrType') !== q[1]) toast('That scramble type is not available.'); show(mode); });
+        $('<button class="ztile zpt"></button>').toggleClass('on', q[5] ? kernel.getProp('input') === 'v' : (cur === q[1] && kernel.getProp('input') !== 'v')).append(puzIcon(q), $('<b></b>').text(q[0])).on('click', function () {
+          var wasV = kernel.getProp('input') === 'v';
+          usePuzzle(q[5] ? '333' : q[1], q[5] ? '3x3x3' : q[0], null, function (ok) {
+            if (ok) { if (q[5]) kernel.setProp('input', 'v'); else if (wasV) kernel.setProp('input', 't'); }
+            if (ok && kernel.getProp('scrType') !== q[1]) toast('That scramble type is not available.'); show(mode); });
         }).appendTo(grid);
       });
     }
@@ -1545,7 +1548,7 @@
   }
   var optPath = [], navStack = [], skipPop = 0, optStart = null;
   /* ---- Settings: one list of sections, the same on the website (desktop and phone) and arranged like the app ---- */
-  var INPUT_OPTS = [['t', 'Timer'], ['i', 'Typing'], ['s', 'Stackmat'], ['m', 'MoYu timer'], ['v', 'Virtual cube'], ['g', 'Bluetooth cube'], ['b', 'Bluetooth timer']];
+  var INPUT_OPTS = [['t', 'Timer'], ['i', 'Typing'], ['s', 'Stackmat'], ['m', 'MoYu timer'], ['g', 'Bluetooth cube'], ['b', 'Bluetooth timer']];
   var TRIM_OPTS = [['0', 'None'], ['1', 'One each side'], ['p1', '1%'], ['p5', '5%'], ['p10', '10%'], ['p20', '20%'], ['m', 'Median']];
   /* entry: [id, title, icon, description, groups]; a group is [title, rows] */
   /* helpers for rows that depend on another setting: dis() returns true when the row cannot be used right now (it is shown dimmed) */
@@ -1581,10 +1584,24 @@
       ['Cases', [{ t: 'sel', title: 'Case probability', sum: 'Actual, equal or random order', opts: [['actual', 'Actual'], ['equal', 'Equal'], ['order', 'Random order']], get: function () { return zs('caseProb'); }, set: function (v) { zsSet('caseProb', v); probOrder = []; applyProb(); } }]]], 'Trainer'],
     ['inspection', 'Inspection behavior', 'alarm', 'Inspection and its alerts', [
       ['Inspection', [
-        kSel('useIns', 'Inspection', 'Count down 15 seconds before the solve starts', [['a', 'Always (hold to start)'], ['ap', 'Always (release to start)'], ['b', 'Except blindfolded (hold)'], ['bp', 'Except blindfolded (release)'], ['n', 'Never']]),
+        { t: 'sw', title: 'Inspection', sum: 'Count down 15 seconds before the solve starts',
+          get: function () { return kernel.getProp('useIns') !== 'n'; },
+          set: function (v) {
+            var cur = kernel.getProp('useIns');
+            if (v) kernel.setProp('useIns', zs('insMode') || 'a');
+            else { if (cur !== 'n') zsSet('insMode', cur); kernel.setProp('useIns', 'n'); }
+          } },
+        offIf(kSel('useIns', 'Inspection start', 'How you start the solve after inspection', [['a', 'Hold to start'], ['ap', 'Release to start'], ['b', 'Hold to start, except blindfolded'], ['bp', 'Release to start, except blindfolded']]), insOff),
         offIf(kSw('showIns', 'Inspection icon', 'Show an icon on the timer while inspection is on'), insOff)]],
       ['Alerts', [
-        offIf(kSel('voiceIns', 'Voice', 'Says 8 seconds and 12 seconds during inspection', [['n', 'No voice'], ['1', 'Male voice'], ['2', 'Female voice']]), insOff)]]], 'Timer'],
+        offIf({ t: 'sw', title: 'Voice alert', sum: 'Says 8 seconds and 12 seconds during inspection',
+          get: function () { return kernel.getProp('voiceIns') !== 'n'; },
+          set: function (v) {
+            var cur = kernel.getProp('voiceIns');
+            if (v) kernel.setProp('voiceIns', zs('insVoice') || '1');
+            else { if (cur !== 'n') zsSet('insVoice', cur); kernel.setProp('voiceIns', 'n'); }
+          } }, insOff),
+        offIf(kSel('voiceIns', 'Voice', 'Which voice reads the alerts', [['1', 'Male voice'], ['2', 'Female voice']]), function () { return insOff() || kernel.getProp('voiceIns') === 'n'; })]]], 'Timer'],
     ['timerbeh', 'Timer behavior', 'timer', 'Starting, stopping and entering times', [
       ['General', [kSw('useMilli', 'Use three decimal places', 'Show and calculate times to the thousandth of a second')]],
       ['Control', [
@@ -2081,7 +2098,7 @@
     setTimeout(function () { if (v != null) removeSession(v, end); else end(); }, 220);
   }
   function puzzleName(scr) {
-    var n = null; PUZZLES.forEach(function (g) { g[1].forEach(function (q) { if (q[1] === scr) n = q[0]; }); });
+    var n = null; PUZZLES.forEach(function (g) { g[1].forEach(function (q) { if (q[1] === scr && !q[5]) n = q[0]; }); });
     var fs = findSet(scr); if (fs) n = fs[2] || fs[0];
     return n || scr;
   }
@@ -2567,7 +2584,9 @@
     $('#zactionbar .za-input').after(bb);
     inspIconUpdate(); statusUpdate(); applyWide();
     kernel.regListener('ztpbalert', 'timerStatus', function (sig, v) { if (+v > 0 || +v < -2) hideCongrats(); });
-    kernel.regListener('ztextras', 'property', function () { inspIconUpdate(); statusUpdate(); }, /^(useIns|showIns|input)$/);
+    function inputClass() { $('html').attr('data-zin', String(kernel.getProp('input'))); }
+    inputClass();
+    kernel.regListener('ztextras', 'property', function () { inspIconUpdate(); statusUpdate(); inputClass(); }, /^(useIns|showIns|input)$/);
     setInterval(function () { statusUpdate(); applyWide(); inspIconUpdate(); }, 700);
   }
   function init() {
