@@ -74,6 +74,18 @@
         <item>@string/graph_stats_label_solve_count</item>
     </string-array>
 
+    <string-array name="pref_array_timer_update">
+        <item>@string/timerUpdateFrame</item>
+        <item>@string/timerUpdateTenth</item>
+        <item>@string/timerUpdateSeconds</item>
+    </string-array>
+
+    <string-array name="pk_pref_array_timer_update">
+        <item>frame</item>
+        <item>tenth</item>
+        <item>seconds</item>
+    </string-array>
+
     <string-array name="pref_array_inspection_alert">
         <item>@string/pref_inspection_alert_vibration</item>
         <item>@string/pref_inspection_alert_sound</item>

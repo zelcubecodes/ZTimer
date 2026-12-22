@@ -87,7 +87,9 @@ THESE KEYS MUST NOT BE LOCALIZED!
     <string translatable="false" name="pk_timer_bg_enabled">backgroundEnabled</string>
     <string translatable="false" name="pk_enable_thousandth">enableThousandth</string>
     <string translatable="false" name="pk_enable_manual_entry">pk_enable_manual_entry</string>
+    <string translatable="false" name="pk_timer_update">timerUpdate</string>
     <string translatable="false" name="pk_show_hi_res_timer">millisecondsEnabled</string>
+    <string translatable="false" name="pk_show_solve_diff">showSolveDiff</string>
     <string translatable="false" name="pk_hide_time_while_running">hideTimeEnabled</string>
     <string translatable="false" name="pk_timer_animation_duration">timerAnimationDuration</string>
 

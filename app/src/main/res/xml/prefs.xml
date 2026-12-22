@@ -158,11 +158,13 @@
                     android:summary="@string/pref_scramble_box_description"/>
 
 
-                <SwitchPreferenceCompat
-                    android:defaultValue="@bool/default_millisecondsEnabled"
-                    android:key="@string/pk_show_hi_res_timer"
-                    android:summary="@string/millisecondsEnabledSummary"
-                    android:title="@string/millisecondsEnabledTitle" />
+                <ListPreference
+                    android:defaultValue="frame"
+                    android:entries="@array/pref_array_timer_update"
+                    android:entryValues="@array/pk_pref_array_timer_update"
+                    android:key="@string/pk_timer_update"
+                    android:summary="%s"
+                    android:title="@string/timerUpdateTitle" />
 
             </PreferenceCategory>
 
@@ -305,6 +307,11 @@
             <PreferenceCategory android:title="@string/pref_category_title_general">
 
 
+                <SwitchPreferenceCompat
+                    android:defaultValue="@bool/default_showSolveDiff"
+                    android:key="@string/pk_show_solve_diff"
+                    android:summary="@string/solveDiffSummary"
+                    android:title="@string/solveDiffTitle" />
                             <SwitchPreferenceCompat
                     android:defaultValue="@bool/default_hideTime"
                     android:key="@string/pk_hide_time_while_running"

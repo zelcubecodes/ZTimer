@@ -102,6 +102,7 @@ public class ChronometerMilli extends AppCompatTextView {
      * running. See {@link #updateText()} for details on how and when this preference is applied.
      */
     private boolean mShowHiRes;
+    private boolean mTenthsOnly;
 
     /**
      * The normal text color. This is saved before the text is highlighted and restored when
@@ -149,7 +150,13 @@ public class ChronometerMilli extends AppCompatTextView {
         // The implementation assumes that different colors for different states will not be used.
         mNormalColor = getCurrentTextColor();
 
-        mShowHiRes = Prefs.getBoolean(R.string.pk_show_hi_res_timer, true);
+        String update = Prefs.getString(R.string.pk_timer_update, "");
+        if (update.isEmpty()) {
+            // not chosen yet: follow the old "show decimals" switch
+            update = Prefs.getBoolean(R.string.pk_show_hi_res_timer, true) ? "frame" : "seconds";
+        }
+        mTenthsOnly = "tenth".equals(update);
+        mShowHiRes = "frame".equals(update);
         hideTimeEnabled = Prefs.getBoolean(R.string.pk_hide_time_while_running, false);
         hideTimeText = getContext().getString(R.string.hideTimeText);
 
@@ -488,7 +495,9 @@ public class ChronometerMilli extends AppCompatTextView {
 
             isHiRes = (!mIsStarted || mShowHiRes) && hours == 0;
 
-            if (elapsedMS > 0) {
+            if (elapsedMS > 0 && mIsStarted && mTenthsOnly && elapsedMS < 60_000L) {
+                timeText = (elapsedMS / 1000L) + "<small>." + ((elapsedMS % 1000L) / 100L) + "</small>";
+            } else if (elapsedMS > 0) {
                 timeText = convertTimeToString(elapsedMS, isHiRes ? FORMAT_SMALL_MILLI_TIMER : FORMAT_NO_MILLI_TIMER, PuzzleUtils.TYPE_333);
             } else {
                 if (!mEnableThousandth) {

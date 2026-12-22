@@ -169,6 +169,8 @@
 
     <string name="hideTimeText" translatable="false">…</string>
 
+    <string translatable="false" name="solveDiffTitle">Difference from previous solve</string>
+    <string translatable="false" name="solveDiffSummary">Show the change from your last solve under the time, like (-1.00)</string>
     <string name="hideTimeTitle">Hide time while solving</string>
 
     <string name="holdEnabledSummary">Hold the timer for 0.5 seconds to start</string>
@@ -219,6 +221,11 @@
 
     <string name="loading_hints">Loading hints…</string>
 
+    <string translatable="false" name="timerUpdateTitle">Timer update</string>
+    <string translatable="false" name="timerUpdateSummary">How the time is shown while solving</string>
+    <string translatable="false" name="timerUpdateFrame">Every frame</string>
+    <string translatable="false" name="timerUpdateTenth">Every 0.1 s</string>
+    <string translatable="false" name="timerUpdateSeconds">Seconds only</string>
     <string name="millisecondsEnabledSummary">Shows decimals when timing a solve</string>
 
     <string name="millisecondsEnabledTitle">Show decimals</string>

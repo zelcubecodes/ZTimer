@@ -987,7 +987,10 @@ public class TimerFragment extends BaseFragment
             totalPhase = 1;
             multiPhaseStatusMessage.setVisibility(View.GONE);
         }
-        mShowHiRes = Prefs.getBoolean(R.string.pk_show_hi_res_timer, true);
+        {
+            String update = Prefs.getString(R.string.pk_timer_update, "");
+            mShowHiRes = update.isEmpty() ? Prefs.getBoolean(R.string.pk_show_hi_res_timer, true) : "frame".equals(update);
+        }
 
         if (!scrambleEnabled) {
             // CongratsText is by default aligned to below the scramble box. If it's missing, we have
@@ -1543,6 +1546,7 @@ public class TimerFragment extends BaseFragment
     private void showDiff() {
         if (diffText == null) return;
         diffText.setText("");
+        if (!Prefs.getBoolean(R.string.pk_show_solve_diff, true)) return;
         if (currentSolve == null || currentSolve.getId() <= 0) return;
         long[] prev = CubicTimer.getDBHandler().getPreviousSolveInfo(currentSolve.getPuzzle(), currentSolve.getSubtype(), currentSolve.getId());
         if (prev == null) return;
