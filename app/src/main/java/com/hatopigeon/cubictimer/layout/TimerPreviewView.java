@@ -16,6 +16,7 @@ import android.widget.TextView;
 
 import com.hatopigeon.cubicify.R;
 import com.hatopigeon.cubictimer.utils.Prefs;
+import com.hatopigeon.cubictimer.utils.ThemeUtils;
 import com.hatopigeon.cubictimer.wca.WcaUi;
 
 import java.util.HashMap;
@@ -42,6 +43,9 @@ public class TimerPreviewView extends LinearLayout {
     private final TextView time;
     private final NetView net;
     private final TextView stats;
+    private final TextView left;
+    private final TextView diff;
+    private final int tx;
     private final TextView recent;
     private final LinearLayout quick;
     private final LinearLayout screen;
@@ -66,48 +70,76 @@ public class TimerPreviewView extends LinearLayout {
         screen.setBackground(ui.rounded(ui.bg, ui.dp(WcaUi.inner(WcaUi.R_OUTER, WcaUi.INSET))));
         addView(screen, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // colours come from the same theme attributes as the real timer screen
+        tx = ThemeUtils.fetchAttrColor(context, R.attr.colorTimerText) | 0xFF000000;
+        screen.setBackground(ui.rounded(ThemeUtils.fetchAttrColor(context, R.attr.colorPrimary) | 0xFF000000,
+                ui.dp(WcaUi.inner(WcaUi.R_OUTER, WcaUi.INSET))));
+        Typeface lato = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.lato_bold);
+        if (lato == null) lato = Typeface.DEFAULT_BOLD;
+
         scramble = new TextView(context);
         scramble.setGravity(Gravity.CENTER);
-        scramble.setTextColor(ui.text);
+        scramble.setTextColor(tx);
+        scramble.setTypeface(lato);
         scramble.setMaxLines(2);
         scramble.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        screen.addView(scramble, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        screen.addView(scramble, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         time = new TextView(context);
-        time.setTextColor(ui.text);
-        time.setTypeface(Typeface.DEFAULT_BOLD);
+        time.setTextColor(tx);
+        time.setTypeface(lato);
         time.setGravity(Gravity.CENTER);
         time.setMaxLines(1);
         time.setIncludeFontPadding(false);
         LayoutParams tp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        tp.setMargins(0, ui.dp(4), 0, ui.dp(4));
+        tp.setMargins(0, ui.dp(10), 0, 0);
         screen.addView(time, tp);
 
-        net = new NetView(context);
-        screen.addView(net, new LayoutParams(ui.dp(60), ui.dp(45)));
-
-        stats = new TextView(context);
-        stats.setTextColor(ui.text);
-        stats.setAlpha(0.7f);
-        stats.setGravity(Gravity.CENTER);
-        stats.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        LayoutParams sp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sp.setMargins(0, ui.dp(4), 0, 0);
-        screen.addView(stats, sp);
-
-        recent = new TextView(context);
-        recent.setTextColor(ui.text);
-        recent.setAlpha(0.7f);
-        recent.setGravity(Gravity.CENTER);
-        recent.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        screen.addView(recent, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        diff = new TextView(context);
+        diff.setTextColor(tx);
+        diff.setTypeface(lato);
+        diff.setGravity(Gravity.CENTER);
+        screen.addView(diff, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         quick = new LinearLayout(context);
         quick.setOrientation(HORIZONTAL);
         quick.setGravity(Gravity.CENTER);
         LayoutParams qp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        qp.setMargins(0, ui.dp(6), 0, 0);
+        qp.setMargins(0, ui.dp(4), 0, ui.dp(8));
         screen.addView(quick, qp);
+
+        // bottom row, like the timer: session stats | cube picture | recent results and averages
+        LinearLayout bottom = new LinearLayout(context);
+        bottom.setOrientation(HORIZONTAL);
+        bottom.setGravity(Gravity.BOTTOM);
+        screen.addView(bottom, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        left = new TextView(context);
+        left.setTextColor(tx);
+        left.setTypeface(lato);
+        left.setGravity(Gravity.START);
+        left.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7);
+        bottom.addView(left, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        net = new NetView(context);
+        bottom.addView(net, new LayoutParams(ui.dp(60), ui.dp(45)));
+
+        LinearLayout right = new LinearLayout(context);
+        right.setOrientation(VERTICAL);
+        right.setGravity(Gravity.END);
+        bottom.addView(right, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        recent = new TextView(context);
+        recent.setTextColor(tx);
+        recent.setTypeface(lato);
+        recent.setGravity(Gravity.END);
+        recent.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7);
+        right.addView(recent, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        stats = new TextView(context);
+        stats.setTextColor(tx);
+        stats.setTypeface(lato);
+        stats.setGravity(Gravity.END);
+        stats.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7);
+        right.addView(stats, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         refresh();
     }
@@ -138,7 +170,6 @@ public class TimerPreviewView extends LinearLayout {
         boolean scrBg = boolPref(R.string.pk_show_scramble_background, false);
         scramble.setText("R U R' U' R' F R2 U' R' U' R U R' F'");
         scramble.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.min(40, 18 * scrScale * K * 1.3f));
-        scramble.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
         if (scrBg) {
             scramble.setBackground(ui.rounded(ui.itemBg, ui.dp(WcaUi.R_CARD)));
             scramble.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6));
@@ -147,32 +178,41 @@ public class TimerPreviewView extends LinearLayout {
             scramble.setPadding(0, 0, 0, 0);
         }
 
-        // the real timer is 76sp (90sp with the advanced sizes) at 100%
-        time.setText("12.34");
+        // the real timer: Lato Bold, 76sp at 100%, small decimals
+        boolean threeDecimals = boolPref(R.string.pk_enable_thousandth, false);
+        String whole = "12", dec = threeDecimals ? ".345" : ".34";
+        android.text.SpannableString t = new android.text.SpannableString(whole + dec);
+        t.setSpan(new android.text.style.RelativeSizeSpan(0.6f), whole.length(), t.length(), 0);
+        time.setText(t);
         time.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.min(110, 76 * timeScale * K));
 
-        boolean img = boolPref(R.string.pk_show_scramble_image, true);
-        net.setVisibility(img ? View.VISIBLE : View.GONE);
-        if (img) {
-            ViewGroup.LayoutParams lp = net.getLayoutParams();
-            lp.width = Math.min(ui.dp(170), Math.round(ui.dp(60) * imgScale));
-            lp.height = Math.round(lp.width * 0.75f);
-            net.setLayoutParams(lp);
-        }
+        boolean showDiff = boolPref(R.string.pk_show_solve_diff, true);
+        diff.setText("(-1.00)");
+        diff.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16 * K * 1.2f);
+        diff.setVisibility(showDiff ? View.VISIBLE : View.GONE);
 
+        boolean img = boolPref(R.string.pk_show_scramble_image, true);
+        net.setVisibility(img ? View.VISIBLE : View.INVISIBLE);
+        ViewGroup.LayoutParams lp = net.getLayoutParams();
+        lp.width = Math.min(ui.dp(110), Math.round(ui.dp(60) * imgScale));
+        lp.height = Math.round(lp.width * 0.75f);
+        net.setLayoutParams(lp);
+
+        boolean sessionStats = boolPref(R.string.pk_show_session_stats, true);
+        left.setText(sessionStats ? "Deviation: 0.82\nMean: 12.31\nBest: 10.89\nCount: 12" : "");
         StringBuilder st = new StringBuilder();
-        if (boolPref(R.string.pk_show_session_stats, true)) {
-            st.append("Ao5 11.82   Ao12 12.40");
-            if (boolPref(R.string.pk_show_session_stats_mo3, false)) st.append("   Mo3 12.01");
-            if (boolPref(R.string.pk_show_session_stats_ao1000, false)) st.append("   Ao1000 13.10");
-            if (boolPref(R.string.pk_show_bpa_ao5, true)) st.append("\nBPA Ao5 10.95");
-            if (boolPref(R.string.pk_show_bpa_ao12, true)) st.append((st.indexOf("\n") >= 0 ? "   " : "\n") + "BPA Ao12 11.60");
+        if (sessionStats) {
+            if (boolPref(R.string.pk_show_session_stats_mo3, false)) st.append("Mo3: 12.01\n");
+            st.append("Ao5: 11.82\nAo12: 12.40");
+            if (boolPref(R.string.pk_show_session_stats_ao1000, false)) st.append("\nAo1000: 13.10");
+            if (boolPref(R.string.pk_show_bpa_ao5, true)) st.append("\nBPA Ao5: 10.95");
+            if (boolPref(R.string.pk_show_bpa_ao12, true)) st.append("\nBPA Ao12: 11.60");
         }
         stats.setText(st.toString());
         stats.setVisibility(st.length() > 0 ? View.VISIBLE : View.GONE);
 
         boolean rec = boolPref(R.string.pk_show_recent_results, true);
-        recent.setText("12.34   11.98   13.07   10.89");
+        recent.setText("Recent results:\n12.34\n11.98\n13.07\n10.89");
         recent.setVisibility(rec ? View.VISIBLE : View.GONE);
 
         boolean buttons = boolPref(R.string.pk_show_quick_actions, true);
@@ -180,17 +220,15 @@ public class TimerPreviewView extends LinearLayout {
         quick.removeAllViews();
         quick.setVisibility(buttons ? View.VISIBLE : View.GONE);
         if (buttons) {
-            String[] names = {"Delete", "Retry", "DNF", "+2", "Comment"};
-            for (String n : names) {
-                TextView b = new TextView(getContext());
-                b.setText(n);
-                b.setTextColor(ui.text);
-                b.setTypeface(Typeface.DEFAULT_BOLD);
-                b.setTextSize(TypedValue.COMPLEX_UNIT_SP, large ? 11 : 9);
-                int h = ui.dp(large ? 8 : 4), w = ui.dp(large ? 10 : 7);
-                b.setPadding(w, h, w, h);
-                b.setBackground(ui.rounded(ui.itemBg, ui.dp(WcaUi.R_CARD)));
-                LayoutParams bp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            int[] icons = {R.drawable.ic_clear_black_24dp, R.drawable.ic_baseline_replay_24dp, R.drawable.ic_outline_block_24px,
+                    R.drawable.ic_outline_flag_24px, R.drawable.ic_outline_add_comment_24px};
+            int size = ui.dp(Math.round(24 * (large ? 1.8f : 1.3f) * K * 1.25f));
+            for (int res : icons) {
+                android.widget.ImageView b = new android.widget.ImageView(getContext());
+                b.setImageResource(res);
+                b.setColorFilter(tx);
+                b.setPadding(size / 6, size / 6, size / 6, size / 6);
+                LayoutParams bp = new LayoutParams(size, size);
                 bp.setMargins(ui.dp(2), 0, ui.dp(2), 0);
                 quick.addView(b, bp);
             }
