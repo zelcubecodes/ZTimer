@@ -1477,7 +1477,7 @@ public class WcaResultsFragment extends Fragment {
     /** The parts of the competitor page, in their default order. */
     private static final String[][] SECTIONS = {
             {"card", "Competitor card"}, {"top", "Where you stand"}, {"upcoming", "Upcoming competitions"},
-            {"history", "Previous results"}, {"pr", "Personal records"}, {"progress", "Past results"},
+            {"history", "Previous results"}, {"pr", "Personal records"},
             {"kinch", "Kinch score"}, {"sor", "Sum of ranks"}};   // Records and Championship podiums are tabs of Previous results
 
     private android.content.SharedPreferences layoutPrefs() {
@@ -1806,7 +1806,6 @@ public class WcaResultsFragment extends Fragment {
             parts.put("upcoming", () -> addUpcomingCard(idF, country));
             parts.put("history", () -> addHistory(allResults, country));
             parts.put("pr", () -> addPersonalRecords(prJson));
-            parts.put("progress", () -> addProgressCard(walked));
             parts.put("kinch", () -> extras().addKinchCard(body, prJson));
             parts.put("sor", () -> extras().addSumRanksCard(body, personF, prJson));
             if (editing) {
@@ -2641,13 +2640,14 @@ public class WcaResultsFragment extends Fragment {
             if ((rt.equals("f") || rt.equals("c")) && pos >= 1 && pos <= 3 && r.optLong("best") > 0
                     && championshipLevel(compName(r.optString("competition_id")), historyIso) != 0) hasPods = true;
         }
+        if (historyTab.equals("table")) historyTab = "results";
         if ((historyTab.equals("records") && !hasRecs) || (historyTab.equals("podiums") && !hasPods)) historyTab = "results";
         {
             // The tabs are always there: Results, Records and Podiums as before, plus Graph and Table (the Past results
             // graph and table, built from the same results)
             LinearLayout tabs = new LinearLayout(requireContext());
             tabs.setOrientation(LinearLayout.HORIZONTAL);
-            String[][] defs = {{"results", "Results"}, {"records", "Records"}, {"podiums", "Championship podiums"}, {"graph", "Graph"}, {"table", "Table"}};
+            String[][] defs = {{"results", "Results"}, {"records", "Records"}, {"podiums", "Championship podiums"}, {"graph", "Graph"}};
             for (final String[] d : defs) {
                 if (d[0].equals("records") && !hasRecs) continue;
                 if (d[0].equals("podiums") && !hasPods) continue;
@@ -2660,7 +2660,7 @@ public class WcaResultsFragment extends Fragment {
             tabScroll.addView(tabs);
             body.addView(tabScroll, ui.matchWrap(0, 0, 0, 6));
         }
-        if (historyTab.equals("graph") || historyTab.equals("table")) {
+        if (historyTab.equals("graph")) {
             addProgressCard(WcaStats.walk(results, compInfo == null ? new java.util.HashMap<String, String[]>() : compInfo), historyTab);
             return;
         }

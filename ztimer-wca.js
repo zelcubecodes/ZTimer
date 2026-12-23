@@ -443,7 +443,7 @@
     var pos = {}; order.forEach(function (c, i) { pos[c] = i; });
     var st = { tab: 'results', ev: evSet['333'] ? '333' : evs[0][0], shown: 15, scope: 'world' }, wrap = $('<div></div>').appendTo(box), pods = null, curTb = null;
     function hasPods() { return pods && Object.keys(pods).some(function (k) { return (pods[k] || []).length; }); }
-    function tabsInto(tb) { tb.empty(); var T = [['results', 'Results'], ['comps', 'Competitions'], ['records', 'Records']]; if (hasPods()) T.push(['podiums', 'Championship Podiums']); T.push(['graph', 'Graph'], ['table', 'Table']); T.push(['map', 'Map']); T.forEach(function (t) { $('<button class="zw-wtab"></button>').text(t[1]).toggleClass('on', st.tab === t[0]).on('click', function () { st.tab = t[0]; st.shown = 15; draw(); }).appendTo(tb); }); }
+    function tabsInto(tb) { tb.empty(); var T = [['results', 'Results'], ['comps', 'Competitions'], ['records', 'Records']]; if (hasPods()) T.push(['podiums', 'Championship Podiums']); T.push(['graph', 'Graph']); T.push(['map', 'Map']); T.forEach(function (t) { $('<button class="zw-wtab"></button>').text(t[1]).toggleClass('on', st.tab === t[0]).on('click', function () { st.tab = t[0]; st.shown = 15; draw(); }).appendTo(tb); }); }
     if (ctx && ctx.id) v1Person(ctx.id).then(function (v) { pods = v && v.championship_podium_results; if (hasPods() && curTb && curTb.closest('body').length) tabsInto(curTb); });
     function line(cls, cells) { var r = $('<div class="zw-hl ' + cls + '"></div>'); cells.forEach(function (c) { r.append(c); }); return r; }
     function cell(cls, txt) { return $('<span class="zw-hc ' + cls + '"></span>').text(txt == null ? '' : txt); }
@@ -466,7 +466,8 @@
       wrap.empty().append($('<h4 class="zw-h"></h4>').text('Results'));
       var tb = $('<div class="zw-wtabs"></div>').appendTo(wrap); curTb = tb; tabsInto(tb);
       if (st.tab === 'podiums' && hasPods()) { drawChampPodiums(wrap, pods, onComp); return; }
-      if (st.tab === 'graph' || st.tab === 'table') { drawProgress(wrap, walkComps(R), st.tab); return; }   /* the same graph and table as Past results, from the same results */
+      if (st.tab === 'table') st.tab = 'results';
+      if (st.tab === 'graph') { drawProgress(wrap, walkComps(R), st.tab); return; }   /* the same graph and table as Past results, from the same results */
       if (st.tab === 'map' && ctx && ctx.id) { drawMap(wrap, ctx.id, onComp); return; }
       if (st.tab === 'comps') {
         var lim = Math.min(st.shown, order.length);
@@ -745,7 +746,7 @@
       if (lastQ.length >= 2) inp.trigger('input'); else showSaved();
     }
     /* every part of the competitor page can be moved and switched off (kept on this device) */
-    var SECS = [['card', 'Competitor card'], ['top', 'Where you stand'], ['upcoming', 'Upcoming competitions'], ['history', 'Previous results'], ['pr', 'Personal records'], ['progress', 'Past results'], ['kinch', 'Kinch score'], ['sor', 'Sum of ranks']];
+    var SECS = [['card', 'Competitor card'], ['top', 'Where you stand'], ['upcoming', 'Upcoming competitions'], ['history', 'Previous results'], ['pr', 'Personal records'], ['kinch', 'Kinch score'], ['sor', 'Sum of ranks']];
     var custOpen = false;
     var COLS = [['L', 'Left column'], ['M', 'Middle column'], ['R', 'Wide column']], DEFCOL = { card: 'L', top: 'L', upcoming: 'L', history: 'R', pr: 'R', progress: 'R', kinch: 'R', sor: 'R' };
     function layoutPref() {
@@ -882,7 +883,6 @@
           upcoming: function (h) { drawUpcoming(h, id, person.country_iso2, function (c) { sub = c; setView('comps', c); }); },
           history: function (h) { drawHistory(h, R, function (cid) { summary(id, cid); }, { id: id }); },
           pr: function (h) { drawPR(h, pr); },
-          progress: function (h) { drawProgress(h, comps); },
           kinch: function (h) { drawKinch(h, person, pr); },
           sor: function (h) { drawSumRanks(h, person, pr); }
         };
