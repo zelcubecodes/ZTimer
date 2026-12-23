@@ -2581,6 +2581,8 @@
     kernel.regListener('ztpbalert', 'timerStatus', function (sig, v) { if (+v > 0 || +v < -2) hideCongrats(); });
     function inputClass() { $('html').attr('data-zin', String(kernel.getProp('input'))); }
     inputClass();
+    /* the Timer font setting is gone: anyone who had picked another font goes back to the standard one */
+    if (kernel.getProp('font') !== 'lcd') kernel.setProp('font', 'lcd');
     kernel.regListener('ztextras', 'property', function () { inspIconUpdate(); statusUpdate(); inputClass(); }, /^(useIns|showIns|input)$/);
     setInterval(function () { statusUpdate(); applyWide(); inspIconUpdate(); }, 700);
   }
