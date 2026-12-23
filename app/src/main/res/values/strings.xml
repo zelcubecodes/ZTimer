@@ -482,7 +482,8 @@
     <string name="stats_switch_to_timer">Show timer stats</string>
     <string name="puzzle_tab_wca">WCA</string>
     <string name="puzzle_tab_non_wca">Non-WCA</string>
-    <string name="trainer_probability_title">Case probability (Actual / Equal / Random order)</string>
+    <string name="trainer_probability_title">Case probability</string>
+    <string translatable="false" name="trainer_probability_summary">Equal: every selected case is equally likely.\nActual: cases come up as often as they do in real solves, so common cases show up more.\nRandom order: every selected case comes up once, in a shuffled order, before any case repeats.</string>
     <string name="trainer_probability_actual">Actual</string>
     <string name="trainer_probability_equal">Equal</string>
     <string name="trainer_probability_order">Random order</string>

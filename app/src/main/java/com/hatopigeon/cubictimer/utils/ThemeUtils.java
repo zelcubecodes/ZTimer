@@ -443,13 +443,57 @@ public final class ThemeUtils {
      */
     /** The colour of text on a dialog, which takes the app theme's bar colour as its background. */
     public static int dialogTextColor(Context context) {
-        int bg = fetchAttrColor(context, R.attr.colorTabBar) | 0xFF000000;
+        int bg = dialogSurface(context);
         return ColorUtils.calculateLuminance(bg) > 0.5 ? 0xFF1F1F1F : 0xFFFFFFFF;
+    }
+
+    /**
+     * The colour of every popup: a calm surface that only hints at the app theme (a bright cyan or pink theme no
+     * longer turns the whole popup cyan or pink).
+     */
+    public static int dialogSurface(Context context) {
+        int bar = fetchAttrColor(context, R.attr.colorTabBar) | 0xFF000000;
+        boolean light = ColorUtils.calculateLuminance(bar) > 0.5;
+        return ColorUtils.blendARGB(bar, light ? 0xFFFFFFFF : 0xFF1B1B1F, 0.88f);
+    }
+
+    /** Gives a dialog made by AndroidX (such as a list setting's choices) the same rounded, themed look. */
+    public static void styleSupportDialog(Context context, android.app.Dialog dialog) {
+        if (dialog == null || dialog.getWindow() == null) return;
+        final int bg = dialogSurface(context);
+        final int text = ColorUtils.calculateLuminance(bg) > 0.5 ? 0xFF1F1F1F : 0xFFFFFFFF;
+        int accent = fetchAttrColor(context, R.attr.colorAccent) | 0xFF000000;
+        if (ColorUtils.calculateContrast(accent, bg) < 2.0) accent = text;
+        final int accentFinal = accent;
+        GradientDrawable card = new GradientDrawable();
+        card.setColor(bg);
+        card.setCornerRadius(dpToPix(context, 12));
+        card.setStroke(dpToPix(context, 1), ColorUtils.setAlphaComponent(text, 60));
+        android.view.Window w = dialog.getWindow();
+        w.setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(card, dpToPix(context, 8)));
+        final android.view.View root = w.getDecorView();
+        root.post(() -> tintSupportDialogViews(root, text, accentFinal));
+    }
+
+    private static void tintSupportDialogViews(android.view.View v, int text, int accent) {
+        if (v instanceof android.widget.CheckedTextView) {
+            android.widget.CheckedTextView c = (android.widget.CheckedTextView) v;
+            c.setTextColor(text);
+            c.setCheckMarkTintList(android.content.res.ColorStateList.valueOf(accent));
+        } else if (v instanceof android.widget.Button) {
+            ((android.widget.Button) v).setTextColor(accent);
+        } else if (v instanceof android.widget.TextView) {
+            ((android.widget.TextView) v).setTextColor(text);
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) tintSupportDialogViews(g.getChildAt(i), text, accent);
+        }
     }
 
     public static MaterialDialog roundDialog(Context context, MaterialDialog dialog) {
         // the dialog takes the colours of the current app theme instead of always being white
-        int bg = fetchAttrColor(context, R.attr.colorTabBar) | 0xFF000000;
+        int bg = dialogSurface(context);
         int text = ColorUtils.calculateLuminance(bg) > 0.5 ? 0xFF1F1F1F : 0xFFFFFFFF;
         int accent = fetchAttrColor(context, R.attr.colorAccent);
         if (ColorUtils.calculateContrast(accent | 0xFF000000, bg) < 2.0) {

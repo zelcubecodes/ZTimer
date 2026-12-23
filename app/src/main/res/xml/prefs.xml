@@ -114,33 +114,6 @@
 
             </PreferenceCategory>
 
-            <Preference android:layout="@layout/divider_preference_category" />
-
-            <PreferenceCategory android:title="@string/pref_screen_title_bg_image">
-
-                <SwitchPreferenceCompat
-                    android:defaultValue="false"
-                    android:key="@string/pk_bg_image_enabled"
-                    android:summary="@string/pref_summary_bg_image_enabled"
-                    android:title="@string/pref_title_bg_image_enabled" />
-
-                <Preference
-                    android:key="@string/pk_bg_image_portrait"
-                    android:summary="@string/pref_summary_bg_image_portrait"
-                    android:title="@string/pref_title_bg_image_portrait" />
-
-                <Preference
-                    android:key="@string/pk_bg_image_landscape"
-                    android:summary="@string/pref_summary_bg_image_landscape"
-                    android:title="@string/pref_title_bg_image_landscape" />
-
-                <Preference
-                    android:defaultValue="@integer/defaultColorOverlayOpacity"
-                    android:key="@string/pk_bg_image_opacity"
-                    android:summary="@string/pref_summary_bg_image_opacity"
-                    android:title="@string/pref_title_bg_image_opacity" />
-
-            </PreferenceCategory>
 
             <Preference android:layout="@layout/divider_preference_category" />
 
@@ -195,23 +168,41 @@
 
         </PreferenceScreen>
 
+        <PreferenceScreen
+            android:icon="@drawable/ic_outline_image_pref"
+            android:key="@string/pk_screen_bg_image"
+            android:title="@string/pref_screen_title_bg_image">
+
+            <PreferenceCategory android:title="@string/pref_screen_title_bg_image">
+
+            <SwitchPreferenceCompat
+                android:defaultValue="false"
+                android:key="@string/pk_bg_image_enabled"
+                android:summary="@string/pref_summary_bg_image_enabled"
+                android:title="@string/pref_title_bg_image_enabled" />
+
+            <Preference
+                android:key="@string/pk_bg_image_portrait"
+                android:summary="@string/pref_summary_bg_image_portrait"
+                android:title="@string/pref_title_bg_image_portrait" />
+
+            <Preference
+                android:key="@string/pk_bg_image_landscape"
+                android:summary="@string/pref_summary_bg_image_landscape"
+                android:title="@string/pref_title_bg_image_landscape" />
+
+            <Preference
+                android:defaultValue="@integer/defaultColorOverlayOpacity"
+                android:key="@string/pk_bg_image_opacity"
+                android:summary="@string/pref_summary_bg_image_opacity"
+                android:title="@string/pref_title_bg_image_opacity" />
+
+        </PreferenceCategory>
+
+        </PreferenceScreen>
+
     </PreferenceCategory>
 
-    <Preference android:layout="@layout/divider_preference_category" />
-
-
-    <PreferenceCategory android:title="@string/pref_category_title_locale">
-
-        <Preference
-            android:icon="@drawable/ic_translate_black_24dp"
-            android:key="@string/pk_locale"
-            android:title="@string/preference_application_language_title" />
-
-        <Preference
-            android:key="@string/pk_reset_locale"
-            android:title="@string/preference_application_reset_language_title"/>
-
-    </PreferenceCategory>
 
     <Preference android:layout="@layout/divider_preference_category" />
 
@@ -229,7 +220,7 @@
             android:entries="@array/pref_array_trainer_probability"
             android:entryValues="@array/pk_pref_array_trainer_probability"
             android:key="trainer_case_probability"
-            android:summary="%s"
+            android:summary="@string/trainer_probability_summary"
             android:title="@string/trainer_probability_title" />
 
             </PreferenceCategory>

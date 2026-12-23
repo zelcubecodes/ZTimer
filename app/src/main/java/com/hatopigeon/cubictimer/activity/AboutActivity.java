@@ -33,7 +33,6 @@ public class AboutActivity extends AppCompatActivity {
     @BindView(R.id.testersButton)     AppCompatTextView testersButton;
     @BindView(R.id.sourceButton)      AppCompatTextView sourceButton;
     @BindView(R.id.appVersion)        AppCompatTextView appVersion;
-    @BindView(R.id.translatorsButton) AppCompatTextView translatorsButton;
     @BindView(R.id.contributorsButton)AppCompatTextView contributorsButton;
     @BindView(R.id.back)               View     backButton;
 
@@ -54,13 +53,6 @@ public class AboutActivity extends AppCompatActivity {
                     ThemeUtils.roundAndShowDialog(AboutActivity.this, new MaterialDialog.Builder(AboutActivity.this)
                         .title(R.string.testers)
                         .content(R.string.testers_content)
-                        .positiveText(R.string.action_ok)
-                        .build());
-                    break;
-                case R.id.translatorsButton:
-                    ThemeUtils.roundAndShowDialog(AboutActivity.this, new MaterialDialog.Builder(AboutActivity.this)
-                        .title(R.string.translators)
-                        .content(getString(R.string.translators_content, StoreUtils.getStringFromRaw(getResources(), R.raw.translators)))
                         .positiveText(R.string.action_ok)
                         .build());
                     break;
@@ -178,7 +170,6 @@ public class AboutActivity extends AppCompatActivity {
         licenseButton.setOnClickListener(clickListener);
         testersButton.setOnClickListener(clickListener);
         sourceButton.setOnClickListener(clickListener);
-        translatorsButton.setOnClickListener(clickListener);
         contributorsButton.setOnClickListener(clickListener);
 
         InsetsUtils.applySafeInsetsPadding(findViewById(R.id.activity_about), false);

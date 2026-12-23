@@ -47,7 +47,7 @@ public final class ScrambleSettingsDialog {
     private static int PRESS = Color.parseColor("#E8EEFF");
 
     private static void loadThemeColors(Context c) {
-        int bg = ThemeUtils.fetchAttrColor(c, R.attr.colorTabBar) | 0xFF000000;
+        int bg = ThemeUtils.dialogSurface(c);
         int text = androidx.core.graphics.ColorUtils.calculateLuminance(bg) > 0.5 ? 0xFF1F1F1F : 0xFFFFFFFF;
         int accent = ThemeUtils.fetchAttrColor(c, R.attr.colorAccent) | 0xFF000000;
         if (androidx.core.graphics.ColorUtils.calculateContrast(accent, bg) < 2.0) accent = text;

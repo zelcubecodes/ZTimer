@@ -87,7 +87,7 @@ public class ThemeSelectDialog extends DialogFragment {
         if (bgRow != null) {
             bgRow.setOnClickListener(v -> {
                 android.content.Intent intent = new android.content.Intent(mContext, com.hatopigeon.cubictimer.activity.SettingsActivity.class);
-                intent.putExtra(com.hatopigeon.cubictimer.activity.SettingsActivity.EXTRA_OPEN_SCREEN, mContext.getString(R.string.pk_screen_appearance));
+                intent.putExtra(com.hatopigeon.cubictimer.activity.SettingsActivity.EXTRA_OPEN_SCREEN, mContext.getString(R.string.pk_screen_bg_image));
                 startActivity(intent);
                 dismiss();
             });

@@ -956,7 +956,7 @@ public class WcaResultsFragment extends Fragment {
 
                 @Override
                 public void openComp(String cid, String name) {
-                    if (isAdded()) showCompetitionPage(cid, name);
+                    if (isAdded()) openOnCompetitionsPage(cid, name);
                 }
 
                 @Override
@@ -1186,7 +1186,7 @@ public class WcaResultsFragment extends Fragment {
                         int seen = 0;
                         for (int i = 0; i < zone.getChildCount(); i++) {
                             Object t = zone.getChildAt(i).getTag();
-                            if (!(t instanceof String) || zone.getChildAt(i) == draggedTile) continue;
+                            if (!(t instanceof String) || DROP_LINE.equals(t) || zone.getChildAt(i) == draggedTile) continue;   // the drop line is not a part
                             if (seen == at) { before = (String) t; break; }
                             seen++;
                         }
@@ -2214,7 +2214,7 @@ public class WcaResultsFragment extends Fragment {
                         + (c[5].isEmpty() ? "" : "  \u00B7  " + c[5]), 12, false, 0.75f));
                 if (!c[6].isEmpty()) row.addView(ui.text(c[6], 12, false, 0.65f));
                 // A competition that has not started has no live results, so this opens its own page
-                row.setOnClickListener(v -> showCompetitionPage(c[0], c[1]));
+                row.setOnClickListener(v -> openOnCompetitionsPage(c[0], c[1]));
                 list.addView(row);
             }
             list.addView(ui.text("Registrations are read from the WCA a few times a day.", 11, false, 0.6f));
@@ -2800,7 +2800,7 @@ public class WcaResultsFragment extends Fragment {
                 link.setTextColor(0xFFE8531F);
                 link.setPaintFlags(link.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
                 final String linkName = cname;
-                link.setOnClickListener(v -> showCompetitionPage(cid, linkName));
+                link.setOnClickListener(v -> openOnCompetitionsPage(cid, linkName));
                 line.addView(link);
             }
             lastComp = cid;
@@ -3190,6 +3190,21 @@ public class WcaResultsFragment extends Fragment {
     // ---------------------------------------------------------------- competition page
 
     /** The competition page: details, competitors and psych sheets, events, schedule and podiums. */
+    /** Opening a competition from a competitor moves to the Competitions page and shows it there. */
+    private void openOnCompetitionsPage(final String cid, final String name) {
+        Fragment host = getParentFragment();
+        if (compsMode() || !(host instanceof WcaHostFragment)) {
+            showCompetitionPage(cid, name);
+        } else {
+            ((WcaHostFragment) host).openCompetitionPage(cid, name);
+        }
+    }
+
+    /** Shows a competition's page here (called by the host when the Competitions page is chosen for it). */
+    void showCompetition(String cid, String name) {
+        if (isAdded() && body != null) showCompetitionPage(cid, name);
+    }
+
     private void showCompetitionPage(final String cid, final String name) {
         onProfile = false;
             editing = false;

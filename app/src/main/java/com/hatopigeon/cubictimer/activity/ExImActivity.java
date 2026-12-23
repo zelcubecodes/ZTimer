@@ -112,6 +112,22 @@ public abstract class ExImActivity extends AppCompatActivity
     private String mExportPuzzleCategory = "";
     private boolean mIsToArchive = false;
 
+    @Override
+    protected void onCreate(android.os.Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        // popups made by AndroidX (choices of a list setting and similar) get the same rounded, themed look
+        getSupportFragmentManager().registerFragmentLifecycleCallbacks(
+                new androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
+                    @Override
+                    public void onFragmentStarted(androidx.fragment.app.FragmentManager fm, androidx.fragment.app.Fragment f) {
+                        if (f instanceof androidx.preference.PreferenceDialogFragmentCompat) {
+                            com.hatopigeon.cubictimer.utils.ThemeUtils.styleSupportDialog(
+                                    ExImActivity.this, ((androidx.fragment.app.DialogFragment) f).getDialog());
+                        }
+                    }
+                }, true);
+    }
+
     /** Handles the result of an export/import file picker. Call from onActivityResult. */
     protected void handleExImResult(int requestCode, int resultCode, Intent data) {
         if ((requestCode == EXPORT_BACKUP || requestCode == EXPORT_EXTERNAL)

@@ -510,7 +510,7 @@ public class SettingsActivity extends ExImActivity {
             final androidx.recyclerview.widget.RecyclerView list = getListView();
             if (list != null) {
                 final int text = ThemeUtils.fetchAttrColor(requireContext(), R.attr.colorTimerText);
-                final int detail = ThemeUtils.fetchAttrColor(requireContext(), R.attr.colorTimerDetailText);
+                final int detail = androidx.core.graphics.ColorUtils.setAlphaComponent(text, 178); // the text style colours everything, the description just a little softer
                 list.setClipToPadding(false);
                 list.addOnChildAttachStateChangeListener(new androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener() {
                     @Override
@@ -665,6 +665,17 @@ public class SettingsActivity extends ExImActivity {
             Preference pahseNumPreference = findPreference(getString(R.string.pk_multi_phase_num));
             if (pahseNumPreference != null)
                 pahseNumPreference.setSummary(getString(R.string.multiPhaseNumSummary, phaseNum, maximumPhaseNum));
+        }
+
+        @Override
+        public void setPreferenceScreen(PreferenceScreen preferenceScreen) {
+            super.setPreferenceScreen(preferenceScreen);
+            // descriptions with numbers in them are filled in whenever a screen is shown, not only on resume
+            try {
+                updateInspectionAlertText();
+                updatePhaseNumText();
+            } catch (Exception ignored) {
+            }
         }
 
         @Override

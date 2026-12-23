@@ -129,6 +129,13 @@ public class WcaHostFragment extends Fragment {
         return sub;
     }
 
+    /** Moves to the Competitions page and opens one competition there. */
+    public void openCompetitionPage(String cid, String name) {
+        select(SUB_COMPETITIONS);
+        Fragment comps = getChildFragmentManager().findFragmentByTag(TAG_COMPS);
+        if (comps instanceof WcaResultsFragment) ((WcaResultsFragment) comps).showCompetition(cid, name);
+    }
+
     /** Switches between Competitors, Competitions and Live. */
     public void select(int subPage) {
         if (subPage == sub) return;
