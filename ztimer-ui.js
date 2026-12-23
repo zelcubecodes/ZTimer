@@ -1525,11 +1525,6 @@
     $('<button class="zapp-btn"></button>').text('Cancel').on('click', function () { d.close(); }).appendTo(row);
     $('<button class="zapp-btn pri"></button>').text('Done').on('click', function () { var p = +range.val(); kernel.setProp('trim', p === 0 ? '0' : 'p' + p); kernel.setProp('trimr', 'a'); d.close(); lastSig = ''; try { renderOptionsKeep($('#zp-options')); } catch (e) {} }).appendTo(row);
   }
-  function langDialog() {
-    var d = appDialog('Language');
-    $('<p class="zapp-msg"></p>').html('<b>English</b> is the only language on the website for now.<br><br>The app has more languages, and more can be added to the website once the texts are translated.').appendTo(d.card);
-    $('<div class="zapp-btns"></div>').append($('<button class="zapp-btn pri"></button>').text('OK').on('click', function () { zsSet('lang', 'en'); d.close(); })).appendTo(d.card);
-  }
   function goRow(title, sum, fn) { return { t: 'go', title: title, sum: sum, fn: fn }; }
   function bgImgFor(o) { try { return localStorage['ztBgImg' + (o || '')] || localStorage.ztBgImg || ''; } catch (e) { return ''; } }
   function pickBgImage(o) {
