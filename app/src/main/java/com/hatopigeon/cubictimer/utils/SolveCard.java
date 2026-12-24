@@ -696,6 +696,21 @@ public final class SolveCard {
         return true;
     }
 
+    /** Shows a card with the times of a battle (best time big, every time with its scramble). */
+    public static void showBattle(Activity activity, String puzzle, String room, String best, List<String> items, String[] scrambles) {
+        Spec s = new Spec();
+        s.big = best;
+        s.side.add(new Side(eventName(activity, puzzle, "Normal"), true, 50f, 255));
+        s.side.add(new Side("Battle  \u00B7  room " + room, true, 44f, 240));
+        s.side.add(new Side(day(System.currentTimeMillis()), false, 38f, 215));
+        int n = items.size();
+        s.body = listBody(items, new boolean[n], scrambles);
+        if (n > 6) s.height = 372 + 150 + n * 112 + (n - 1) * 10;
+        s.fileName = "battle";
+        s.title = "Battle card";
+        present(activity, s);
+    }
+
     /** Shows the card of the time distribution of the session. */
     public static boolean showDistribution(Activity activity, String puzzle, String category, Statistics stats) {
         if (stats == null || stats.getSessionNumSolves() <= 0) {

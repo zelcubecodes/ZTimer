@@ -140,6 +140,8 @@ public class BattleRoom {
 
     public static class HistLine {
         public int n;
+        public String sc = "";
+        public String pz = "";
         public List<HistEntry> list = new ArrayList<>();
     }
 
@@ -942,6 +944,8 @@ public class BattleRoom {
             if (r == null || r.res.isEmpty()) continue;
             HistLine h = new HistLine();
             h.n = n;
+            h.sc = r.sc == null ? "" : r.sc;
+            h.pz = r.pz == null ? "" : r.pz;
             for (Map.Entry<String, Res> e : r.res.entrySet()) {
                 HistEntry he = new HistEntry();
                 he.id = e.getKey();
@@ -990,7 +994,7 @@ public class BattleRoom {
                     if (!taken && t - openedAt >= CREATE_WAIT_MS) propose(1, null); // I made this room: I start it, unless the code is taken
                 } else {
                     if (t - lastHello >= HELLO_MS) sendHello();
-                    if (t - openedAt >= START_MS && !missing) missing = true; // nobody answered: no such room
+                    if (t - openedAt >= START_MS && !missing) { missing = true; changed(); } // nobody answered: no such room
                 }
             }
         }

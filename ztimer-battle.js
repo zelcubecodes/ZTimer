@@ -373,7 +373,7 @@
         var ids = Object.keys(r.res); if (!ids.length) continue;
         var list = ids.map(function (id) { return { id: id, name: nameOf(id), me: id === R.id, res: r.res[id], e: eff(r.res[id]) }; })
           .sort(function (a, b) { return a.e - b.e || (a.name < b.name ? -1 : 1); });
-        out.push({ n: n, list: list });
+        out.push({ n: n, sc: r.sc, pz: r.pz, list: list });
       }
       return out;
     }
@@ -394,7 +394,7 @@
           if (R.creator) { if (!R.taken && t - R.openedAt >= CREATE_WAIT_MS) propose(1); }   /* I made this room: I start it, unless the code is taken */
           else {
             if (t - R.lastHello >= HELLO_MS) sendHello();
-            if (t - R.openedAt >= START_MS && !R.missing) R.missing = true; /* nobody answered: no such room */
+            if (t - R.openedAt >= START_MS && !R.missing) { R.missing = true; changed(); } /* nobody answered: no such room */
           }
         }
       }
@@ -487,7 +487,7 @@
   var $ = G.$ || G.jQuery;
   var R = null, $root = null, tickId = null;
   /* what the Timer screen is doing for the room */
-  var env = { active: false, prevType: '', csId: '', orig: null, want: '', served: false, tries: 0, running: false, listening: false, corners: null };
+  var env = { prevInput: '', active: false, prevType: '', csId: '', orig: null, want: '', served: false, tries: 0, running: false, listening: false, corners: null };
   var ALIAS = { '333oh': '333', '333ft': '333', mrbl: '333' };   /* csTimer scrambles these with the 3x3x3 scrambler */
 
   function cfg() { return G.ZT_SYNC_CONFIG || { url: '', key: '' }; }
@@ -634,9 +634,16 @@
     var pen = +val[0][0];
     R.setPenaltyExternal(pen > 0, pen < 0);
   }
+  /* a room uses the timer's own "Add time" button (under the scramble), not the typing box of the Typing input method */
+  function leaveTyping() {
+    try {
+      if (kernel().getProp('input') === 'i') { env.prevInput = 'i'; store('ztBattlePrevInput', 'i'); kernel().setProp('input', 't'); }
+    } catch (e) {}
+  }
   function listen() {
     if (env.listening || !kernel()) return;
     env.listening = true;
+    kernel().regListener('ztbattle-in', 'property', function () { if (env.active && R) leaveTyping(); }, /^input$/);
     kernel().regListener('ztbattle', 'scramble', onScrSignal);
     kernel().regListener('ztbattle', 'timerStatus', onStatus);
     kernel().regListener('ztbattle', 'timestd', onTime);
@@ -652,6 +659,7 @@
       if (!env.active && !env.prevType) { env.prevType = now; store('ztBattlePrevScr', now); }
     } catch (e) {}
     env.active = true; env.running = false;
+    leaveTyping();
     ensureCorners();
     var more = $('#zactionbar .za-catbtn');
     more.find('.zi').attr('class', 'zi zi-more');
@@ -665,6 +673,8 @@
     restoreOverride();
     try { if (env.prevType && kernel().getProp('scrType') !== env.prevType) kernel().setProp('scrType', env.prevType); } catch (e) {}
     env.prevType = ''; store('ztBattlePrevScr', '');
+    try { if (env.prevInput === 'i' || store('ztBattlePrevInput') === 'i') kernel().setProp('input', 'i'); } catch (e) {}
+    env.prevInput = ''; store('ztBattlePrevInput', '');
     $('#zactionbar .za-catbtn .zi').attr('class', 'zi zi-category');
     document.documentElement.classList.remove('zp-nothost');
     hideCorners();
@@ -696,7 +706,13 @@
     row('Everybody in the room', roomPanel);
     if (R.isHost()) row('Change puzzle', pickPuzzle);
     row('Leave room', function () { leave(false); });
-    d.card.append(el('div', 'zapp-btns').append(btn('Close', 'zapp-btn', d.close)));
+    var mine = hs.filter(function (h) { return h.list.some(function (x) { return x.me; }); }).reverse().map(function (h) {
+      var x = h.list.filter(function (q) { return q.me; })[0];
+      return { n: h.n, scr: h.sc, t: x.res.dnf ? Infinity : eff(x.res) };
+    });
+    var bar = el('div', 'zapp-btns');
+    if (mine.length) bar.append(btn('Share my times', 'zapp-btn', function () { try { ui().shareBattle(mine, R.code); } catch (e) { toast('Sharing is not available.'); } }));
+    d.card.append(bar.append(btn('Close', 'zapp-btn', d.close)));
   }
   function pickPuzzle() {
     if (!R || !R.isHost()) return;
@@ -730,14 +746,18 @@
       if (r.away) cells.slice(-4).forEach(function (c) { c.css('opacity', .5); });
     });
     d.card.append(statsGrid('minmax(0,1.5fr) .6fr 1.1fr .9fr', cells));
-    var hs = R.history(8);
+    var hs = R.history(60);
     if (hs.length) {
       d.card.append(el('h4', 'zbt-sec', 'Earlier scrambles'));
-      var hc = [el('span', 'zst-h', 'Round'), el('span', 'zst-h', 'Times')];
+      var list = el('div', 'zbt-hist').css({ maxHeight: '38vh', overflowY: 'auto', overscrollBehavior: 'contain' });
       hs.forEach(function (h) {
-        hc.push(el('span', 'zst-l', '#' + h.n), el('span', 'zst-v zbt-times', h.list.map(function (x) { return x.name + ' ' + fmtRes(x.res); }).join('   ')));
+        var row = el('div', 'zbt-hrow').css({ padding: '8px 2px', borderTop: '1px solid rgba(128,128,128,.25)' });
+        row.append(el('div', 'zbt-hn', 'Round ' + h.n).css({ fontWeight: 700 }),
+          el('div', 'zbt-hs', h.sc).css({ fontSize: '12px', opacity: .8, wordBreak: 'break-word', userSelect: 'text', margin: '2px 0' }),
+          el('div', 'zbt-times', h.list.map(function (x) { return x.name + ' ' + fmtRes(x.res); }).join('   ')).css({ fontSize: '13px' }));
+        list.append(row);
       });
-      d.card.append(statsGrid('auto minmax(0,1fr)', hc, 'zbt-g2'));
+      d.card.append(list);
     }
     d.card.append(el('div', 'zapp-btns').append(btn('Close', 'zapp-btn', d.close)));
   }
