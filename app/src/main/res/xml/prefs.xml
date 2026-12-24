@@ -508,24 +508,8 @@
 
     <Preference android:layout="@layout/divider_preference_category" />
 
-    <PreferenceCategory android:title="@string/pref_category_title_other">
+    <PreferenceCategory android:title="@string/pref_category_title_data">
 
-        <PreferenceScreen
-            android:icon="@drawable/ic_outline_settings_pref"
-            android:key="@string/pk_screen_general"
-            android:title="@string/pref_screen_title_general">
-
-            <PreferenceCategory android:title="@string/pref_screen_title_general">
-
-                <SwitchPreferenceCompat
-                    android:defaultValue="@bool/default_pagerEnabled"
-                    android:key="@string/pk_tab_swiping_enabled"
-                    android:summary="@string/pagerEnabledSummary"
-                    android:title="@string/pagerEnabledTitle" />
-
-            </PreferenceCategory>
-
-        </PreferenceScreen>
         <PreferenceScreen
             android:icon="@drawable/ic_outline_timeline_24px_teal"
             android:key="@string/pref_screen_other_statistics"
@@ -587,44 +571,69 @@
             </PreferenceCategory>
         </PreferenceScreen>
 
+        <PreferenceScreen
+            android:icon="@drawable/ic_outline_list_alt_pref"
+            android:key="@string/pk_screen_list"
+            android:title="@string/pref_screen_title_list">
+
+            <PreferenceCategory android:title="@string/pref_screen_title_list">
+
+                <SwitchPreferenceCompat
+                    android:defaultValue="@bool/default_clearEnabled"
+                    android:key="@string/pk_show_clear_button"
+                    android:title="@string/clearEnabledTitle"
+                    android:summary="@string/clearEnabledSummary"/>
+
+            </PreferenceCategory>
+
+        </PreferenceScreen>
+
+        <PreferenceScreen
+            android:icon="@drawable/ic_data_sync"
+            android:key="@string/pk_screen_data_sync"
+            android:title="@string/pref_screen_title_data_sync">
+
+            <PreferenceCategory android:title="@string/pref_screen_title_data_sync">
+
+                <Preference
+                    android:key="@string/pk_open_sync"
+                    android:summary="@string/pref_open_sync_summary"
+                    android:title="@string/pref_open_sync_title" />
+
+                <Preference
+                    android:key="@string/pk_open_exim"
+                    android:summary="@string/pref_open_exim_summary"
+                    android:title="@string/pref_open_exim_title" />
+
+            </PreferenceCategory>
+
+        </PreferenceScreen>
+
     </PreferenceCategory>
 
-    <PreferenceScreen
-        android:icon="@drawable/ic_outline_list_alt_pref"
-        android:key="@string/pk_screen_list"
-        android:title="@string/pref_screen_title_list">
+    <Preference android:layout="@layout/divider_preference_category" />
 
-        <PreferenceCategory android:title="@string/pref_screen_title_list">
+    <PreferenceCategory android:title="@string/pref_category_title_other">
 
-            <SwitchPreferenceCompat
-                android:defaultValue="@bool/default_clearEnabled"
-                android:key="@string/pk_show_clear_button"
-                android:title="@string/clearEnabledTitle"
-                android:summary="@string/clearEnabledSummary"/>
+        <PreferenceScreen
+            android:icon="@drawable/ic_outline_settings_pref"
+            android:key="@string/pk_screen_general"
+            android:title="@string/pref_screen_title_general">
 
-        </PreferenceCategory>
+            <PreferenceCategory android:title="@string/pref_screen_title_general">
 
-    </PreferenceScreen>
+                <SwitchPreferenceCompat
+                    android:defaultValue="@bool/default_pagerEnabled"
+                    android:key="@string/pk_tab_swiping_enabled"
+                    android:summary="@string/pagerEnabledSummary"
+                    android:title="@string/pagerEnabledTitle" />
 
-    <PreferenceScreen
-        android:icon="@drawable/ic_data_sync"
-        android:key="@string/pk_screen_data_sync"
-        android:title="@string/pref_screen_title_data_sync">
+            </PreferenceCategory>
 
-        <PreferenceCategory android:title="@string/pref_screen_title_data_sync">
+        </PreferenceScreen>
 
-            <Preference
-                android:key="@string/pk_open_sync"
-                android:summary="@string/pref_open_sync_summary"
-                android:title="@string/pref_open_sync_title" />
+    </PreferenceCategory>
 
-            <Preference
-                android:key="@string/pk_open_exim"
-                android:summary="@string/pref_open_exim_summary"
-                android:title="@string/pref_open_exim_title" />
 
-        </PreferenceCategory>
-
-    </PreferenceScreen>
 
 </PreferenceScreen>

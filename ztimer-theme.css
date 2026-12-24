@@ -1930,3 +1930,8 @@ html[data-zin="i"] #multiphase,html[data-zin="v"] #multiphase,html[data-zin="g"]
 #zappbanner .zab-go{padding:8px 14px;border-radius:12px;background:var(--zt-link,#2962ff);color:var(--zt-onlink,#fff);font-weight:700;font-size:13px;text-decoration:none;white-space:nowrap}
 #zappbanner .zab-x{border:0;background:none;color:inherit;font-size:16px;padding:6px;cursor:pointer;opacity:.7}
 @keyframes zabIn{from{transform:translateY(14px);opacity:0}to{opacity:1}}
+
+/* battle: in light themes the cards are a soft theme-tinted gray (like the tables), not plain white */
+html:not(.zt-dark) .zbt .zocard,html:not(.zt-dark) .zbt .zbt-card,html:not(.zt-dark) .zbt-btn.sm{background:color-mix(in srgb,var(--zt-bar,#fde6ee) 86%,#8a8a8a)}
+html:not(.zt-dark) .zbt .zbt-in,html:not(.zt-dark) .zbt input.zbt-in,html:not(.zt-dark) .zbt select.zbt-in{background-color:color-mix(in srgb,var(--zt-bar,#fde6ee) 70%,#fff)}
+html:not(.zt-dark) .zbt .zbt-btn.sm{box-shadow:0 1px 3px rgba(0,0,0,.12)}

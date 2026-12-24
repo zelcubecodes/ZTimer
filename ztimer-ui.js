@@ -1678,8 +1678,6 @@
       ['Behavior', [offIf(zSw('stackReset', 'Inspection start by reset', 'Start inspection when the reset button is pressed'), function () { return kernel.getProp('input') !== 's'; })]]], 'Timer'],
     ['wca', 'WCA settings', 'wca', 'Live results and competitor pages', [
       ['WCA Live', [zSw('wcaAuto', 'Auto-refresh WCA Live', 'Refresh results every 30 seconds while viewing a round'), zSw('wcaAttempts', 'Show attempts in WCA Live results', 'Show every solve under each competitor in a round')]]], 'WCA settings'],
-    ['general', 'General', 'settings', 'Tabs, keys and the look of the bars', [
-      ['General', [zSw('swipe', 'Swipe between tabs', 'When off, tap the tabs to switch'), kSw('useKSC', 'Keyboard shortcuts', 'Use keyboard shortcuts on a computer')]]], 'Other'],
     ['stats', 'Statistics', 'graph', 'Averages and tables', [
       ['Averages', [trimRow()]],
       ['Statistics table', [zSw('stSession', 'Session stats', 'Show the current session in the table'), zSw('stToday', 'Today\u2019s stats', 'Show today\u2019s stats (the day changes at 5:00 am)')]]], 'Data'],
@@ -1688,7 +1686,9 @@
     ['data', 'Data and sync', 'datasync', 'Back up, restore and sync your solves', [
       ['Your solves', [goRow('Export and import', 'Save or load your solves', function () { show('backup'); }), goRow('Sync', 'Keep several devices up to date', function () { show('sync'); }),
         goRow('Export or import every session', 'csTimer\u2019s full backup', function () { $('#leftbar .c2').click(); })]],
-      ['About', [goRow('About and feedback', 'Credits, licence and links', function () { $('#leftbar .c5').click(); })]]], 'Data']
+      ['About', [goRow('About and feedback', 'Credits, licence and links', function () { $('#leftbar .c5').click(); })]]], 'Data'],
+    ['general', 'General', 'settings', 'Tabs, keys and the look of the bars', [
+      ['General', [zSw('swipe', 'Swipe between tabs', 'When off, tap the tabs to switch'), kSw('useKSC', 'Keyboard shortcuts', 'Use keyboard shortcuts on a computer')]]], 'Other']
   ];
   var optQuery = '';
   /* Tools that duplicate something ZTimer already has (or that nobody uses here) are hidden from the Tools lists.
