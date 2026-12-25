@@ -22,5 +22,9 @@
         android:icon="@drawable/ic_sort_oldest"
         android:title="@string/list_sort_date_oldest" />
 
+    <item
+        android:id="@+id/delete_all_solves"
+        android:icon="@drawable/ic_delete_all_web"
+        android:title="@string/list_options_delete_all" />
 
 </menu>

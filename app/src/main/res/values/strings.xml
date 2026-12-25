@@ -620,6 +620,7 @@
     <string name="list_sort_title">Sort by…</string>
     <string name="list_sort_time">Time</string>
     <string name="list_sort_date">Date</string>
+    <string translatable="false" name="list_options_delete_all">Delete all solves</string>
     <string name="list_sort_time_fastest" translatable="false">Sort by time, fastest first</string>
     <string name="list_sort_time_slowest" translatable="false">Sort by time, slowest first</string>
     <string name="list_sort_date_newest" translatable="false">Sort by date, newest first</string>

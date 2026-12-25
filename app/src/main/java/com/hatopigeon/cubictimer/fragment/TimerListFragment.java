@@ -239,6 +239,18 @@ public class TimerListFragment extends BaseFragment
                             case R.id.share_session:
                                 com.hatopigeon.cubictimer.utils.SolveCard.showSession(getActivity(), currentPuzzle, currentPuzzleCategory, mRecentStatistics);
                                 break;
+                            case R.id.delete_all_solves:
+                                ThemeUtils.roundAndShowDialog(mContext, new MaterialDialog.Builder(mContext)
+                                        .title(R.string.remove_session_title)
+                                        .content(R.string.remove_session_confirmation_content)
+                                        .positiveText(R.string.action_remove)
+                                        .negativeText(R.string.action_cancel)
+                                        .onPositive((dlg, which) -> {
+                                            CubicTimer.getDBHandler().deleteAllFromSession(currentPuzzle, currentPuzzleCategory);
+                                            broadcast(CATEGORY_TIME_DATA_CHANGES, ACTION_TIMES_MODIFIED);
+                                        })
+                                        .build());
+                                break;
                             case R.id.sort_fast:
                                 orderByKey = DatabaseHandler.KEY_TIME;
                                 orderByDir = TimeTaskLoader.DIR_ASC;
