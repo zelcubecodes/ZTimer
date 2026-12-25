@@ -452,9 +452,18 @@ public final class ThemeUtils {
      * longer turns the whole popup cyan or pink).
      */
     public static int dialogSurface(Context context) {
-        int bar = fetchAttrColor(context, R.attr.colorTabBar) | 0xFF000000;
+        return cardSurface(context);
+    }
+
+    /**
+     * The one colour of every card and popup: the theme's bar colour with a little gray in it (a light theme gets
+     * a soft tinted gray, a dark theme a slightly lighter version of its bar). The website's cards and tables use
+     * the same recipe, and popups are exactly the same colour as the cards.
+     */
+    public static int cardSurface(Context context) {
+        int bar = fetchAttrColor(context, R.attr.colorActionBar) | 0xFF000000;
         boolean light = ColorUtils.calculateLuminance(bar) > 0.5;
-        return ColorUtils.blendARGB(bar, light ? 0xFFFFFFFF : 0xFF1B1B1F, 0.88f);
+        return light ? ColorUtils.blendARGB(bar, 0xFF8A8A8A, 0.14f) : ColorUtils.blendARGB(bar, 0xFFFFFFFF, 0.09f);
     }
 
     /**

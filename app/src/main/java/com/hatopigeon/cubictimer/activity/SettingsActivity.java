@@ -602,7 +602,7 @@ public class SettingsActivity extends ExImActivity {
                 // room between the card edge and the icon
                 if (row.getBackground() instanceof android.graphics.drawable.InsetDrawable) return;
                 android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable();
-                card.setColor((text & 0x00FFFFFF) | 0x1F000000);
+                card.setColor(ThemeUtils.cardSurface(requireContext()));
                 card.setCornerRadius(ThemeUtils.dpToPix(row.getContext(), 14));
                 int side = ThemeUtils.dpToPix(row.getContext(), 12), gap = ThemeUtils.dpToPix(row.getContext(), 2);
                 row.setBackground(new android.graphics.drawable.InsetDrawable(card, side, gap, side, gap));

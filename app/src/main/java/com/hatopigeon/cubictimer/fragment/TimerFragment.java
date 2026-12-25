@@ -322,6 +322,10 @@ public class TimerFragment extends BaseFragment
     /** The Bluetooth timer that was chosen last, and the one to join again after the timer screen was rebuilt. */
     private static BluetoothDevice sLastBleDevice;
     private static BluetoothDevice sReconnectDevice;
+    /** True when the connection was ended on purpose (so it must not be restored by itself). */
+    private static boolean sBleUserDisconnect = true;
+    /** The Bluetooth timer was reset while no timer screen was showing: the next screen to get an event catches up first. */
+    private static boolean sBleResetWhileAway = false;
     private long bleScanPeriod;
     private boolean isScanning = false;
 
@@ -1404,6 +1408,7 @@ public class TimerFragment extends BaseFragment
             sReconnectDevice = null;
             mainLooper.postDelayed(() -> {
                 if (bleClientManager != null && !bleClientManager.isConnected()) {
+                    sBleUserDisconnect = false;
                     try { bleClientManager.connect(again).enqueue(); } catch (Exception e) { Log.d(TAG, "BLE reconnect failed"); }
                 }
             }, 700);
@@ -3322,6 +3327,7 @@ public class TimerFragment extends BaseFragment
                         return;
                     }
                     sLastBleDevice = bleDevices.get(which);
+                    sBleUserDisconnect = false;
                     bleClientManager.connect(bleDevices.get(which)).enqueue();
                 })
                 .negativeText(getString(R.string.ble_scan_cancel))
@@ -3424,7 +3430,22 @@ public class TimerFragment extends BaseFragment
         }
     };
 
+    /** After a lost connection every timer screen (Timer and Trainer tab) must say so, not only the one that held it. */
+    private void showBleDisconnectedOnAllTimers() {
+        String text = getString(R.string.timer_ble_status_message) + getString(R.string.timer_ble_status_disconnect_message);
+        if (bleStatusMessage != null) bleStatusMessage.setText(text);
+        TimerFragmentMain main = findMain();
+        if (main == null) return;
+        for (Fragment f : main.getChildFragmentManager().getFragments()) {
+            if (f instanceof TimerFragment && f != this && f.isAdded()) {
+                TimerFragment t = (TimerFragment) f;
+                if (t.bleStatusMessage != null) t.bleStatusMessage.setText(text);
+            }
+        }
+    }
+
     private void disconnectBle() {
+        sBleUserDisconnect = true;
         if (bleClientManager != null && bleClientManager.isConnected()) {
             Log.d(TAG, "BLE disconnect");
             bleClientManager.disconnect().enqueue();
@@ -3866,10 +3887,18 @@ public class TimerFragment extends BaseFragment
             qiyiWriteCharacteristic = null;
             btMode = BT_MODE_UNKNOWN;
             // sometime this callback called after fragment detached, so checking bleStatusMessage
-            if (bleStatusMessage != null)
-                bleStatusMessage.setText(getString(R.string.timer_ble_status_message) + getString(R.string.timer_ble_status_disconnect_message));
+            showBleDisconnectedOnAllTimers();
             Log.d(TAG, "BLE disconnected");
             broadcast(CATEGORY_UI_INTERACTIONS, ACTION_BLUETOOTH_DISCONNECTED);
+            // the link was lost (not ended by the user): join the same timer again
+            final BluetoothDevice lost = sLastBleDevice;
+            if (!sBleUserDisconnect && lost != null && mainLooper != null) {
+                mainLooper.postDelayed(() -> {
+                    if (isAdded() && !sBleUserDisconnect && bleClientManager != null && !bleClientManager.isConnected()) {
+                        try { bleClientManager.connect(lost).retry(3, 300).enqueue(); } catch (Exception e) { Log.d(TAG, "BLE reconnect failed"); }
+                    }
+                }, 1500);
+            }
         }
 
         // ==== Public API ====
@@ -3921,7 +3950,12 @@ public class TimerFragment extends BaseFragment
         TimerFragment target = visibleTimer();
         if (target != this) {
             if (target != null) target.updateGanTimer(state, time);
+            else if (state == GANTIMER_STATE_IDLE) sBleResetWhileAway = true;   // reset on another tab: apply it when we are back
             return;
+        }
+        if (sBleResetWhileAway) {
+            sBleResetWhileAway = false;
+            if (state != GANTIMER_STATE_IDLE) updateGanTimer(GANTIMER_STATE_IDLE, 0);   // catch up first, so the timer is not confused
         }
 
         // update debug string

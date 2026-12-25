@@ -1192,7 +1192,7 @@
       ['div'],
       ['sec', 'Other'],
       ['share', 'Export/Import', function () { show('backup'); }],
-      ['palette', 'App theme', function () { show('themes'); }],
+      ['palette', 'App theme', function () { themePopup(); }],
       ['imgpref', 'Color scheme', function () { show('scheme'); }],
       ['sync', 'Sync with the app', function () { show('sync'); }],
     ].concat(isAndroidBrowser() ? [['save', 'Get the Android app', function () { window.open(APP_URL, '_blank', 'noopener'); }]] : []).concat([
@@ -1453,9 +1453,9 @@
   }
 
   /* ---- Theme page: the app's colour themes ---- */
-  function renderThemes(p) {
+  function renderThemes(p, popup) {
     var body = p.find('.zp-body').empty(), cur = savedTheme();
-    p.data('rr', renderThemes);
+    p.data('rr', function (q) { renderThemes(q, popup); });
     p.find('.zp-sub').text('Colours, text and background');
     var wrap = $('<div class="zthemepage"></div>').appendTo(body);
     /* --- colour themes: each tile previews the theme together with the chosen text colour, exactly as it will look --- */
@@ -1468,7 +1468,7 @@
       tile.append($('<i class="zt-bar"></i>').css({ background: '#' + t[3], color: fgc }).append($('<em></em>').text(t[0])),
         $('<span class="zt-card"></span>').css({ background: v.vars['--zt-surface'], color: v.vars['--zt-ink'] }).append($('<b></b>').text('Aa'), i === cur ? icon('check') : ''),
         $('<i class="zt-tab"></i>').css('background', '#' + t[4]));
-      tile.on('click', function () { applyTheme(i, true); renderThemes(p); }).appendTo(grid);
+      tile.on('click', function () { applyTheme(i, true); renderThemes(p, popup); }).appendTo(grid);
     });
     /* --- text colour: changes the text on bars, labels, buttons and (when readable) cards --- */
     var c2 = $('<div class="zocard"></div>').append($('<h3></h3>').text('Text colour')).appendTo(wrap);
@@ -1478,8 +1478,14 @@
       var on = ts[0] === textStyle, col = ts[1] || (tt[6] ? '#161616' : '#ffffff'), low = contrastOf(col, '#' + tt[3]) < 3, bad = !!ts[1] && !textReadable(col, tt);
       $('<button class="ztext"></button>').toggleClass('on', on && !bad).toggleClass('low', low).toggleClass('bad', bad).attr('title', bad ? 'Hard to read on this theme' : low ? 'Hard to read on this theme' : ts[0])
         .append($('<span class="ztx-a"></span>').text('Aa').css({ color: col, background: '#' + tt[3] }), $('<span class="ztx-n"></span>').text(ts[0]))
-        .on('click', function () { if (bad) { toast('This text colour is hard to read on this theme'); return; } textStyle = ts[0]; applyTheme(cur, true); renderThemes(p); }).appendTo(tg);
+        .on('click', function () { if (bad) { toast('This text colour is hard to read on this theme'); return; } textStyle = ts[0]; applyTheme(cur, true); renderThemes(p, popup); }).appendTo(tg);
     });
+    /* the popup (like the app's App theme dialog) holds the colours and the text; bars and the background image have their own settings */
+    if (popup) {
+      var more = $('<div class="zocard"></div>').appendTo(wrap);
+      more.append(appRow(goRow('Background image', 'Choose a picture behind every page', function () { $('.zthemepop').closest('.zmodal').remove(); optStart = 'bgimage'; show('options'); }), p));
+      return;
+    }
     /* --- bars --- */
     var bars = $('<div class="zocard"></div>').append($('<h3></h3>').text('Bars')).appendTo(wrap);
     [zSw('noMenuBg', 'Hide top bar background', 'Removes the tinted background behind the top menu bar'), zSw('noTabBg', 'Hide tab bar background', 'Removes the tinted background behind the bottom tab bar')].forEach(function (r) { bars.append(appRow(r, p)); });
@@ -1613,7 +1619,7 @@
   /* entry: [id, title, icon, description, groups, heading]; heading puts the entry under a title in the list, like the app's categories */
   var SECTIONS = [
     ['look', 'Appearance', 'palette', 'Theme, bars and timer look', [
-      ['Appearance', [goRow('App theme', 'Colour theme and text colour', function () { show('themes'); }), goRow('Cube colour scheme', 'The colours of the cube in scramble pictures', function () { show('scheme'); }),
+      ['Appearance', [goRow('App theme', 'Colour theme and text colour', function () { themePopup(); }), goRow('Cube colour scheme', 'The colours of the cube in scramble pictures', function () { show('scheme'); }),
         zNum('animDur', 'Animation duration', 'How long animations take in milliseconds (0 turns them off)', 0, 1000)]],
       ['Bars', [zSw('noMenuBg', 'Hide top bar background', 'Removes the tinted background behind the top menu bar'), zSw('noTabBg', 'Hide tab bar background', 'Removes the tinted background behind the bottom tab bar')]],
       ['Timer features', [
@@ -2007,6 +2013,15 @@
     var row = $('<div class="zapp-btns"></div>').appendTo(d.card);
     $('<button class="zapp-btn"></button>').text('Cancel').on('click', function () { d.close(); }).appendTo(row);
     $('<button class="zapp-btn pri"></button>').text(okText).on('click', function () { d.close(); fn(); }).appendTo(row);
+  }
+  /* App theme as a popup, like in the app */
+  function themePopup() {
+    var d = appDialog('App theme');
+    d.card.addClass('zthemepop');
+    var p = $('<div><div class="zp-sub"></div><div class="zp-body"></div></div>').appendTo(d.card);
+    p.find('.zp-sub').hide();
+    renderThemes(p, true);
+    d.card.append($('<div class="zapp-btns"></div>').append($('<button class="zapp-btn pri">Done</button>').on('click', d.close)));
   }
   function appDialog(title, extraBtn) {
     var ov = $('<div class="zmodal zapp"></div>'), card = $('<div class="zm-card zapp-card"></div>').appendTo(ov);

@@ -1170,7 +1170,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
 
         LinearLayout table = new LinearLayout(requireContext());
         table.setOrientation(LinearLayout.VERTICAL);
-        table.setBackground(ui.rounded((ui.text & 0x00FFFFFF) | 0x10000000, ui.dp(WcaUi.R_CARD)));
+        table.setBackground(ui.rounded(ThemeUtils.cardSurface(requireContext()), ui.dp(WcaUi.R_CARD)));
         table.setClipToOutline(true);
         table.addView(statsRow(1, true, "Name", false, "Wins", "Status", "Time", false, false));
         int i = 0;
@@ -1187,7 +1187,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             col.addView(title);
             LinearLayout hist = new LinearLayout(requireContext());
             hist.setOrientation(LinearLayout.VERTICAL);
-            hist.setBackground(ui.rounded((ui.text & 0x00FFFFFF) | 0x10000000, ui.dp(WcaUi.R_CARD)));
+            hist.setBackground(ui.rounded(ThemeUtils.cardSurface(requireContext()), ui.dp(WcaUi.R_CARD)));
             hist.setClipToOutline(true);
             int k = 0;
             for (BattleRoom.HistLine h : hs) {

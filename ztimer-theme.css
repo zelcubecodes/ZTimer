@@ -1942,3 +1942,12 @@ html:not(.zt-dark) .zbt .zbt-btn.sm{box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .zapp-confirm .zapp-msg{text-align:center;margin:4px 16px 12px}
 .zapp-confirm .zapp-btns{justify-content:center;padding:6px 16px 4px}
 .zapp-confirm .zapp-btn{min-width:110px}
+
+/* csTimer's own popups (session manager and the like) always sit above the top bar, the corners and the pages */
+.mywindow{z-index:90!important}
+
+/* App theme popup */
+.zthemepop{width:min(520px,100%)!important;max-height:88vh;overflow:auto;padding-bottom:12px}
+.zthemepop .zp-body{padding:0!important;margin:0}
+.zthemepop .zthemepage{padding:0}
+.zthemepop .zapp-btns{padding:6px 16px 0}

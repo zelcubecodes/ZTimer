@@ -62,7 +62,7 @@ public final class WcaUi {
         panel = ColorUtils.calculateLuminance(bg) > 0.5
                 ? ColorUtils.blendARGB(bg, Color.WHITE, 0.6f)
                 : ColorUtils.blendARGB(bg, Color.WHITE, 0.10f);
-        itemBg = ThemeUtils.fetchAttrColor(c, R.attr.colorItemListBackground);
+        itemBg = ThemeUtils.cardSurface(c);   // the same colour as every card and popup
         itemText = ThemeUtils.fetchAttrColor(c, R.attr.colorItemListText);
         highlight = ColorUtils.blendARGB(itemBg, itemText, 0.16f);
         accent = ThemeUtils.fetchAttrColor(c, R.attr.colorItemListTextAction);
