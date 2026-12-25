@@ -319,6 +319,9 @@ public class TimerFragment extends BaseFragment
     private BleClientManager bleClientManager;
     private MaterialDialog dialogBleScan;
     private ArrayList<BluetoothDevice> bleDevices;
+    /** The Bluetooth timer that was chosen last, and the one to join again after the timer screen was rebuilt. */
+    private static BluetoothDevice sLastBleDevice;
+    private static BluetoothDevice sReconnectDevice;
     private long bleScanPeriod;
     private boolean isScanning = false;
 
@@ -1069,9 +1072,9 @@ public class TimerFragment extends BaseFragment
         }
         scrambleButtonManualEntry.setOnClickListener(buttonClickListener);
 
-        // Quick action buttons are bigger than before (and bigger again with the "large" setting)
+        // Quick action buttons keep their normal size; the "large" setting makes them bigger
         {
-            final float scale = largeQuickActionEnabled ? 1.8f : 1.3f;
+            final float scale = largeQuickActionEnabled ? 1.8f : 1.0f;
             ViewGroup.LayoutParams layoutParams = deleteButton.getLayoutParams();
             layoutParams.width = (int) (layoutParams.width * scale);
             layoutParams.height = (int) (layoutParams.height * scale);
@@ -1395,6 +1398,16 @@ public class TimerFragment extends BaseFragment
         }
         mainLooper.post(this::connect);
         bleClientManager = new BleClientManager(mContext);
+        // changing the puzzle builds a new timer screen: join the same Bluetooth timer again instead of staying disconnected
+        if (sReconnectDevice != null) {
+            final BluetoothDevice again = sReconnectDevice;
+            sReconnectDevice = null;
+            mainLooper.postDelayed(() -> {
+                if (bleClientManager != null && !bleClientManager.isConnected()) {
+                    try { bleClientManager.connect(again).enqueue(); } catch (Exception e) { Log.d(TAG, "BLE reconnect failed"); }
+                }
+            }, 700);
+        }
     }
 
     @Override
@@ -1409,6 +1422,11 @@ public class TimerFragment extends BaseFragment
             dialogBleScan = null;
         }
         stopBleScanInternal();
+
+        // when this screen is only being replaced (a new puzzle was picked) the timer should come back by itself
+        Fragment parent = getParentFragment();
+        boolean replaced = isRemoving() || (parent != null && parent.isRemoving());
+        sReconnectDevice = (replaced && bleClientManager != null && bleClientManager.isConnected()) ? sLastBleDevice : null;
 
         disconnectBle();
         if (bleClientManager != null) {
@@ -3303,6 +3321,7 @@ public class TimerFragment extends BaseFragment
                             || bleDevices.get(which) == null) {
                         return;
                     }
+                    sLastBleDevice = bleDevices.get(which);
                     bleClientManager.connect(bleDevices.get(which)).enqueue();
                 })
                 .negativeText(getString(R.string.ble_scan_cancel))

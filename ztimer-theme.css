@@ -1936,12 +1936,9 @@ html:not(.zt-dark) .zbt .zocard,html:not(.zt-dark) .zbt .zbt-card,html:not(.zt-d
 html:not(.zt-dark) .zbt .zbt-in,html:not(.zt-dark) .zbt input.zbt-in,html:not(.zt-dark) .zbt select.zbt-in{background-color:color-mix(in srgb,var(--zt-bar,#fde6ee) 70%,#fff)}
 html:not(.zt-dark) .zbt .zbt-btn.sm{box-shadow:0 1px 3px rgba(0,0,0,.12)}
 
-/* DNF button that only exists while inspection is running */
-#zins-dnf{display:none;position:fixed;left:50%;top:var(--zq-top,62%);transform:translateX(-50%);z-index:40;padding:10px 22px;border:0;border-radius:16px;background:var(--zt-surface,#fff);color:var(--zt-ink,#222);font:700 15px/1 inherit;font-family:inherit;box-shadow:0 3px 12px rgba(0,0,0,.2);cursor:pointer;transition:transform .15s,box-shadow .15s}
-#zins-dnf:active{transform:translateX(-50%) scale(.96)}
-html.zt-insp #zins-dnf{display:block}
-html.zp-open #zins-dnf,html.zpage-open #zins-dnf{display:none!important}
-
-/* top bar title: centred in the bar itself (whatever buttons are at the sides); the dropdown arrow is balanced with space on the left so the name text sits in the middle */
-#zactionbar .za-title{transform:translateX(var(--za-shift,0px))}
-html:not(.zp-battle) #zactionbar .za-title .za-name{padding-left:24px;box-sizing:border-box}
+/* confirmation popups: title, text and buttons centred, like a question to answer */
+.zapp-confirm .zapp-head{justify-content:center;border-bottom:0;padding-bottom:6px}
+.zapp-confirm .zapp-head b{flex:none;text-align:center}
+.zapp-confirm .zapp-msg{text-align:center;margin:4px 16px 12px}
+.zapp-confirm .zapp-btns{justify-content:center;padding:6px 16px 4px}
+.zapp-confirm .zapp-btn{min-width:110px}

@@ -457,6 +457,48 @@ public final class ThemeUtils {
         return ColorUtils.blendARGB(bar, light ? 0xFFFFFFFF : 0xFF1B1B1F, 0.88f);
     }
 
+    /**
+     * Makes the card of a custom popup (the white rounded card drawn in its layout) the same surface colour as every
+     * other popup, and fixes any text that would be hard to read on it.
+     */
+    public static void styleDialogView(Context context, android.view.View root) {
+        if (root == null) return;
+        final int surface = dialogSurface(context);
+        final int text = ColorUtils.calculateLuminance(surface) > 0.5 ? 0xFF1F1F1F : 0xFFFFFFFF;
+        android.graphics.drawable.Drawable bg = root.getBackground();
+        if (bg instanceof GradientDrawable) {
+            GradientDrawable g = (GradientDrawable) bg.mutate();
+            g.setColor(surface);
+            g.setStroke(dpToPix(context, 1), ColorUtils.setAlphaComponent(text, 60));
+        } else if (bg instanceof android.graphics.drawable.ColorDrawable) {
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(surface);
+            g.setCornerRadius(dpToPix(context, 12));
+            g.setStroke(dpToPix(context, 1), ColorUtils.setAlphaComponent(text, 60));
+            root.setBackground(g);
+        } else {
+            return;   // not a card: leave it as the layout made it
+        }
+        fixTextContrast(root, surface, text, true);
+    }
+
+    private static void fixTextContrast(android.view.View v, int surface, int text, boolean isRoot) {
+        if (!isRoot && v.getBackground() != null) return;   // it has a background of its own (a chip, a button, a card inside)
+        if (v instanceof android.widget.TextView && !(v instanceof android.widget.Button)) {
+            android.widget.TextView tv = (android.widget.TextView) v;
+            int c = tv.getCurrentTextColor();
+            if (ColorUtils.calculateContrast(c | 0xFF000000, surface) < 3.0) {
+                tv.setTextColor(ColorUtils.setAlphaComponent(text, Math.max(Color.alpha(c), 140)));
+            }
+            int h = tv.getCurrentHintTextColor();
+            if (ColorUtils.calculateContrast(h | 0xFF000000, surface) < 2.0) tv.setHintTextColor(ColorUtils.setAlphaComponent(text, 120));
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) fixTextContrast(g.getChildAt(i), surface, text, false);
+        }
+    }
+
     /** Gives a dialog made by AndroidX (such as a list setting's choices) the same rounded, themed look. */
     public static void styleSupportDialog(Context context, android.app.Dialog dialog) {
         if (dialog == null || dialog.getWindow() == null) return;

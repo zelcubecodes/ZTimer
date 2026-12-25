@@ -222,7 +222,7 @@ public class TimerPreviewView extends LinearLayout {
         if (buttons) {
             int[] icons = {R.drawable.ic_clear_black_24dp, R.drawable.ic_baseline_replay_24dp, R.drawable.ic_outline_block_24px,
                     R.drawable.ic_outline_flag_24px, R.drawable.ic_outline_add_comment_24px};
-            int size = ui.dp(Math.round(24 * (large ? 1.8f : 1.3f) * K * 1.25f));
+            int size = ui.dp(Math.round(24 * (large ? 1.8f : 1.0f) * K * 1.25f));
             for (int res : icons) {
                 android.widget.ImageView b = new android.widget.ImageView(getContext());
                 b.setImageResource(res);

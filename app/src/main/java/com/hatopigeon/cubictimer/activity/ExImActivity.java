@@ -123,6 +123,9 @@ public abstract class ExImActivity extends AppCompatActivity
                         if (f instanceof androidx.preference.PreferenceDialogFragmentCompat) {
                             com.hatopigeon.cubictimer.utils.ThemeUtils.styleSupportDialog(
                                     ExImActivity.this, ((androidx.fragment.app.DialogFragment) f).getDialog());
+                        } else if (f instanceof androidx.fragment.app.DialogFragment && f.getView() != null) {
+                            // every other popup of the app (their layouts draw a plain white card)
+                            com.hatopigeon.cubictimer.utils.ThemeUtils.styleDialogView(ExImActivity.this, f.getView());
                         }
                     }
                 }, true);

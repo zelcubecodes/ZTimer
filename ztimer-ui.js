@@ -116,7 +116,7 @@
     try {
       while ((s = stats.timesAt(i)) && i < 100000) {
         var pen = s[0][0], ms = s[0][1];
-        out.push({ t: pen < 0 ? Infinity : ms + (pen > 0 ? pen : 0), pen: pen, scr: s[1], cmt: s[2], ts: s[3] });
+        out.push({ t: pen < 0 ? Infinity : ms + (pen > 0 ? pen : 0), raw: ms + (pen > 0 ? pen : 0), pen: pen, scr: s[1], cmt: s[2], ts: s[3] });
         i++;
       }
     } catch (e) {}
@@ -263,7 +263,7 @@
     }
     function deleteSel() {
       var idx = Object.keys(sel).map(Number); if (!idx.length) return;
-      confirmDialog(idx.length === 1 ? 'Remove solve?' : 'Remove ' + idx.length + ' solves?', idx.length === 1 ? 'This solve will be removed from the session.' : 'These solves will be removed from the session.', 'Remove', doDeleteSel);
+      confirmDialog(idx.length === 1 ? 'Remove solve?' : 'Remove ' + idx.length + ' solves?', idx.length === 1 ? '' : 'These solves will be removed from the session.', 'Remove', doDeleteSel);
     }
     function doDeleteSel() {
       var idx = Object.keys(sel).map(Number); if (!idx.length) return;
@@ -309,8 +309,12 @@
       var q = solveQuery.trim().toLowerCase();
       if (q) order = order.filter(function (i) { return hayOf(i).indexOf(q) >= 0; });
       if (sortMode === 'new') order.reverse();
-      else if (sortMode === 'best') order.sort(function (u, v) { return a[u].t - a[v].t || u - v; });
-      else if (sortMode === 'worst') order.sort(function (u, v) { return (a[v].t === a[u].t ? 0 : a[v].t - a[u].t) || v - u; });
+      else {
+        /* a DNF sorts as the slowest of all (like the app), or by the time it showed when that is turned off in the List settings */
+        var asSlowest = zs('dnfSlowest') !== false, key = function (i) { return a[i].t === Infinity && !asSlowest ? a[i].raw : a[i].t; };
+        if (sortMode === 'best') order.sort(function (u, v) { var x = key(u), y = key(v); return (x === y ? 0 : x < y ? -1 : 1) || u - v; });
+        else if (sortMode === 'worst') order.sort(function (u, v) { var x = key(u), y = key(v); return (x === y ? 0 : x > y ? -1 : 1) || v - u; });
+      }
       listEl.innerHTML = ''; shown = 0; more();
       if (!order.length) $(listEl).append($('<p class="zp-note"></p>').text('No solves match that search.'));
     }
@@ -713,7 +717,7 @@
     });
     mi('retry', 'Retry', function () { close(); retrySolve(x); });
     mi('share', 'Share', function () { shareSolve(x, d, a, i); });
-    mi('delete', 'Remove', function () { confirmDialog('Remove solve?', 'This solve will be removed from the session.', 'Remove', function () {
+    mi('delete', 'Remove', function () { confirmDialog('Remove solve?', '', 'Remove', function () {
       var sName = sessSel().find('option:selected').text(), sType = kernel.getProp('scrType');
       if (arch) {
         var L = archList(), gone = L.splice(i, 1)[0]; archSave(L);
@@ -1535,7 +1539,7 @@
      ['num', key, title, summary, min, max] number, ['go', title, summary, fn] link to another screen. */
   /* ZTimer's own settings (the ones csTimer has no setting for) live in this browser's storage */
   var ZS_DEF = { bestSingle: true, bestAvg: true, worstSingle: false, cMo3: true, cAo1000: true, cBpa5: false, cBpa12: false, phaseN: 2, wideNote: 'w', timeLimitOn: false, timeLimitMin: 60, timeLimitType: 'b', showSerial: false, showBt: false, stackReset: false, scrBg: true, scrTextSize: 100, animDur: 250, lang: 'en', cRecent: true, cStats: true, bigQuick: false, swipe: true,
-    noMenuBg: false, noTabBg: false, caseProb: 'actual', bgOn: false, bgOpacity: 60, stSession: true, stToday: true, clearBtn: true, wcaAuto: true, wcaAttempts: false, showImg: true, startCue: true };
+    noMenuBg: false, noTabBg: false, caseProb: 'actual', bgOn: false, bgOpacity: 60, stSession: true, stToday: true, clearBtn: true, wcaAuto: true, wcaAttempts: false, showImg: true, startCue: true, dnfSlowest: true };
   function zs(k) { try { var o = JSON.parse(localStorage.ztSet || '{}'); return k in o ? o[k] : ZS_DEF[k]; } catch (e) { return ZS_DEF[k]; } }
   function zsSet(k, v) { try { var o = JSON.parse(localStorage.ztSet || '{}'); o[k] = v; localStorage.ztSet = JSON.stringify(o); } catch (e) {} applyZs(); }
   function applyZs() {
@@ -1686,7 +1690,7 @@
       ['Averages', [trimRow()]],
       ['Statistics table', [zSw('stSession', 'Session stats', 'Show the current session in the table'), zSw('stToday', 'Today\u2019s stats', 'Show today\u2019s stats (the day changes at 5:00 am)')]]], 'Data'],
     ['list', 'List', 'list', 'The solve list', [
-      ['Solve list', [zSw('clearBtn', 'Clear button', 'Show \u201CClear\u201D in the time list to remove every solve of the session')]]], 'Data'],
+      ['Solve list', [zSw('dnfSlowest', 'DNFs count as slowest', 'When sorting by time, a DNF is the slowest solve. Off: it sorts by the time it showed'), zSw('clearBtn', 'Clear button', 'Show \u201CClear\u201D in the time list to remove every solve of the session')]]], 'Data'],
     ['data', 'Data and sync', 'datasync', 'Back up, restore and sync your solves', [
       ['Your solves', [goRow('Export and import', 'Save or load your solves', function () { show('backup'); }), goRow('Sync', 'Keep several devices up to date', function () { show('sync'); }),
         goRow('Export or import every session', 'csTimer\u2019s full backup', function () { $('#leftbar .c2').click(); })]],
@@ -1998,7 +2002,8 @@
   /* a question in the same kind of popup as the app's: title, text, then two buttons */
   function confirmDialog(title, text, okText, fn) {
     var d = appDialog(title);
-    d.card.append($('<p class="zapp-msg"></p>').text(text));
+    d.card.addClass('zapp-confirm');
+    if (text) d.card.append($('<p class="zapp-msg"></p>').text(text));
     var row = $('<div class="zapp-btns"></div>').appendTo(d.card);
     $('<button class="zapp-btn"></button>').text('Cancel').on('click', function () { d.close(); }).appendTo(row);
     $('<button class="zapp-btn pri"></button>').text(okText).on('click', function () { d.close(); fn(); }).appendTo(row);
@@ -2776,22 +2781,17 @@
     }
     try { var lcdEl = document.getElementById('lcd'); if (lcdEl) new MutationObserver(lcdHold).observe(lcdEl, { attributes: true, attributeFilter: ['style'] }); } catch (e) {}
     /* the timer's status is -3 while inspection runs */
-    setInterval(function () { try { document.documentElement.classList.toggle('zt-insp', timer.status() === -3 && (current === 'timer' || current === 'battle')); } catch (e) {} }, 120);
-    /* during inspection the quick buttons are hidden, so there is a DNF button of its own: it ends the inspection and saves a DNF, ready for the next solve */
-    $('<button id="zins-dnf" type="button" aria-label="DNF this solve"></button>').text('DNF this solve').on('click', function () {
-      this.blur();
-      try { $(document).trigger($.Event('keydown', { which: 27, keyCode: 27 })); $(document).trigger($.Event('keyup', { which: 27, keyCode: 27 })); } catch (e) {}
-      setTimeout(function () { kernel.pushSignal('time', [-1, 0]); try { $('#lcd').text('DNF'); } catch (e) {} toast('DNF saved. Ready for the next solve.'); }, 60);
-    }).appendTo('body');
-    /* the title is centred in the whole bar, whatever number of buttons sit on its two sides (and the little arrow hangs beside the name instead of pulling it off centre) */
-    function centerTitle() {
-      var bar = document.getElementById('zactionbar'), t = bar && bar.querySelector('.za-title'); if (!t) return;
-      var b = bar.getBoundingClientRect(), r = t.getBoundingClientRect(); if (!r.width) return;
-      var cur = parseFloat(bar.style.getPropertyValue('--za-shift')) || 0;   /* the box is measured as it is now, without the shift already applied */
-      var shift = Math.round(((b.left + b.right) / 2 - ((r.left + r.right) / 2 - cur)) * 2) / 2;
-      if (bar.style.getPropertyValue('--za-shift') !== shift + 'px') bar.style.setProperty('--za-shift', shift + 'px');
-    }
-    setInterval(centerTitle, 250); $(window).on('resize', centerTitle); centerTitle();
+    /* like the app: when inspection runs past its limit the solve is a DNF right away, and the timer is ready for the next one (even if no time was taken) */
+    var autoDnf = false;
+    setInterval(function () {
+      try {
+        if (autoDnf || timer.status() !== -3 || $('#lcd').text().trim() !== 'DNF') return;
+        autoDnf = true;
+        $(document).trigger($.Event('keydown', { which: 27, keyCode: 27 })); $(document).trigger($.Event('keyup', { which: 27, keyCode: 27 }));
+        setTimeout(function () { kernel.pushSignal('time', [-1, 0]); try { $('#lcd').text('DNF'); } catch (e) {} toast('Inspection ran out: DNF'); }, 60);
+        setTimeout(function () { autoDnf = false; }, 900);
+      } catch (e) { autoDnf = false; }
+    }, 120);
     cornerL = $('<div id="zcorner-l" class="zcorner"></div>').appendTo('body');
     cornerR = $('<div id="zcorner-r" class="zcorner"></div>').appendTo('body');
     setInterval(function () { if (current === 'timer' || current === 'trainer' || (current === 'battle' && window.ZT_BATTLE && ZT_BATTLE.inRoom())) { updateBar(); updateCorners(); placeCorners(); placeCongrats(); scrambleButtons(); } }, 500);
@@ -2830,10 +2830,11 @@
           return;
         }
         var l = lastSolve(); this.blur(); if (!l) { toast('No solve to delete yet.'); return; }
-        confirmDialog('Remove solve?', 'The last solve will be removed from the session.', 'Remove', function () {
+        confirmDialog('Remove solve?', '', 'Remove', function () {
           var l2 = lastSolve() || l;
           var sName = sessSel().find('option:selected').text(), sType = kernel.getProp('scrType'), entry = [[l2[0][0], l2[0][1]], l2[1] || '', l2[2] || '', l2[3]];
           withConfirmYes(function () { kernel.pushSignal('ctrl', ['stats', 'undo']); }); lastSig = ''; setUndo(false);
+          setTimeout(function () { try { $('#lcd').text(kernel.pretty(0)); } catch (e) {} }, 150);   /* like the app: an empty timer, not the solve before */
           toast('Solve deleted', { label: 'Undo', fn: function () { restoreEntries(sName, sType, [entry], function () { rerenderPage(); }); } });
         });
       });
