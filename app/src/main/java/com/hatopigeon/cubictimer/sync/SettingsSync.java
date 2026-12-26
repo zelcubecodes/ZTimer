@@ -41,7 +41,7 @@ final class SettingsSync {
             {"inspection", "inspectionEnabled", false}, {"holdToStart", "holdEnabled", false},
             {"manualMode", "pk_enable_manual_entry", false}, {"thousandths", "enableThousandth", false},
             {"scrambleImage", "scrambleImageEnabled", true}, {"statsSession", "showSessionStatsEnabled", true},
-            {"statsToday", "showTodaysStatsEnabled", true}, {"wcaAuto", "wca_auto_refresh", true},
+            {"statsToday", "showTodaysStatsEnabled", true}, {"wcaAuto", "wca_auto_refresh", false},
             {"wcaAttempts", "wca_show_attempts", false}};
 
     static long lastAt(Context c) {

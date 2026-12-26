@@ -930,8 +930,8 @@ public class TimerFragment extends BaseFragment
         sessionStatsMo3Enabled = Prefs.getBoolean(R.string.pk_show_session_stats_mo3, false)
                 || PuzzleUtils.isForceMo3Enabled(currentPuzzle);
         sessionStatsAo1000Enabled = Prefs.getBoolean(R.string.pk_show_session_stats_ao1000, false);
-        bpaAo5Enabled = Prefs.getBoolean(R.string.pk_show_bpa_ao5, true);
-        bpaAo12Enabled = Prefs.getBoolean(R.string.pk_show_bpa_ao12, true);
+        bpaAo5Enabled = Prefs.getBoolean(R.string.pk_show_bpa_ao5, false);
+        bpaAo12Enabled = Prefs.getBoolean(R.string.pk_show_bpa_ao12, false);
         recentResultsEnabled = Prefs.getBoolean(R.string.pk_show_recent_results, true);
         bestSolveEnabled = Prefs.getBoolean(R.string.pk_show_best_time, true);
         worstSolveEnabled = Prefs.getBoolean(R.string.pk_show_worst_time, false);
@@ -1570,7 +1570,7 @@ public class TimerFragment extends BaseFragment
     private void showDiff() {
         if (diffText == null) return;
         diffText.setText("");
-        if (!Prefs.getBoolean(R.string.pk_show_solve_diff, true)) return;
+        if (!Prefs.getBoolean(R.string.pk_show_solve_diff, false)) return;
         if (currentSolve == null || currentSolve.getId() <= 0) return;
         long[] prev = CubicTimer.getDBHandler().getPreviousSolveInfo(currentSolve.getPuzzle(), currentSolve.getSubtype(), currentSolve.getId());
         if (prev == null) return;

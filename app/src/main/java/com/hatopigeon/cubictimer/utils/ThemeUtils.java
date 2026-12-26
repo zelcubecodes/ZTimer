@@ -463,7 +463,8 @@ public final class ThemeUtils {
     public static int cardSurface(Context context) {
         int bar = fetchAttrColor(context, R.attr.colorActionBar) | 0xFF000000;
         boolean light = ColorUtils.calculateLuminance(bar) > 0.5;
-        return light ? ColorUtils.blendARGB(bar, 0xFF8A8A8A, 0.14f) : ColorUtils.blendARGB(bar, 0xFFFFFFFF, 0.09f);
+        int mixed = light ? ColorUtils.blendARGB(bar, 0xFF8A8A8A, 0.14f) : ColorUtils.blendARGB(bar, 0xFFFFFFFF, 0.09f);
+        return mixed | 0xFF000000;   // blendARGB can round the alpha down to 254, and the contrast checks need a fully opaque colour
     }
 
     /**
@@ -488,7 +489,11 @@ public final class ThemeUtils {
         } else {
             return;   // not a card: leave it as the layout made it
         }
-        fixTextContrast(root, surface, text, true);
+        try {
+            fixTextContrast(root, surface, text, true);
+        } catch (RuntimeException e) {
+            // fixing text colours must never be able to break a popup
+        }
     }
 
     private static void fixTextContrast(android.view.View v, int surface, int text, boolean isRoot) {

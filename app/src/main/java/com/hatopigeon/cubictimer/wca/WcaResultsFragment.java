@@ -187,7 +187,7 @@ public class WcaResultsFragment extends Fragment {
         page.addView(footer, ui.matchWrap(4, 10, 4, 4));
 
         if (compsMode()) {
-            status.setText("Search for a competition. Star one to keep it here.");
+            status.setText("");
             showCompHome();
         } else {
             showPeopleHome();
@@ -834,7 +834,7 @@ public class WcaResultsFragment extends Fragment {
         final String q = input.getText().toString().trim();
         if (!compFiltersOn() && q.length() < 2) {
             if (page == 1) {
-                status.setText("Search for a competition. Star one to keep it here.");
+                status.setText("");
                 showCompHome();
             }
             return;
@@ -872,7 +872,7 @@ public class WcaResultsFragment extends Fragment {
                         status.setText("No competitions found.");
                         return;
                     }
-                    status.setText("Tap a competition to open it.");
+                    status.setText("");
                     if (arr.length() >= 25) {
                         compMoreButton = ui.pill("Show more", false);
                         compMoreButton.setOnClickListener(v -> {
@@ -904,7 +904,7 @@ public class WcaResultsFragment extends Fragment {
         }
         String q = input.getText().toString().trim();
         if (q.isEmpty()) {
-            status.setText(compsMode() ? "Type the name of a competition." : "Type a name or WCA ID.");
+            status.setText("");
             ui.shake(input);
             return;
         }
@@ -940,7 +940,7 @@ public class WcaResultsFragment extends Fragment {
             resultsShown = !(people.isEmpty() && comps.isEmpty());
             status.setText(people.isEmpty() && comps.isEmpty()
                     ? "Nothing found."
-                    : "Tap a result to open it.");
+                    : "");
         });
     }
 
@@ -1091,9 +1091,6 @@ public class WcaResultsFragment extends Fragment {
         bg.setCornerRadius(ui.dp(WcaUi.R_OUTER));
         banner.setBackground(bg);
         banner.addView(ui.text("Arranging this page", 18, true, 1f));
-        banner.addView(ui.text(columns == 1
-                ? "Hold a card and drag it up or down. Tap the X to hide a card; hidden cards wait at the bottom."
-                : "Hold a card and drag it into a dashed slot. Tap the X to hide a card; hidden cards wait at the bottom.", 13, false, 0.85f), ui.matchWrap(0, 4, 0, 10));
         LinearLayout buttons = new LinearLayout(requireContext());
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.END);
@@ -1232,7 +1229,7 @@ public class WcaResultsFragment extends Fragment {
             List<String> off = model.hiddenList();
             for (String sid : off) tray.addView(editorTile(sid, true, model, refill, parts), ui.matchWrap(0, 3, 0, 3));
             if (off.isEmpty()) {
-                TextView none = ui.text("Nothing is hidden. Drag a card here to hide it.", 13, false, 0.6f);
+                TextView none = ui.text("Nothing is hidden.", 13, false, 0.6f);
                 none.setGravity(Gravity.CENTER);
                 none.setPadding(ui.dp(8), ui.dp(16), ui.dp(8), ui.dp(16));
                 tray.addView(none, ui.matchWrap(0, 0, 0, 0));
@@ -2137,10 +2134,10 @@ public class WcaResultsFragment extends Fragment {
 
         final WcaProgressChart chart = new WcaProgressChart(requireContext());
         chart.setData(pts, progressEv, showAvg, ui.safe);
-        final TextView detail = ui.text("Tap a point to see that competition. Pinch or double tap to zoom, drag to move.",
+        final TextView detail = ui.text("",
                 13, false, 0.85f);
         chart.setNamer(id -> new String[]{compLabel(id), compInfoDate(id)});
-        chart.setOnSelect(index -> detail.setText(index < 0 ? "Tap a point to see that competition. Pinch to zoom, drag to move." : ""));
+        chart.setOnSelect(index -> detail.setText(index < 0 ? "" : ""));
         holder.addView(chart, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(250)));
 
         holder.addView(detail, ui.matchWrap(0, 2, 0, 0));
@@ -2828,8 +2825,6 @@ public class WcaResultsFragment extends Fragment {
             });
             body.addView(more, ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 8));
         }
-        body.addView(ui.text("Tap a competition name to open its page. Results come from the WCA website "
-                + "each time you open or refresh a competitor.", 12, false, 0.7f), ui.matchWrap(4, 4, 4, 6));
     }
 
     /** kind: 0 header, 1 event title, 2 and 3 alternating result rows. */
@@ -2986,12 +2981,12 @@ public class WcaResultsFragment extends Fragment {
         List<String[]> recent = store.getComps("recent_comps");
         compHomeSig = compSignature(starred, recent);
         // The Starred / Recent bar is always there, also on the very first visit when both lists are still empty
-        status.setText(starred.isEmpty() && recent.isEmpty() ? "Search for a competition. Star one to keep it here." : "");
+        status.setText(starred.isEmpty() && recent.isEmpty() ? "" : "");
         if (compHomeTab < 0) compHomeTab = 1;   // Recent first
         body.addView(compHomeTabs(), ui.matchWrap(0, 0, 0, 8));
         List<String[]> shown = compHomeTab == 0 ? starred : recent;
         if (shown.isEmpty()) {
-            body.addView(ui.text(compHomeTab == 0 ? "Nothing starred yet. Tap the star on a competition to keep it here."
+            body.addView(ui.text(compHomeTab == 0 ? "Nothing starred yet."
                     : "No recent competitions yet.", 13, false, 0.8f), ui.matchWrap(4, 6, 4, 6));
         }
         for (String[] c : shown) {
@@ -3065,7 +3060,7 @@ public class WcaResultsFragment extends Fragment {
         }), ui.matchWrap(0, 0, 0, 8));
         List<String[]> shown = peopleHomeTab == 0 ? starred : recent;
         if (shown.isEmpty()) {
-            body.addView(ui.text(peopleHomeTab == 0 ? "Nothing starred yet. Tap the star on a competitor to keep them here."
+            body.addView(ui.text(peopleHomeTab == 0 ? "Nothing starred yet."
                     : "No recent competitors yet.", 13, false, 0.8f), ui.matchWrap(4, 6, 4, 6));
         }
         for (String[] c : shown) {
@@ -3220,7 +3215,7 @@ public class WcaResultsFragment extends Fragment {
         android.widget.ImageView back = ui.backArrow();
         back.setOnClickListener(v -> {
             if (compsMode()) {
-                status.setText("Search for a competition. Star one to keep it here.");
+                status.setText("");
                 showCompHome();
             } else {
                 render();

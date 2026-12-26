@@ -1460,7 +1460,7 @@
     var wrap = $('<div class="zthemepage"></div>').appendTo(body);
     /* --- colour themes: each tile previews the theme together with the chosen text colour, exactly as it will look --- */
     var c1 = $('<div class="zocard zthemecard"></div>').append($('<h3></h3>').text('Colour theme')).appendTo(wrap);
-    $('<p class="zo-lead"></p>').text('Pick the colours of the bars, cards and background.').appendTo(c1);
+    if (!popup) $('<p class="zo-lead"></p>').text('Pick the colours of the bars, cards and background.').appendTo(c1);
     var grid = $('<div class="zthemes"></div>').appendTo(c1);
     THEMES.forEach(function (t, i) {
       var v = themeVars(t), fgc = v.vars['--zt-fg'];
@@ -1471,8 +1471,8 @@
       tile.on('click', function () { applyTheme(i, true); renderThemes(p, popup); }).appendTo(grid);
     });
     /* --- text colour: changes the text on bars, labels, buttons and (when readable) cards --- */
-    var c2 = $('<div class="zocard"></div>').append($('<h3></h3>').text('Text colour')).appendTo(wrap);
-    $('<p class="zo-lead"></p>').text('Used for the timer, bars, labels, menus and settings. Colours that would be hard to read on a card are kept to the bars.').appendTo(c2);
+    var c2 = $('<div class="zocard"></div>').append($('<h3></h3>').text(popup ? 'Text style' : 'Text colour')).appendTo(wrap);
+    if (!popup) $('<p class="zo-lead"></p>').text('Used for the timer, bars, labels, menus and settings. Colours that would be hard to read on a card are kept to the bars.').appendTo(c2);
     var tg = $('<div class="ztextgrid"></div>').appendTo(c2), tt = THEMES[cur], tv = themeVars(tt);
     TEXT_STYLES.forEach(function (ts) {
       var on = ts[0] === textStyle, col = ts[1] || (tt[6] ? '#161616' : '#ffffff'), low = contrastOf(col, '#' + tt[3]) < 3, bad = !!ts[1] && !textReadable(col, tt);
@@ -1483,7 +1483,7 @@
     /* the popup (like the app's App theme dialog) holds the colours and the text; bars and the background image have their own settings */
     if (popup) {
       var more = $('<div class="zocard"></div>').appendTo(wrap);
-      more.append(appRow(goRow('Background image', 'Choose a picture behind every page', function () { $('.zthemepop').closest('.zmodal').remove(); optStart = 'bgimage'; show('options'); }), p));
+      more.append(appRow(goRow('Background image', '', function () { $('.zthemepop').closest('.zmodal').remove(); optStart = 'bgimage'; show('options'); }), p));
       return;
     }
     /* --- bars --- */
@@ -1545,7 +1545,7 @@
      ['num', key, title, summary, min, max] number, ['go', title, summary, fn] link to another screen. */
   /* ZTimer's own settings (the ones csTimer has no setting for) live in this browser's storage */
   var ZS_DEF = { bestSingle: true, bestAvg: true, worstSingle: false, cMo3: true, cAo1000: true, cBpa5: false, cBpa12: false, phaseN: 2, wideNote: 'w', timeLimitOn: false, timeLimitMin: 60, timeLimitType: 'b', showSerial: false, showBt: false, stackReset: false, scrBg: true, scrTextSize: 100, animDur: 250, lang: 'en', cRecent: true, cStats: true, bigQuick: false, swipe: true,
-    noMenuBg: false, noTabBg: false, caseProb: 'actual', bgOn: false, bgOpacity: 60, stSession: true, stToday: true, clearBtn: true, wcaAuto: true, wcaAttempts: false, showImg: true, startCue: true, dnfSlowest: true };
+    noMenuBg: false, noTabBg: false, caseProb: 'actual', bgOn: false, bgOpacity: 60, stSession: true, stToday: true, clearBtn: true, wcaAuto: true, wcaAttempts: false, showImg: true, startCue: true, dnfSlowest: true, showAds: true };
   function zs(k) { try { var o = JSON.parse(localStorage.ztSet || '{}'); return k in o ? o[k] : ZS_DEF[k]; } catch (e) { return ZS_DEF[k]; } }
   function zsSet(k, v) { try { var o = JSON.parse(localStorage.ztSet || '{}'); o[k] = v; localStorage.ztSet = JSON.stringify(o); } catch (e) {} applyZs(); }
   function applyZs() {
@@ -1702,7 +1702,7 @@
         goRow('Export or import every session', 'csTimer\u2019s full backup', function () { $('#leftbar .c2').click(); })]],
       ['About', [goRow('About and feedback', 'Credits, licence and links', function () { $('#leftbar .c5').click(); })]]], 'Data'],
     ['general', 'General', 'settings', 'Tabs, keys and the look of the bars', [
-      ['General', [zSw('swipe', 'Swipe between tabs', 'When off, tap the tabs to switch'), kSw('useKSC', 'Keyboard shortcuts', 'Use keyboard shortcuts on a computer')]]], 'Other']
+      ['General', [zSw('swipe', 'Swipe between tabs', 'When off, tap the tabs to switch'), zSw('showAds', 'Show ads', 'A small ad on some pages, with a button to close it'), kSw('useKSC', 'Keyboard shortcuts', 'Use keyboard shortcuts on a computer')]]], 'Other']
   ];
   var optQuery = '';
   /* Tools that duplicate something ZTimer already has (or that nobody uses here) are hidden from the Tools lists.
@@ -1898,7 +1898,7 @@
       SECTIONS.forEach(function (s) {
         if (s[5] && s[5] !== lastHead) { lastHead = s[5]; card.append($('<div class="zset-head"></div>').text(s[5])); }
         var row = $('<div class="zopt go zset-item"></div>').toggleClass('on', wide && sec && s[0] === sec[0]).attr('role', 'button').attr('tabindex', 0);
-        row.append($('<span class="zo-ic"></span>').append(icon(s[2])), $('<div class="zo-t"></div>').append($('<b></b>').text(s[1]), $('<span></span>').text(s[3])), wide ? '' : $('<i class="zchev"></i>'));
+        row.append($('<span class="zo-ic"></span>').append(icon(s[2])), $('<div class="zo-t"></div>').append($('<b></b>').text(s[1])), wide ? '' : $('<i class="zchev"></i>'));
         row.on('click', function () { optQuery = ''; if (wide) { optPath = [s[0]]; renderOptions(p); p.find('.zp-body').scrollTop(0); } else optGo(s[0]); });
         card.append(row);
       });
@@ -2550,6 +2550,7 @@
   function showNow(id, noHist, done) {
     var old = current;
     document.documentElement.classList.toggle('zt-insettings', !!SETTINGS_PAGES[id]);
+    document.documentElement.setAttribute('data-zpage', id);
     if (id !== old) hideCongrats();
     if (!noHist && id !== old) {
       var inS = SETTINGS_PAGES[id], wasS = SETTINGS_PAGES[old];

@@ -298,7 +298,7 @@
       function zoomed() { return st.span < full - 0.01; }
       function zoomAt(frac, f) { var at = st.start + frac * st.span; st.span *= f; clamp(); st.start = at - frac * st.span; clamp(); paint(); }
       function showTip() {
-        if (st.sel < 0) { tip.hide(); hint.text('Tap a point to see that competition. Pinch or scroll to zoom, drag to move.'); return; }
+        if (st.sel < 0) { tip.hide(); hint.text(''); return; }
         hint.text(''); var p = pts[st.sel]; tip.empty().show();
         var head = $('<b class="zw-tn"></b>').text(p.id).appendTo(tip), dt = $('<div class="zw-td"></div>').appendTo(tip);
         compMeta(p.id, function (m) { if (m && st.sel >= 0 && pts[st.sel] === p) { head.text(m.n); dt.text(m.s || ''); } });
@@ -506,7 +506,6 @@
       wrap.append($('<h4 class="zw-h zw-evh"></h4>').append($('<span class="zpi zpi-ev-' + st.ev + ' zev"></span>'), document.createTextNode(' ' + (EVN[st.ev] || st.ev))));
       var lim2 = table(wrap, rows, st.ev, pr, st.shown);
       if (lim2 < rows.length) wrap.append($('<button class="zw-btn"></button>').text('Show more (' + (rows.length - lim2) + ' left)').on('click', function () { st.shown += 15; draw(); }));
-      wrap.append($('<p class="zw-note"></p>').text('Tap a competition name to see how they did there. Results come from the WCA website.'));
     }
     draw();
   }
@@ -719,7 +718,7 @@
           $('<button class="zw-wtab"></button>').text(t[1]).toggleClass('on', homeTab === t[0]).on('click', function () { homeTab = t[0]; showSaved(); }).appendTo(tabs);
         });
         var shown = homeTab === 'starred' ? sp : s;
-        if (!shown.length) list.append($('<p class="zw-note"></p>').text(homeTab === 'starred' ? 'Nothing starred yet. Tap the star on a competitor to keep them here.' : 'Search for a competitor by name or WCA ID. People you open are saved here.'));
+        if (!shown.length) list.append($('<p class="zw-note"></p>').text(homeTab === 'starred' ? 'Nothing starred yet.' : ''));
         shown.forEach(function (p) { list.append(personRow(p.id, p.name, p.iso, '')); });
       }
       function personRow(id, name, isoc, extra, av) {
@@ -856,7 +855,7 @@
         acts.append($('<button class="zw-btn"></button>').text(custOpen ? 'Done' : 'Customize').on('click', function () { custOpen = !custOpen; profile(id); }));
         if (custOpen) {
           acts.append($('<button class="zw-btn"></button>').text('Reset layout').on('click', function () { lsSet('ztWcaLayout', {}); profile(id); }));
-          box.append($('<div class="zw-card zw-editnote"></div>').append($('<b></b>').text('Arranging this page'), $('<span></span>').text(' Hold a card and drag it into a grey slot. Use \u2715 to hide a card; hidden cards wait at the bottom.')));
+          box.append($('<div class="zw-card zw-editnote"></div>').append($('<b></b>').text('Arranging this page')));
         }
         var lay = layoutPref(), build = {
           card: function (h) {
@@ -971,7 +970,7 @@
       }
       function showSaved() {
         list.empty(); var s = saved().filter(function (x) { return x.id !== aId; });
-        if (!s.length) { list.append($('<p class="zw-note"></p>').text('Type your friend\u2019s name or WCA ID. People whose profile you opened are listed here.')); return; }
+        if (!s.length) return;
         list.append($('<h4 class="zw-h"></h4>').text('Saved')); s.forEach(function (p) { list.append(row(p.id, p.name, p.iso)); });
       }
       function search(q) {
@@ -1124,7 +1123,7 @@
           else if (liveTab === 2) out = out.filter(function (c) { return c.endDate < today; }).sort(function (a, b) { return a.startDate < b.startDate ? 1 : -1; });
           else out = out.filter(function (c) { return stars().indexOf(c.id) >= 0; });
         }
-        if (!out.length) list.append($('<p class="zw-note"></p>').text(liveTab === 3 && !q ? 'No favourites yet. Tap a star.' : 'No competitions found.'));
+        if (!out.length) list.append($('<p class="zw-note"></p>').text(liveTab === 3 && !q ? 'No favourites yet.' : 'No competitions found.'));
         out.forEach(function (c) { list.append(card(c)); });
       }
       function load(filter) {
@@ -1238,7 +1237,7 @@
           var miss = src.filter(function (c) { return !c.startDate; }).slice(0, 8);
           if (miss.length) Promise.all(miss.map(function (c) { return get(WCA + '/competitions/' + encodeURIComponent(c.id)).then(function (w) { var m = starInfo(); m[c.id] = plain({ id: c.id, name: w.name, startDate: w.start_date, endDate: w.end_date, iso: w.country_iso2 }); lsSet('ztWcaStarInfo', m); }).catch(function () {}); })).then(function () { if (view === 'comps' && !sub && !compsQ && !filtersOn()) home(); });
         } else src = recentComps();
-        if (!src.length) { list.append($('<p class="zw-note"></p>').text(compsTab === 0 ? 'No starred competitions yet. Tap the star on a competition to keep it here.' : 'Competitions you open are listed here. Search above, or pick a region or events to find one.')); return; }
+        if (!src.length) { list.append($('<p class="zw-note"></p>').text(compsTab === 0 ? 'No starred competitions yet.' : '')); return; }
         src.forEach(function (c) { list.append(compCard(c, home, 'comps')); });
       }
       function parse(d) { var a = Array.isArray(d) ? d : (d.result || []); return a.map(function (x) { return plain({ id: x.id, name: x.name, startDate: x.start_date, endDate: x.end_date, iso: x.country_iso2 }); }).filter(function (c) { return c.id && c.name; }); }

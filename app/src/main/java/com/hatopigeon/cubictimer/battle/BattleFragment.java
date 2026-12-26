@@ -468,7 +468,6 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
             join(code.isEmpty() ? newCode() : code, lobbyPuzzle, true);
         }), bl);
         c1.addView(createRow, ui.matchWrap(0, ui.dp(6), 0, 0));
-        c1.addView(sub("Type your own code, or leave it empty to get a random one."), ui.matchWrap(0, ui.dp(6), 0, 0));
 
         // ---- join a room (someone else is the host)
         LinearLayout c2 = ui.card(false);
@@ -772,7 +771,7 @@ public class BattleFragment extends Fragment implements BattleTransport.Listener
         if ("hold".equals(a)) {
             if (!inspecting && !chrono.isStarted()) chrono.holdForStart();
             main.removeCallbacks(holdArm);
-            if (Prefs.getBoolean(R.string.pk_hold_to_start_enabled, true)) {
+            if (Prefs.getBoolean(R.string.pk_hold_to_start_enabled, getResources().getBoolean(R.bool.default_holdEnabled))) {
                 main.postDelayed(holdArm, BattleRoom.HOLD_MS);
             } else {
                 room.arm(SystemClock.elapsedRealtime() + BattleRoom.HOLD_MS); // no wait: ready as soon as you touch

@@ -976,7 +976,7 @@ public class WcaCompPage {
     private void renderCompetitorTable(final Wcif w) {
         List<Per> list = new ArrayList<>(w.persons);
         Collections.sort(list, (a, b) -> a.name.compareToIgnoreCase(b.name));
-        content.addView(ui.text(peopleLine(list) + ". Tap an event icon for its psych sheet.",
+        content.addView(ui.text(peopleLine(list),
                 13, false, 0.85f), ui.matchWrap(4, 0, 4, 6));
 
         final int slot = ui.dp(32), size = ui.dp(20);
@@ -1077,7 +1077,7 @@ public class WcaCompPage {
         ui.setEventIcon(title, evId, 20, ui.text);
         title.setTextColor(ui.text);
         content.addView(title, ui.matchWrap(4, 2, 4, 2));
-        content.addView(ui.text(peopleLine(list) + ". Tap Single or Average to change the ranking.",
+        content.addView(ui.text(peopleLine(list),
                 13, false, 0.85f), ui.matchWrap(4, 0, 4, 6));
         if (list.isEmpty()) {
             content.addView(ui.text("Nobody is registered for this event.", 14, false, 0.85f),

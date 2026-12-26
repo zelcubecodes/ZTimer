@@ -186,7 +186,7 @@ public class TimerPreviewView extends LinearLayout {
         time.setText(t);
         time.setTextSize(TypedValue.COMPLEX_UNIT_SP, Math.min(110, 76 * timeScale * K));
 
-        boolean showDiff = boolPref(R.string.pk_show_solve_diff, true);
+        boolean showDiff = boolPref(R.string.pk_show_solve_diff, false);
         diff.setText("(-1.00)");
         diff.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16 * K * 1.2f);
         diff.setVisibility(showDiff ? View.VISIBLE : View.GONE);
@@ -205,8 +205,8 @@ public class TimerPreviewView extends LinearLayout {
             if (boolPref(R.string.pk_show_session_stats_mo3, false)) st.append("Mo3: 12.01\n");
             st.append("Ao5: 11.82\nAo12: 12.40");
             if (boolPref(R.string.pk_show_session_stats_ao1000, false)) st.append("\nAo1000: 13.10");
-            if (boolPref(R.string.pk_show_bpa_ao5, true)) st.append("\nBPA Ao5: 10.95");
-            if (boolPref(R.string.pk_show_bpa_ao12, true)) st.append("\nBPA Ao12: 11.60");
+            if (boolPref(R.string.pk_show_bpa_ao5, false)) st.append("\nBPA Ao5: 10.95");
+            if (boolPref(R.string.pk_show_bpa_ao12, false)) st.append("\nBPA Ao12: 11.60");
         }
         stats.setText(st.toString());
         stats.setVisibility(st.length() > 0 ? View.VISIBLE : View.GONE);

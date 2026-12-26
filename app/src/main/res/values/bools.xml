@@ -15,7 +15,7 @@
     <bool name="default_startCue">false</bool>
     <bool name="default_largeQuickActionEnabled">false</bool>
     <bool name="default_hideTime">false</bool>
-    <bool name="default_showSolveDiff">true</bool>
+    <bool name="default_showSolveDiff">false</bool>
     <bool name="default_showHints">true</bool>
     <bool name="default_showHintsXCross">false</bool>
     <bool name="default_backCancelEnabled">true</bool>

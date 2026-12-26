@@ -685,7 +685,7 @@ public class WcaLiveFragment extends Fragment {
             return;
         }
         if (items.isEmpty()) {
-            String msg = filterMode == 2 ? "No favorites yet. Tap a star."
+            String msg = filterMode == 2 ? "No favorites yet."
                     : filterMode == 3 ? "Nothing viewed yet."
                     : filterMode == 4 ? "Nothing is happening right now."
                     : (listError != null ? "" : "No competitions found.");
@@ -1413,8 +1413,8 @@ public class WcaLiveFragment extends Fragment {
             if (detailError != null) {
                 boolean offline = detailError.startsWith("No internet");
                 resultsContainer.addView(ui.text(
-                        offline ? "Turn on Wi-Fi or mobile data, then tap Refresh."
-                                : "Tap Refresh to try again.",
+                        offline ? "No connection."
+                                : "Could not load.",
                         15, false, 0.85f), ui.matchWrap(8, 12, 8, 12));
                 if (currentComp != null) {
                     final String compId = currentComp.wcaId;

@@ -104,7 +104,7 @@ public final class WcaStore {
 
     public boolean getAutoRefresh() {
         return androidx.preference.PreferenceManager.getDefaultSharedPreferences(appCtx)
-                .getBoolean("wca_auto_refresh", true);
+                .getBoolean("wca_auto_refresh", false);
     }
 
     public void setAutoRefresh(boolean on) {

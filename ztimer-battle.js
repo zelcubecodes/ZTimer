@@ -547,8 +547,7 @@
       join(code || randomCode(), sel.val(), true);
     }
     own.on('keydown', function (e) { if (e.which === 13) create(); });
-    c1.append(sel, el('div', 'zbt-pair').append(own, btn('Create', 'pri', create)),
-      el('p', 'zbt-hint', 'Type your own code, or leave it empty to get a random one.'));
+    c1.append(sel, el('div', 'zbt-pair').append(own, btn('Create', 'pri', create)));
 
     var c2 = card('Join a room'); w.append(c2);
     var cd = el('input', 'zbt-in zbt-code').attr({ type: 'text', maxlength: 20, placeholder: 'Room code', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', value: pre });

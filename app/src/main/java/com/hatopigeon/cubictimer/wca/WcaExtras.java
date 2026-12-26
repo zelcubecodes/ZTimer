@@ -726,7 +726,6 @@ public final class WcaExtras {
                 if (shown++ == 0) list.addView(ui.label("Starred", 16, true), ui.matchWrap(0, 4, 0, 4));
                 list.addView(personRow(p[0], p.length > 1 ? p[1] : p[0], "", () -> showCompare(body, aId, p[0])), ui.matchWrap(0, 3, 0, 3));
             }
-            if (shown == 0) list.addView(ui.text("Type your friend's name or WCA ID. Competitors you star are listed here.", 13, false, 0.8f));
         };
         final Runnable search = () -> {
             final String q = input.getText().toString().trim();

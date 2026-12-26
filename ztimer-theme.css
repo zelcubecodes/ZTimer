@@ -1946,8 +1946,21 @@ html:not(.zt-dark) .zbt .zbt-btn.sm{box-shadow:0 1px 3px rgba(0,0,0,.12)}
 /* csTimer's own popups (session manager and the like) always sit above the top bar, the corners and the pages */
 .mywindow{z-index:90!important}
 
-/* App theme popup */
-.zthemepop{width:min(520px,100%)!important;max-height:88vh;overflow:auto;padding-bottom:12px}
+/* App theme popup: like the app's dialog, the themes and the text styles scroll sideways in two rows instead of down a long page */
+.zthemepop{width:min(520px,100%)!important;max-height:88vh;overflow:auto;padding-bottom:12px;color:var(--zt-ink)}
 .zthemepop .zp-body{padding:0!important;margin:0}
-.zthemepop .zthemepage{padding:0}
+.zthemepop .zthemepage{padding:0;display:flex;flex-direction:column;gap:6px}
+.zthemepop .zocard{background:transparent;box-shadow:none;padding:6px 12px 0}
+.zthemepop .zocard h3{color:var(--zt-ink);font-size:14px;margin:6px 4px 8px}
+.zthemepop .zthemes,.zthemepop .ztextgrid{display:grid!important;grid-template-rows:repeat(2,auto);grid-auto-flow:column;grid-auto-columns:128px;gap:10px;overflow-x:auto;overflow-y:hidden;padding:2px 4px 10px;scroll-snap-type:x proximity;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.zthemepop .ztextgrid{grid-auto-columns:96px}
+.zthemepop .ztheme,.zthemepop .ztext{scroll-snap-align:start;min-width:0}
+.zthemepop .zo-row,.zthemepop .zrow{color:var(--zt-ink)}
 .zthemepop .zapp-btns{padding:6px 16px 0}
+
+/* the optional ad banner: out of the way, easy to close */
+#zad{display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:48;width:min(728px,calc(100% - 16px));min-height:60px;max-height:100px;align-items:center;justify-content:center;padding:4px;border-radius:14px;background:var(--zt-surface,#fff);box-shadow:0 2px 10px rgba(0,0,0,.18);overflow:hidden}
+#zad .zad-tag{position:absolute;left:8px;top:4px;font-size:10px;font-weight:700;opacity:.55;color:var(--zt-ink,#222)}
+#zad .zad-x{position:absolute;right:4px;top:2px;width:30px;height:30px;border:0;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:15px;line-height:1;cursor:pointer;z-index:2}
+#zad .adsbygoogle{width:100%;min-height:50px}
+html.zad-on .zp-body{padding-bottom:110px!important}
